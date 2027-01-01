@@ -4,8 +4,8 @@ use bray_declarations::SyntaxAnchor;
 use bray_source::{SourceId, TextRange, TextSize};
 use bray_symbols::{AnySymbolId, NamedTypeSymbolId, SymbolKind, TypeData};
 use bray_syntax::{
-    SourceSyntaxNode, SyntaxKind, SyntaxNodeView, SyntaxWalkControl, SyntaxWalkEvent, walk_direct_child_nodes,
-    walk_syntax_node,
+    PartsDirectiveSyntax, SourceSyntaxNode, SyntaxKind, SyntaxNodeView, SyntaxWalkControl, SyntaxWalkEvent,
+    walk_direct_child_nodes, walk_syntax_node,
 };
 
 use super::completion::CompletionCandidate;
@@ -27,6 +27,8 @@ pub enum CompletionPosition {
     Expression(&'static [&'static str]),
     /// A type position. It accepts types, type parameters and modules.
     Type,
+    /// The name of a trait. It accepts traits and the modules that can qualify one.
+    Trait,
     /// A case pattern. It accepts the variants of the union the pattern matches, and the types and modules
     /// that can qualify a variant.
     Pattern(Vec<CompletionCandidate>),
@@ -42,6 +44,7 @@ impl CompletionPosition {
             Self::Any | Self::Expression(_) | Self::Argument(_) => true,
             Self::Keywords(_) => false,
             Self::Type => names_type(kind),
+            Self::Trait => matches!(kind, SymbolKind::Module | SymbolKind::Trait),
             // A pattern names a variant through its union, its module, or the subject itself.
             Self::Pattern(_) => matches!(kind, SymbolKind::Module | SymbolKind::Union),
         }
@@ -54,6 +57,7 @@ impl CompletionPosition {
             Self::Keywords(keywords) | Self::Expression(keywords) => keywords,
             Self::Argument(_) => keyword::EXPRESSION,
             Self::Type => keyword::TYPE,
+            Self::Trait => &[],
             Self::Pattern(_) => keyword::PATTERN,
         }
     }
@@ -65,6 +69,7 @@ pub(super) enum PositionSyntax {
     Keywords(&'static [&'static str]),
     Expression(&'static [&'static str]),
     Type,
+    Trait,
     Pattern {
         pattern: SyntaxAnchor,
     },
@@ -88,6 +93,7 @@ impl Compilation {
             PositionSyntax::Keywords(keywords) => Ok(CompletionPosition::Keywords(keywords)),
             PositionSyntax::Expression(keywords) => Ok(CompletionPosition::Expression(keywords)),
             PositionSyntax::Type => Ok(CompletionPosition::Type),
+            PositionSyntax::Trait => Ok(CompletionPosition::Trait),
             // A pattern whose type is not known yet accepts any name.
             PositionSyntax::Pattern { pattern } => Ok(self
                 .pattern_variants(pattern, cancellation)?
@@ -303,6 +309,8 @@ impl Compilation {
             match node.kind() {
                 SyntaxKind::TypeExpression => found = PositionSyntax::Type,
                 SyntaxKind::TypeAnnotation if node.range().start() < position => found = PositionSyntax::Type,
+                SyntaxKind::TraitApplication => found = PositionSyntax::Trait,
+                SyntaxKind::PartsDirective if names_trait(&node, position) => found = PositionSyntax::Trait,
                 // The innermost pattern decides, so a payload field's pattern wins over the arm's pattern.
                 SyntaxKind::CasePattern => found = PositionSyntax::Pattern { pattern: SyntaxAnchor::from_node(&node) },
                 SyntaxKind::CallOperation => {
@@ -416,4 +424,17 @@ const fn names_type(kind: SymbolKind) -> bool {
             | SymbolKind::InherentTypeMember
             | SymbolKind::TraitTypeMember
     )
+}
+
+/// Returns whether `position` is between the parentheses of a `@parts(...)` directive.
+fn names_trait(directive: &SyntaxNodeView<'_>, position: TextSize) -> bool {
+    directive.cast::<PartsDirectiveSyntax>().is_some_and(|directive| {
+        let opened = directive.open_paren_token().is_some_and(|open| open.range().end() <= position);
+
+        let closed = directive
+            .close_paren_token()
+            .is_some_and(|close| !close.is_missing() && close.range().end() <= position);
+
+        opened && !closed
+    })
 }

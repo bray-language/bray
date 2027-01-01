@@ -67,6 +67,8 @@ impl<C: CheckerRequestContext + ?Sized> TemplateEvaluator<'_, C> {
             unreachable!("loop evaluator receives its checked kernel");
         };
 
+        // A loop over parts within this one ends with it.
+        let parts = self.parts.clone();
         let mut current = Vec::with_capacity(bindings.len());
 
         for binding in bindings.iter() {
@@ -119,6 +121,7 @@ impl<C: CheckerRequestContext + ?Sized> TemplateEvaluator<'_, C> {
         };
 
         self.forget_values(first..end);
+        self.parts = parts;
 
         self.outputs.insert(owner, states.into_iter().map(Some).collect());
 

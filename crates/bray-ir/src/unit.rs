@@ -6,6 +6,7 @@ mod frame_storages;
 mod kind;
 pub(crate) mod local_id_remap;
 mod model;
+mod parts;
 pub(crate) mod reconstruction;
 mod replacement;
 mod reverse_loop;
@@ -32,6 +33,8 @@ pub use model::{
     MirExecutableTemplateId, MirGeneratedLifecycleKey, MirGeneratedLifecycleRole, MirImportedExecutableKey, MirUnit,
     MirUnitKey,
 };
+pub(crate) use parts::PartSemantics;
+pub use parts::{MirPart, MirParts, MirPartsCase, MirPartsError, repeat_for_parts};
 pub use reconstruction::{MirReconstructionMappings, reachable_blocks, reconstruct_reachable, reconstruct_with_edits};
 pub use reverse_loop::MirReverseLoop;
 pub use scope::{MirCleanupExit, MirRequiredProof, MirScopeEnd};

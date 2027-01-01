@@ -1,8 +1,7 @@
 use bray_binder::{BindingQueryContext, can_access_symbol};
 use bray_symbols::{
-    AnySymbolId, ImplementationInstanceData, ImplementationInstanceId, ImplementationRequirementKey,
-    ImplementationSymbolId, MemberLookupResult, NameAccess, ProofOutcome, SymbolKey, SymbolName, TraitApplicationId,
-    TypeId,
+    ImplementationInstanceData, ImplementationInstanceId, ImplementationRequirementKey, ImplementationSymbolId,
+    MemberLookupResult, NameAccess, ProofOutcome, SymbolKey, SymbolName, TraitApplicationId, TraitSymbolId, TypeId,
 };
 
 use super::index::ImplementationHeader;
@@ -50,15 +49,18 @@ impl Compilation {
 
         // The header keeps the key, the template and the diagnostics longer than the query results. All share their
         // contents.
-        Ok(Some(ImplementationHeader::new(
-            key.clone(),
-            implementation,
-            imported.value().subject().ty(),
-            trait_application,
-            imported.value().generic().clone(),
-            imported.value().target_dependencies().iter().cloned(),
-            imported.diagnostics().clone(),
-        )))
+        Ok(Some(
+            ImplementationHeader::new(
+                key.clone(),
+                implementation,
+                imported.value().subject().ty(),
+                trait_application,
+                imported.value().generic().clone(),
+                imported.value().target_dependencies().iter().cloned(),
+                imported.diagnostics().clone(),
+            )
+            .for_parts(self.is_parts_implementation(symbol, context.cancellation())?),
+        ))
     }
 
     /// Returns the first implementation in key order that a `using` declaration could bring in for one of the subjects.
@@ -72,6 +74,55 @@ impl Compilation {
         needed: NeededTrait<'_>,
         evidence: ConstraintEvidence<'_>,
     ) -> Result<Option<UnimportedImplementation>, FactQueryError> {
+        let values = context.semantic_values();
+        let imported = context.imported_symbols().map_err(binding_query_error)?;
+
+        let is_needed = |definition: TraitSymbolId| match needed {
+            NeededTrait::Application(application) => {
+                Ok(values.trait_application_data(application).definition() == definition)
+            }
+            NeededTrait::WithMember(name) => Ok(matches!(
+                context.lookup_member(definition.into(), name.as_str()).map_err(binding_query_error)?,
+                MemberLookupResult::Found(member)
+                    if can_access_symbol(Some(context.symbols()), imported, member, NameAccess::Public)
+            )),
+        };
+
+        self.find_unimported(context, is_needed, |header| {
+            for &subject in subjects {
+                if let Some(instance) = self.applicable_instance(context, header, subject, needed, evidence)? {
+                    return Ok(Some(UnimportedImplementation {
+                        implementation: header.implementation(),
+                        instance,
+                        subject,
+                    }));
+                }
+            }
+
+            Ok(None)
+        })
+    }
+
+    /// Returns the implementation with `@parts` of a trait that a `using` declaration could bring in.
+    pub(in crate::compilation) fn unimported_parts_implementation(
+        &self,
+        context: &CompilationBindingContext<'_>,
+        definition: TraitSymbolId,
+    ) -> Result<Option<ImplementationSymbolId>, FactQueryError> {
+        self.find_unimported(
+            context,
+            |candidate| Ok(candidate == definition),
+            |header| Ok(header.is_for_parts().then(|| header.implementation())),
+        )
+    }
+
+    /// Returns what `choose` finds first among the implementations of a trait that don't participate, in key order.
+    fn find_unimported<T>(
+        &self,
+        context: &CompilationBindingContext<'_>,
+        mut is_needed: impl FnMut(TraitSymbolId) -> Result<bool, FactQueryError>,
+        mut choose: impl FnMut(&ImplementationHeader) -> Result<Option<T>, FactQueryError>,
+    ) -> Result<Option<T>, FactQueryError> {
         let cancellation = context.cancellation();
 
         let Some(imported) = context.imported_symbols().map_err(binding_query_error)? else {
@@ -82,16 +133,19 @@ impl Compilation {
         let participation = self.participating_implementations(cancellation)?;
         let participating = participation.value().identities();
 
-        let is_accessible = |symbol: AnySymbolId| {
-            can_access_symbol(Some(context.symbols()), Some(imported), symbol, NameAccess::Public)
-        };
-
         for record in imported.named_trait_implementations() {
             cancellation.check()?;
 
             let implementation = ImplementationSymbolId::from(record.id());
 
-            if participating.contains(&implementation) || !is_accessible(implementation.into_any()) {
+            if participating.contains(&implementation)
+                || !can_access_symbol(
+                    Some(context.symbols()),
+                    Some(imported),
+                    implementation.into_any(),
+                    NameAccess::Public,
+                )
+            {
                 continue;
             }
 
@@ -101,24 +155,12 @@ impl Compilation {
 
             let definition = values.trait_application_data(header.trait_application()).definition();
 
-            let is_needed = match needed {
-                NeededTrait::Application(application) => {
-                    values.trait_application_data(application).definition() == definition
-                }
-                NeededTrait::WithMember(name) => matches!(
-                    context.lookup_member(definition.into(), name.as_str()).map_err(binding_query_error)?,
-                    MemberLookupResult::Found(member) if is_accessible(member)
-                ),
-            };
-
-            if !is_needed || self.target_dependency_mismatch(header.target_dependencies())?.is_some() {
+            if !is_needed(definition)? || self.target_dependency_mismatch(header.target_dependencies())?.is_some() {
                 continue;
             }
 
-            for &subject in subjects {
-                if let Some(instance) = self.applicable_instance(context, &header, subject, needed, evidence)? {
-                    return Ok(Some(UnimportedImplementation { implementation, instance, subject }));
-                }
+            if let Some(found) = choose(&header)? {
+                return Ok(Some(found));
             }
         }
 

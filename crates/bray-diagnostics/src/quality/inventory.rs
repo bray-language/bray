@@ -790,6 +790,12 @@ impl DiagnosticKind {
                     args: &[ReferencedName],
                 }],
             ),
+            Self::BindingMisplacedParts => {
+                Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::UsePartsInMarkedImplementation))
+            }
+            Self::BindingNestedParts => {
+                Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::SeparatePartsLoops))
+            }
             Self::BindingOldInAssertedPostcondition => {
                 Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::KeepEarlierValueInBody))
             }
@@ -1158,6 +1164,13 @@ impl DiagnosticKind {
                     [DiagnosticNoteKind::ImplementTraitForPart]
                 ),
             ),
+            Self::CheckingPartsImplementationSubject => Self::quality_source(
+                &[ActualType],
+                note_components!(&[ActualType], [DiagnosticNoteKind::ImplementForTypeParameter]),
+            ),
+            Self::CheckingPartLeavesLoop => {
+                Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::KeepPartInLoop))
+            }
             Self::CheckingHiddenParts => Self::quality_source(
                 &[ReferencedName],
                 note_components!(&[ReferencedName], [DiagnosticNoteKind::ImplementTraitNotFromParts]),

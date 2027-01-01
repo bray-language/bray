@@ -2,6 +2,7 @@ mod api;
 mod evaluator;
 mod every;
 mod iteration;
+mod parts;
 mod state;
 mod support;
 mod term;

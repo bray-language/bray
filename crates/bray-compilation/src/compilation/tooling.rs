@@ -4,11 +4,11 @@ mod documentation;
 mod identifiers;
 mod keyword;
 mod lookup;
+mod paths;
 mod position;
 mod references;
 mod semantic;
 
-// rust-style: allow(separate-test-module, reason = "the tests run whole tooling queries that span position, lookup, completion and diagnostics together")
 #[cfg(test)]
 mod tests;
 

@@ -490,6 +490,10 @@ define_catalog_enum! {
         ArrayMoveNext => "ArrayMoveNext",
         /// Counts the elements that a consuming array cursor still gives.
         ArrayMoveRemaining => "ArrayMoveRemaining",
+        /// Makes the cursor over the parts of a value.
+        PartsOf => "PartsOf",
+        /// Borrows the next part of a value. The body of the loop is written again for each part.
+        PartsNext => "PartsNext",
         /// Fails the current test root with one owned message.
         TestingFail => "TestingFail",
     }

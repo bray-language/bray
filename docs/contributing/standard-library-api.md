@@ -71,6 +71,9 @@ An open file can't be compared or copied, and a type that owns memory isn't copi
 the first five if its elements do. A hash map and a hash set have no order, so they only support `==` and printing. Every error
 can be printed.
 
+Name these traits in `@parts(...)` when a type gets them from its parts, as in `@parts(Equatable, std.hash.Hashable)`.
+Write an implementation only when it does something else.
+
 Add a trait only when generic code needs it. Types can share names without one.
 
 ## Names

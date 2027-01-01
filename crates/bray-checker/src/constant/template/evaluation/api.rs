@@ -892,6 +892,14 @@ mod tests {
     }
 
     impl ConstantTemplateResolver for TypedCallResolver {
+        fn constant_parts(
+            &self,
+            _cursor: bray_symbols::TypeId,
+            _arguments: bray_symbols::GenericSubstitutionId,
+        ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<std::sync::Arc<crate::ConstantParts>>> {
+            panic!("this fixture has no loop over parts");
+        }
+
         fn implementation_self(
             &self,
             _declaration: bray_symbols::AnySymbolId,

@@ -796,7 +796,8 @@ for-expression =
     [ "else" block-expression ] ;
 
 iteration-source =
-    [ iteration-source-mode ] expression ;
+      [ iteration-source-mode ] expression
+    | "parts" "self" ;
 
 iteration-source-mode =
       "mut"
@@ -818,6 +819,9 @@ The `consume` marker in a match subject selects consuming match mode.
 The `mut` and `move` markers in an iteration source select mutable and consuming iteration modes. The form of an
 unmarked source selects shared or consuming iteration mode, as
 [Iteration source resolution](expressions/iteration-source-resolution.md) defines.
+
+`parts` isn't a keyword. Directly before `self` it makes the source the
+[parts of a value](expressions/for-expressions.md#loops-over-the-parts-of-a-value).
 
 Only match arms have `when` guards.
 
@@ -2074,12 +2078,15 @@ inherent-implementation-declaration =
     implementation-body ;
 
 unnamed-trait-implementation-declaration =
-    "impl" implementation-subject "(" trait-application ")"
+    [ parts-mark ] "impl" implementation-subject "(" trait-application ")"
     implementation-constraints implementation-body ;
 
 named-trait-implementation-declaration =
-    "impl" identifier "=" implementation-subject "(" trait-application ")"
+    [ parts-mark ] "impl" identifier "=" implementation-subject "(" trait-application ")"
     implementation-constraints implementation-body ;
+
+parts-mark =
+    directive-marker "parts" ;
 
 implementation-constraints =
     { with-clause } ;
@@ -2087,6 +2094,8 @@ implementation-constraints =
 
 An inherent implementation has only a subject. A trait implementation follows its subject with a trait application in
 parentheses. A named trait implementation also introduces the implementation identity before `=`.
+
+`@parts` makes a trait implementation a [marked implementation](declarations/directives.md#marked-implementations).
 
 Implementation declarations do not have explicit generic parameter lists. Generic implementation parameters are inferred
 from otherwise unresolved generic names in the implementing subject and, for trait implementations, the trait

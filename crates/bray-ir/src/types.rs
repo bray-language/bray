@@ -181,93 +181,13 @@ fn collect_operation_types(operation: &MirOperationKind, types: &mut BTreeSet<Ty
 }
 
 pub(crate) fn collect_memory_types(kind: &CheckedMemoryOperationKind, types: &mut BTreeSet<TypeId>) {
-    match *kind {
-        CheckedMemoryOperationKind::UninitFrom { element: pointee }
-        | CheckedMemoryOperationKind::UninitNew { element: pointee }
-        | CheckedMemoryOperationKind::UninitPointer { element: pointee, .. }
-        | CheckedMemoryOperationKind::UninitWrite { element: pointee }
-        | CheckedMemoryOperationKind::UninitAssumeInitialized { element: pointee }
-        | CheckedMemoryOperationKind::UninitMove { element: pointee }
-        | CheckedMemoryOperationKind::BorrowFrom { pointee, .. }
-        | CheckedMemoryOperationKind::BorrowRangeFrom { element: pointee, .. }
-        | CheckedMemoryOperationKind::Address { pointee, .. }
-        | CheckedMemoryOperationKind::Null { pointee }
-        | CheckedMemoryOperationKind::IsNull { pointee }
-        | CheckedMemoryOperationKind::ByteAddress { pointee }
-        | CheckedMemoryOperationKind::Offset { pointee, .. }
-        | CheckedMemoryOperationKind::Read { pointee, .. }
-        | CheckedMemoryOperationKind::Write { pointee }
-        | CheckedMemoryOperationKind::Copy { pointee, .. }
-        | CheckedMemoryOperationKind::VolatileRead { pointee, .. }
-        | CheckedMemoryOperationKind::VolatileWrite { pointee, .. }
-        | CheckedMemoryOperationKind::ExposeAddress { pointee }
-        | CheckedMemoryOperationKind::FromExposedAddress { pointee }
-        | CheckedMemoryOperationKind::CompareAddress { pointee, .. } => {
-            types.insert(pointee);
-        }
-        CheckedMemoryOperationKind::Reinterpret { source, target } => {
-            types.extend([source, target]);
-        }
-        CheckedMemoryOperationKind::CallableFromPointer { callable }
-        | CheckedMemoryOperationKind::PointerFromCallable { callable } => {
-            types.insert(callable);
-        }
-        CheckedMemoryOperationKind::LayoutQuery { ty, .. } => {
-            types.insert(ty);
-        }
-        CheckedMemoryOperationKind::CallbackState { state } => {
-            types.insert(state);
-        }
-        CheckedMemoryOperationKind::InlineAssembly { inputs, output, labels, ref contract } => {
-            types.insert(inputs);
+    // The types are only readable together with the operation that holds them.
+    kind.clone().for_each_type_mut(|ty| {
+        types.insert(*ty);
+    });
 
-            if let Some(output) = output {
-                types.insert(output);
-            }
-
-            if let Some(labels) = labels {
-                types.insert(labels);
-            }
-
-            types.extend(contract.operands().map(bray_bound_tree::InlineAssemblyOperand::ty));
-        }
-        CheckedMemoryOperationKind::AtomicInitialize { value }
-        | CheckedMemoryOperationKind::AtomicLoad { value, .. }
-        | CheckedMemoryOperationKind::AtomicStore { value, .. }
-        | CheckedMemoryOperationKind::AtomicExchange { value, .. }
-        | CheckedMemoryOperationKind::AtomicCompareExchange { value, .. }
-        | CheckedMemoryOperationKind::AtomicFetch { value, .. }
-        | CheckedMemoryOperationKind::AtomicWait { value, .. }
-        | CheckedMemoryOperationKind::AtomicNotify { value, .. } => {
-            types.insert(value);
-        }
-        CheckedMemoryOperationKind::RawBufferPush { element }
-        | CheckedMemoryOperationKind::RawBufferPop { element }
-        | CheckedMemoryOperationKind::RawBufferSparePointer { element }
-        | CheckedMemoryOperationKind::RawBufferRelease { element }
-        | CheckedMemoryOperationKind::RawBufferReplace { element }
-        | CheckedMemoryOperationKind::RawBufferRelocate { element }
-        | CheckedMemoryOperationKind::RawBufferGrow { element } => {
-            types.insert(element);
-        }
-        CheckedMemoryOperationKind::RawAllocate
-        | CheckedMemoryOperationKind::RawDeallocate
-        | CheckedMemoryOperationKind::RawBufferAllocate
-        | CheckedMemoryOperationKind::RawBufferCapacity
-        | CheckedMemoryOperationKind::RawBufferInitializedCount
-        | CheckedMemoryOperationKind::RawBufferPointer
-        | CheckedMemoryOperationKind::RawBufferInitializedSlice
-        | CheckedMemoryOperationKind::RawBufferInitializedSliceMut
-        | CheckedMemoryOperationKind::RawBufferSetInitializedCount
-        | CheckedMemoryOperationKind::ByteBufferFill
-        | CheckedMemoryOperationKind::ByteBufferRead
-        | CheckedMemoryOperationKind::SequenceLength
-        | CheckedMemoryOperationKind::Fence { .. }
-        | CheckedMemoryOperationKind::CatastrophicAbort
-        | CheckedMemoryOperationKind::DebuggerTrap
-        | CheckedMemoryOperationKind::UnreachableTermination
-        | CheckedMemoryOperationKind::SpinLoopHint
-        | CheckedMemoryOperationKind::TargetFeatureEnabled { .. } => {}
+    if let CheckedMemoryOperationKind::InlineAssembly { contract, .. } = kind {
+        types.extend(contract.operands().map(bray_bound_tree::InlineAssemblyOperand::ty));
     }
 }
 

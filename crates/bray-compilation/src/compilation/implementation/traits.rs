@@ -13,7 +13,9 @@ use bray_symbols::{
 };
 
 use crate::compilation::Compilation;
-use crate::compilation::binder::{CompilationBindingContext, binding_query_error, implemented_source_trait};
+use crate::compilation::binder::{
+    CompilationBindingContext, binding_query_error, implemented_source_trait, part_parameter,
+};
 use crate::compilation::imported::{semantic_content_diagnostics, validation_diagnostics};
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
@@ -39,6 +41,8 @@ pub(in crate::compilation) struct ImplementedTraits {
     /// The implementations of each trait in key order.
     implementations: BTreeMap<TraitSymbolId, Vec<TraitImplementation>>,
     traits: BTreeMap<ImplementationSymbolId, TraitSymbolId>,
+    /// The first implementation with `@parts` of each trait.
+    for_parts: BTreeMap<TraitSymbolId, ImplementationSymbolId>,
     /// Pairs that another package found to overlap apart from a constraint. The smaller identity comes first.
     conditional_overlaps: BTreeSet<[ImplementationSymbolId; 2]>,
 }
@@ -63,6 +67,11 @@ impl ImplementedTraits {
 
     pub(super) fn implementations(&self, definition: TraitSymbolId) -> &[TraitImplementation] {
         self.implementations.get(&definition).map_or(&[], Vec::as_slice)
+    }
+
+    /// Returns the implementation with `@parts` of a trait. Several of them overlap, which is an error.
+    pub(super) fn for_parts(&self, definition: TraitSymbolId) -> Option<ImplementationSymbolId> {
+        self.for_parts.get(&definition).copied()
     }
 
     /// Returns the traits with two implementations that this package has to compare.
@@ -226,6 +235,13 @@ impl Compilation {
             let Some(definition) = result.trait_of(participant.implementation()) else {
                 continue;
             };
+
+            if part_parameter(&context, participant.implementation())
+                .map_err(binding_query_error)?
+                .is_some()
+            {
+                result.for_parts.entry(definition).or_insert(participant.implementation());
+            }
 
             result.implementations.entry(definition).or_default().push(TraitImplementation {
                 // The key shares its contents with the participation.

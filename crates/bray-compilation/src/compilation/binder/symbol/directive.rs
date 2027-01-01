@@ -32,6 +32,7 @@ use crate::compilation::binder::{
     CompilationBindingContext, binding_query_error, symbol_query_contract_binding_error as query_contract,
 };
 use crate::compilation::implementation::PartTraits;
+use crate::compilation::substitution::open_named_type;
 use crate::compilation::trait_refinement::refined_trait_application;
 use crate::compilation::{SemanticDataKind, SemanticQueryViolation};
 use crate::fact::{FactQueryError, SymbolQueryCache};
@@ -274,10 +275,10 @@ fn bind_anchors(
 /// Adds a diagnostic for a trait that a type can't get from its parts, and for a trait that the directive names twice.
 pub(in crate::compilation) fn bind_part_traits(
     context: &CompilationBindingContext<'_>,
-    subject: NamedTypeSymbolId,
+    named_type: NamedTypeSymbolId,
     diagnostics: &mut DiagnosticBag,
 ) -> BindingQueryResult<PartTraits> {
-    let subject = subject.into_any();
+    let subject = named_type.into_any();
     let mut traits = PartTraits::default();
     let mut named = Vec::<(TraitSymbolId, SourceSpan)>::new();
 
@@ -342,6 +343,20 @@ pub(in crate::compilation) fn bind_part_traits(
             }
 
             traits.named.push((definition, Some(span)));
+        } else if let Some(implementation) = compilation
+            .unimported_parts_implementation(context, definition)
+            .map_err(BindingQueryError::Upstream)?
+        {
+            let checker = compilation
+                .checker_context(context.cancellation)
+                .map_err(BindingQueryError::Upstream)?;
+
+            let whole = open_named_type(context, named_type).map_err(BindingQueryError::Upstream)?;
+
+            diagnostics.add(
+                bray_checker::unimported_implementation_diagnostic(&checker, span, implementation, whole)
+                    .map_err(|error| BindingQueryError::Upstream(error.into()))?,
+            );
         } else {
             diagnostics.add(part_trait_diagnostic(
                 &path,

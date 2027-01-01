@@ -11,6 +11,7 @@ mod lifecycle;
 mod numeric;
 mod operator;
 mod ordering;
+mod parts;
 mod range;
 mod rounding;
 mod scalar;
@@ -30,3 +31,4 @@ pub(crate) use context::SyntheticLowerer;
 
 pub use expansion::expand_sequence_calls;
 pub use numeric::lower_numeric_callable;
+pub use parts::repeat_for_parts;

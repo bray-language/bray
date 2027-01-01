@@ -7,7 +7,7 @@ using std.collection;
 using std.hash;
 
 /// A path in the representation of the operating system.
-@parts(Equatable, TotalOrder)
+@parts(Equatable, TotalOrder, std.hash.Hashable)
 struct Path
 {
     internal native: NativeText;
@@ -149,15 +149,6 @@ impl PathCloneable = Path(std.clone.Cloneable)
         {
             native = self.native.clone(),
         };
-    }
-}
-
-impl PathHashable = Path(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
-{
-    func contribute(pos sink: &mut Sink) -> unit
-    {
-        self.native(std.hash.Hashable<Sink>).contribute(sink);
     }
 }
 

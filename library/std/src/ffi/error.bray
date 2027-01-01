@@ -82,7 +82,7 @@ internal func foreign_failure_text(pos kind: &ForeignErrorKind) -> string
 }
 
 /// Why the use of a foreign library failed.
-@parts(Copyable, Equatable)
+@parts(Copyable, Equatable, std.hash.Hashable)
 struct ForeignError
 {
     kind: ForeignErrorKind;
@@ -98,16 +98,6 @@ struct ForeignError
             kind = kind,
             native_code = native_code,
         };
-    }
-}
-
-impl ForeignErrorHashable = ForeignError(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
-{
-    func contribute(pos sink: &mut Sink) -> unit
-    {
-        self.kind(std.hash.Hashable<Sink>).contribute(&mut sink.*);
-        self.native_code(std.hash.Hashable<Sink>).contribute(sink);
     }
 }
 

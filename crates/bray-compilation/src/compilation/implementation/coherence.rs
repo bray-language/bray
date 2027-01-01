@@ -20,7 +20,6 @@ use super::super::Compilation;
 use super::ImplementationHeader;
 use super::family::{FamilyHeaderProblem, ImplementationFamilyKey, ImplementationFamilySubject};
 use super::participation::participant_source_anchor;
-use super::parts::whole_type;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
 use crate::compilation::diagnostics::{source_diagnostic, symbol_diagnostic_identity};
 use crate::compilation::overlap::{
@@ -216,9 +215,19 @@ impl Compilation {
 
         let [left, right] = headers;
 
-        // Each type names at most one of the built-in implementations that share a trait.
+        // A type names at most one of the implementations that share a trait but have different names in `@parts(...)`.
         if left.is_for_parts() && right.is_for_parts() {
-            return Ok(Overlap::Never);
+            let named = |header: &ImplementationHeader| {
+                let parts = self.as_parts_implementation(header.implementation(), cancellation)?;
+
+                Ok::<_, FactQueryError>(parts.map(|parts| parts.named(values)))
+            };
+
+            let name = named(left)?;
+
+            if name.is_none() || name != named(right)? {
+                return Ok(Overlap::Never);
+            }
         }
 
         if overlap(left, right)?.is_none() {
@@ -235,7 +244,7 @@ impl Compilation {
 
         for (header, substitution) in headers.into_iter().zip(substitutions) {
             // A type that is still open can get the trait from its parts.
-            if let Some(subject) = header_type_with_parts(values, header, substitution)
+            if let Some(subject) = header_type_with_parts(values, header, substitution)?
                 && !self.covers_type(header, subject, cancellation)?
             {
                 return Ok(Overlap::Never);
@@ -685,19 +694,21 @@ fn bind_surface_path(
     }
 }
 
-/// Returns the struct or union that a built-in implementation for types with parts would be for under a substitution.
+/// Returns the struct or union that an implementation for types with parts would be for under a substitution.
 fn header_type_with_parts(
     values: &SemanticValueStore,
     header: &ImplementationHeader,
     substitution: GenericSubstitutionId,
-) -> Option<TypeId> {
+) -> Result<Option<TypeId>, FactQueryError> {
     if !header.is_for_parts() {
-        return None;
+        return Ok(None);
     }
 
-    let subject = whole_type(values, substitution);
+    let subject = values
+        .substitute_type(header.subject(), substitution)
+        .map_err(FactQueryError::SemanticValueStore)?;
 
-    matches!(values.type_data(subject), TypeData::Named { .. }).then_some(subject)
+    Ok(matches!(values.type_data(subject), TypeData::Named { .. }).then_some(subject))
 }
 
 /// Whether something has no implementation because several of them overlap. The implementations have the error.

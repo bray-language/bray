@@ -207,6 +207,17 @@ impl ConstantCallResolver for CompilationConstantTemplateResolver<'_> {
 }
 
 impl ConstantTemplateResolver for CompilationConstantTemplateResolver<'_> {
+    fn constant_parts(
+        &self,
+        cursor: bray_symbols::TypeId,
+        arguments: bray_symbols::GenericSubstitutionId,
+    ) -> CheckerQueryResult<DiagnosticResult<Arc<bray_checker::ConstantParts>>> {
+        self.calls
+            .compilation
+            .constant_parts(cursor, arguments, self.calls.cancellation)
+            .map_err(checker_call_query_error)
+    }
+
     fn implementation_self(
         &self,
         declaration: bray_symbols::AnySymbolId,

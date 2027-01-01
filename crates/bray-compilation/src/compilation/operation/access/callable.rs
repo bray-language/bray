@@ -120,9 +120,9 @@ pub(super) fn member_call_generic_arguments(
 
     call.generic_arguments()
         .iter()
+        .filter_map(|argument| argument.syntax())
         .map(|argument| {
             argument
-                .syntax()
                 .find_descendant::<GenericArgumentSyntax>(|anchor| compilation.syntax(anchor))
                 .ok_or_else(|| {
                     expression_contract_failure(

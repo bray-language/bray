@@ -7,7 +7,7 @@ using internal std.text;
 internal const MAXIMUM_UTC_OFFSET_SECONDS: i32 = 86399;
 
 /// How far the clocks of a place are ahead of UTC, which is negative west of it.
-@parts(Copyable, Equatable, TotalOrder)
+@parts(Copyable, Equatable, TotalOrder, std.hash.Hashable)
 struct UtcOffset
 {
     internal seconds_ahead: i32;
@@ -34,15 +34,6 @@ struct UtcOffset
         executes(pure, total)
     {
         return self.seconds_ahead;
-    }
-}
-
-impl UtcOffsetHashable = UtcOffset(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
-{
-    func contribute(pos sink: &mut Sink) -> unit
-    {
-        self.seconds_ahead(std.hash.Hashable<Sink>).contribute(sink);
     }
 }
 

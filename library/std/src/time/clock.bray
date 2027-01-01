@@ -67,7 +67,7 @@ impl ClockErrorFormat = ClockError(core.format.Format<Destination>)
 }
 
 /// A reading of the monotonic clock, which never goes back. It has a meaning only in the process that read it.
-@parts(Copyable, Equatable, TotalOrder)
+@parts(Copyable, Equatable, TotalOrder, std.hash.Hashable)
 struct Instant
 {
     internal ticks: u64;
@@ -161,15 +161,6 @@ overload Instant(Subtract) =
 {
     InstantSubtractDuration,
     InstantSubtractInstant,
-}
-
-impl InstantHashable = Instant(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
-{
-    func contribute(pos sink: &mut Sink) -> unit
-    {
-        self.ticks(std.hash.Hashable<Sink>).contribute(sink);
-    }
 }
 
 /// Returns the nanoseconds since the unknown start of the monotonic clock.

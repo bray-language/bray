@@ -81,6 +81,7 @@ impl Compilation {
         Ok(matches!(matched, HeaderMatch::NeedsValues(_)))
     }
 
+    /// Matches a header and gives the parameter for a part, which the header doesn't name, the whole type.
     fn match_header_types(
         &self,
         implementation: ImplementationSymbolId,
@@ -89,12 +90,38 @@ impl Compilation {
         actual: HeaderTypes,
         cancellation: &CancellationToken,
     ) -> Result<HeaderMatch, FactQueryError> {
-        if self.is_parts_implementation(implementation.into_any())
-            && !self.gets_implementation_from_parts(implementation, actual.subject, cancellation)?
-        {
+        if !self.is_parts_implementation(implementation.into_any(), cancellation)? {
+            return self.match_named_header_types(implementation, parameters, pattern, actual, cancellation);
+        }
+
+        let Some(parts) = self.as_parts_implementation(implementation, cancellation)? else {
+            return Ok(HeaderMatch::Differs);
+        };
+
+        if !self.gets_implementation_from_parts(parts, actual.subject, cancellation)? {
             return Ok(HeaderMatch::Differs);
         }
 
+        let matched = self.match_named_header_types(implementation, parameters, pattern, actual, cancellation)?;
+
+        let HeaderMatch::Applies(substitution) = matched else {
+            return Ok(matched);
+        };
+
+        parts
+            .with_part(self.semantic_value_store()?, substitution, actual.subject)
+            .map(HeaderMatch::Applies)
+            .map_err(FactQueryError::SemanticValueStore)
+    }
+
+    fn match_named_header_types(
+        &self,
+        implementation: ImplementationSymbolId,
+        parameters: &[GenericParameterSymbolId],
+        pattern: HeaderTypes,
+        actual: HeaderTypes,
+        cancellation: &CancellationToken,
+    ) -> Result<HeaderMatch, FactQueryError> {
         let values = self.semantic_value_store()?;
 
         let usize =

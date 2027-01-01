@@ -229,3 +229,74 @@ func adjacent_slices_of_bytes_keep_their_boundary()
         >(&second)
     );
 }
+
+@parts(std.hash.Hashable)
+struct Order
+{
+    number: u32;
+    name: string;
+    notes: std.collection.List<(u8, bool)>;
+    parent: (box Order)?;
+}
+
+@parts(std.hash.Hashable)
+struct Shared<T>
+{
+    value: &T;
+    count: u32;
+}
+
+func order(number: u32, name: string, parent: (box Order)?) -> Order
+{
+    let mut notes = std.collection.List<(u8, bool)>();
+
+    notes.push((1, true));
+
+    return
+    {
+        number = number,
+        name = name,
+        notes = notes,
+        parent = parent
+    };
+}
+
+@test
+func a_type_gets_its_hash_from_its_parts()
+{
+    let first = std.hash.stable_hash(&order(number = 1, name = "a", parent = none));
+    let equal = std.hash.stable_hash(&order(number = 1, name = "a", parent = none));
+    let renamed = std.hash.stable_hash(&order(number = 1, name = "b", parent = none));
+    let inner = order(number = 1, name = "a", parent = none);
+    let nested = std.hash.stable_hash(&order(number = 1, name = "a", parent = box(inner)));
+
+    std.testing.assert_equal(&first, &equal);
+    assert(first != renamed);
+    assert(first != nested);
+}
+
+@test
+func the_hash_of_parts_is_the_hash_of_each_part_in_order()
+{
+    let numbers: (u32, u32, u32, u32) = (1, 2, 3, 4);
+    let grouped: ((u32, u32), [u32; 2]) = ((1, 2), [3, 4]);
+    let swapped: (u32, u32, u32, u32) = (2, 1, 3, 4);
+
+    std.testing.assert_equal(&std.hash.stable_hash(&numbers), &std.hash.stable_hash(&grouped));
+    assert(std.hash.stable_hash(&numbers) != std.hash.stable_hash(&swapped));
+
+    let text: string = "text";
+
+    let shared = Shared<string>
+    {
+        value = &text,
+        count = 2
+    };
+
+    let owned: (string, u32) = ("text", 2);
+
+    // A borrow and a box have the hash of the value behind them.
+    std.testing.assert_equal(&std.hash.stable_hash(&shared), &std.hash.stable_hash(&owned));
+
+    std.testing.assert_equal(&std.hash.stable_hash(&box(text)), &std.hash.stable_hash(&owned.0));
+}

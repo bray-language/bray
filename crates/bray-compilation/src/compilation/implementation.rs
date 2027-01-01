@@ -37,6 +37,7 @@ pub(super) use imported::{NeededTrait, UnimportedImplementation};
 pub(super) use index::ImplementationHeader;
 pub(in crate::compilation) use index::ImplementationHeaderIndex;
 pub(in crate::compilation) use optionality::presents_optional_trait_result;
+pub(in crate::compilation) use parts::PartCopy;
 pub(in crate::compilation) use parts::PartTraits;
 pub(super) use requirements::ConstraintRequirement;
 pub(in crate::compilation) use stated::StatingMap;

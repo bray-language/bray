@@ -366,6 +366,10 @@ define_diagnostic_categories! {
     BindingOldWithoutInput,
     /// `old` is called like a function.
     BindingOldCalled,
+    /// `parts self` stands where no implementation with `@parts` can go over the parts of its value.
+    BindingMisplacedParts,
+    /// A loop over the parts of a value is inside another one.
+    BindingNestedParts,
     /// An asserted postcondition uses `old`.
     BindingOldInAssertedPostcondition,
     /// A path has `self` after a name other than `old`.
@@ -444,6 +448,10 @@ define_diagnostic_categories! {
     CheckingTraitNotFromParts,
     /// A `@parts(...)` directive names one trait twice.
     CheckingRepeatedPartsTrait,
+    /// An implementation with `@parts` is for a type that isn't its own parameter.
+    CheckingPartsImplementationSubject,
+    /// A part of a value is still used after its loop.
+    CheckingPartLeavesLoop,
     /// A part of a type lacks the trait that the type asks for from its parts.
     CheckingPartLacksTrait,
     /// A type whose parts can't be borrowed asks for a trait from them.
@@ -1108,6 +1116,8 @@ impl DiagnosticKind {
             Self::BindingRuntimeValueInConstant => 6026,
             Self::BindingOldWithoutInput => 6027,
             Self::BindingOldCalled => 6028,
+            Self::BindingMisplacedParts => 6037,
+            Self::BindingNestedParts => 6038,
             Self::BindingOldInAssertedPostcondition => 6029,
             Self::BindingSelfMemberOutsideOld => 6030,
             Self::BindingYieldWithoutRegion => 6032,
@@ -1148,6 +1158,8 @@ impl DiagnosticKind {
             Self::CheckingCopyContractImplemented => 7193,
             Self::CheckingTraitNotFromParts => 7321,
             Self::CheckingRepeatedPartsTrait => 7322,
+            Self::CheckingPartsImplementationSubject => 7326,
+            Self::CheckingPartLeavesLoop => 7327,
             Self::CheckingPartLacksTrait => 7323,
             Self::CheckingHiddenParts => 7324,
             Self::CheckingMisalignedPackedBorrow => 7173,
@@ -1577,6 +1589,8 @@ impl DiagnosticKind {
             Self::BindingSelfOutsideType => "binding_self_outside_type",
             Self::BindingOldWithoutInput => "binding_old_without_input",
             Self::BindingOldCalled => "binding_old_called",
+            Self::BindingMisplacedParts => "binding_misplaced_parts",
+            Self::BindingNestedParts => "binding_nested_parts",
             Self::BindingOldInAssertedPostcondition => "binding_old_in_asserted_postcondition",
             Self::BindingSelfMemberOutsideOld => "binding_self_member_outside_old",
             Self::BindingYieldWithoutRegion => "binding_yield_without_region",
@@ -1617,6 +1631,8 @@ impl DiagnosticKind {
             Self::CheckingCopyContractImplemented => "checking_copy_contract_implemented",
             Self::CheckingTraitNotFromParts => "checking_trait_not_from_parts",
             Self::CheckingRepeatedPartsTrait => "checking_repeated_parts_trait",
+            Self::CheckingPartsImplementationSubject => "checking_parts_implementation_subject",
+            Self::CheckingPartLeavesLoop => "checking_part_leaves_loop",
             Self::CheckingPartLacksTrait => "checking_part_lacks_trait",
             Self::CheckingHiddenParts => "checking_hidden_parts",
             Self::CheckingMisalignedPackedBorrow => "checking_misaligned_packed_borrow",

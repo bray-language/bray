@@ -42,6 +42,46 @@ trait Hashable<Sink>
     }
 }
 
+impl BorrowHashable = &T(Hashable<Sink>)
+    with(T: Hashable<Sink>, Sink: HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        (self.*)(Hashable<Sink>).contribute(sink);
+    }
+}
+
+impl MutableBorrowHashable = &mut T(Hashable<Sink>)
+    with(T: Hashable<Sink>, Sink: HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        (self.*)(Hashable<Sink>).contribute(sink);
+    }
+}
+
+impl BoxHashable = box T(Hashable<Sink>)
+    with(T: Hashable<Sink>, Sink: HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        (self.*)(Hashable<Sink>).contribute(sink);
+    }
+}
+
+@parts
+impl HashableParts = T(Hashable<Sink>)
+    with(Sink: HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        for part in parts self
+        {
+            part.contribute(&mut sink.*);
+        }
+    }
+}
+
 /// Computes a hash that is the same in every run and on every system. It gives no protection against values that
 /// someone chose to have the same hash.
 struct StableHasher
@@ -380,26 +420,5 @@ impl NullableHashable = T?(Hashable<Sink>)
         {
             value.contribute(sink);
         }
-    }
-}
-
-impl PairHashable = (First, Second)(Hashable<Sink>)
-    with(First: Hashable<Sink>, Second: Hashable<Sink>, Sink: HashSink)
-{
-    func contribute(pos sink: &mut Sink) -> unit
-    {
-        self.0.contribute(&mut sink.*);
-        self.1.contribute(sink);
-    }
-}
-
-impl TripleHashable = (First, Second, Third)(Hashable<Sink>)
-    with(First: Hashable<Sink>, Second: Hashable<Sink>, Third: Hashable<Sink>, Sink: HashSink)
-{
-    func contribute(pos sink: &mut Sink) -> unit
-    {
-        self.0.contribute(&mut sink.*);
-        self.1.contribute(&mut sink.*);
-        self.2.contribute(sink);
     }
 }

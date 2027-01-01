@@ -99,7 +99,7 @@ impl IoErrorKindFormat = IoErrorKind(core.format.Format<Destination>)
 }
 
 /// Why reading or writing failed, and how far it got.
-@parts(Copyable, Equatable)
+@parts(Copyable, Equatable, std.hash.Hashable)
 struct IoError
 {
     kind: IoErrorKind;
@@ -119,17 +119,6 @@ struct IoError
             native_code = native_code,
             transferred = transferred,
         };
-    }
-}
-
-impl IoErrorHashable = IoError(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
-{
-    func contribute(pos sink: &mut Sink) -> unit
-    {
-        self.kind(std.hash.Hashable<Sink>).contribute(&mut sink.*);
-        self.native_code(std.hash.Hashable<Sink>).contribute(&mut sink.*);
-        self.transferred(std.hash.Hashable<Sink>).contribute(sink);
     }
 }
 

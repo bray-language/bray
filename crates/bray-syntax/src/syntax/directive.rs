@@ -226,7 +226,7 @@ define_argument_list_directive_syntax! {
 }
 
 define_source_syntax_node! {
-    /// `@parts(...)` directive.
+    /// `@parts(...)` directive of a type, or `@parts` of an implementation.
     pub struct PartsDirectiveSyntax {
         builder: PartsDirectiveSyntaxBuilder,
         kind: SyntaxKind::PartsDirective,
@@ -252,9 +252,11 @@ define_source_syntax_node! {
                 push_name_token;
                 kind: SyntaxKind::IdentifierToken;
                 slot: "parts_directive.name_token";
-            },
+            }
+        ],
+        optional_tokens: [
             {
-                /// Returns the required opening parenthesis token.
+                /// Returns the opening parenthesis of the names.
                 open_paren_token;
                 /// Appends the opening parenthesis token.
                 push_open_paren_token;
@@ -262,15 +264,13 @@ define_source_syntax_node! {
                 slot: "parts_directive.open_paren_token";
             },
             {
-                /// Returns the required closing parenthesis token.
+                /// Returns the closing parenthesis of the names.
                 close_paren_token;
                 /// Appends the closing parenthesis token.
                 push_close_paren_token;
                 kind: SyntaxKind::CloseParenToken;
                 slot: "parts_directive.close_paren_token";
-            }
-        ],
-        optional_tokens: [
+            },
             {
                 /// Returns the first comma separator token.
                 comma_token;

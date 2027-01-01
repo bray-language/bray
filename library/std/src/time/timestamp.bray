@@ -11,7 +11,7 @@ using internal std.text;
 /// A moment, counted from 1970-01-01T00:00:00Z without leap seconds.
 ///
 /// The nanoseconds always count forward from the seconds, also before 1970.
-@parts(Copyable, Equatable, TotalOrder)
+@parts(Copyable, Equatable, TotalOrder, std.hash.Hashable)
 struct Timestamp
 {
     internal whole_seconds: i64;
@@ -198,16 +198,6 @@ overload Timestamp(Subtract) =
 {
     TimestampSubtractDuration,
     TimestampSubtractTimestamp,
-}
-
-impl TimestampHashable = Timestamp(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
-{
-    func contribute(pos sink: &mut Sink) -> unit
-    {
-        self.whole_seconds(std.hash.Hashable<Sink>).contribute(sink);
-        self.subsecond(std.hash.Hashable<Sink>).contribute(sink);
-    }
 }
 
 // Prints the time in UTC, with as many digits as the year needs.

@@ -7,8 +7,9 @@ use bray_diagnostics::{
     Diagnostic, DiagnosticBag, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticResult,
 };
 use bray_symbols::{
-    CheckedConstraintKind, GenericOwnerId, GenericSubstitutionId, ImplementationRequirementKey, ImplementationSymbolId,
-    NamedTypeSymbolId, TraitApplicationId, TraitSymbolId, TypeData,
+    CheckedConstraintKind, GenericOwnerId, GenericSubstitutionId, ImplementationInstanceId,
+    ImplementationRequirementKey, ImplementationSymbolId, NamedTypeSymbolId, SemanticReference, TraitApplicationId,
+    TraitSymbolId, TypeData,
 };
 
 use crate::compilation::Compilation;
@@ -16,7 +17,7 @@ use crate::compilation::generic_constraint::ConstraintEvidence;
 use crate::compilation::implementation::choice::ConstrainingScope;
 use crate::compilation::implementation::coherence::has_overlap;
 use crate::compilation::implementation::imported::NeededTrait;
-use crate::compilation::implementation::parts::built_in::whole_type;
+use crate::compilation::implementation::parts::model::PartsImplementation;
 use crate::compilation::substitution::open_named_type;
 use crate::compilation::type_parts::TypePart;
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
@@ -79,7 +80,7 @@ impl Compilation {
 
         let fields = self.type_fields(subject, arguments, cancellation)?.unwrap_or_default();
 
-        let mut known = self.constraints_of_type(subject, cancellation)?;
+        let mut known = self.constraints_for_parts(subject, parts, cancellation)?;
 
         for condition in self.parts_conditions(subject, definition, cancellation)?.iter().copied() {
             let application = parts.part_requirement(values, condition)?.trait_application();
@@ -197,25 +198,38 @@ impl Compilation {
         Ok(Some(diagnostic))
     }
 
-    /// Returns what the parts of a struct or a union implement for the arguments of `implementation`, the instance of a
-    /// built-in implementation for types that get its trait from their parts. The arguments also say which
-    /// implementations satisfy the conditions of the type.
+    /// Returns what the parts of a type implement for the arguments of `implementation`, an instance of `parts`. The
+    /// arguments also say which implementations satisfy the conditions of the type.
     pub(in crate::compilation::implementation) fn instantiated_parts_requirements(
         &self,
-        definition: ImplementationSymbolId,
+        parts: PartsImplementation,
         implementation: GenericSubstitutionId,
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<Vec<ImplementationRequirementKey>>, FactQueryError> {
         let values = self.semantic_value_store()?;
 
-        let TypeData::Named { definition: subject, substitution } =
-            *values.type_data(whole_type(values, implementation))
-        else {
-            panic!("only a struct or a union has fields: {implementation:?}");
+        let (subject, substitution) = match *values.type_data(parts.whole_type(values, implementation)) {
+            TypeData::Named { definition, substitution } => (definition, substitution),
+            // The use of the implementation chose what implements the trait for each element.
+            TypeData::Tuple(_) => {
+                let owner = GenericOwnerId::try_new(parts.symbol.into_any()).expect("an implementation can be generic");
+                let constraint = parts.part_constraint(values)?;
+
+                let (requirements, diagnostics) =
+                    self.constraint_requirements(owner, implementation, cancellation)?.into_parts();
+
+                let elements = requirements
+                    .into_iter()
+                    .filter(|requirement| requirement.constraint == constraint)
+                    .map(|requirement| requirement.required)
+                    .collect();
+
+                return Ok(DiagnosticResult::new(elements, diagnostics));
+            }
+            _ => panic!("only a struct, a union or a tuple has parts: {implementation:?}"),
         };
 
-        let named = self.named_for_parts(definition, cancellation)?;
-        let requirements = self.parts_requirements(subject, named, cancellation)?;
+        let requirements = self.parts_requirements(subject, parts.named(values), cancellation)?;
         let fields = self.type_fields(subject, substitution, cancellation)?.unwrap_or_default();
 
         // The type and the implementation each state what satisfies their own constraints.
@@ -242,5 +256,77 @@ impl Compilation {
             })
             .collect::<Result<Vec<_>, FactQueryError>>()
             .map(|parts| DiagnosticResult::new(parts, requirements.diagnostics().clone()))
+    }
+
+    /// Returns the implementations that the code of a declaration can use through its constraints, each after what the
+    /// constraint itself asks for.
+    ///
+    /// These are its [`Self::constraint_requirements`]. An implementation for types that get its trait from their parts
+    /// uses one for each part of a struct or a union, also where the declaration of that type decides it.
+    pub(in crate::compilation) fn used_requirements(
+        &self,
+        owner: GenericOwnerId,
+        substitution: GenericSubstitutionId,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<[ImplementationRequirementKey; 2]>, FactQueryError> {
+        let values = self.semantic_value_store()?;
+        let requirements = self.constraint_requirements(owner, substitution, cancellation)?;
+
+        let mut used = requirements
+            .value()
+            .iter()
+            .map(|requirement| [requirement.constraint, requirement.required])
+            .collect::<Vec<_>>();
+
+        let parts = match ImplementationSymbolId::try_from_any(owner.symbol()) {
+            Some(implementation) => self.as_parts_implementation(implementation, cancellation)?,
+            None => None,
+        };
+
+        let Some(parts) = parts else {
+            return Ok(used);
+        };
+
+        let whole = parts.whole_type(values, substitution);
+
+        if parts.names_part(values, substitution) || !self.names_for_parts(whole, parts.named(values), cancellation)? {
+            return Ok(used);
+        }
+
+        let constraint = parts.part_constraint(values)?;
+
+        used.retain(|[asked, _]| *asked != constraint);
+
+        for required in self.instantiated_parts_requirements(parts, substitution, cancellation)?.value() {
+            // Two parts of one type use the same implementation.
+            if !used.contains(&[constraint, *required]) {
+                used.push([constraint, *required]);
+            }
+        }
+
+        Ok(used)
+    }
+
+    /// Whether an implementation is among those `inside` of which it is needed. An ever larger version of it also counts.
+    /// A type that contains ever larger versions of itself has its own error.
+    pub(in crate::compilation) fn leads_to_itself(
+        &self,
+        witness: ImplementationInstanceId,
+        inside: &[ImplementationInstanceId],
+    ) -> Result<bool, FactQueryError> {
+        if inside.contains(&witness) {
+            return Ok(true);
+        }
+
+        let values = self.semantic_value_store()?;
+        let instance = values.implementation_instance_data(witness);
+
+        let earlier = inside
+            .iter()
+            .map(|witness| values.implementation_instance_data(*witness))
+            .filter(|earlier| earlier.definition() == instance.definition())
+            .map(|earlier| SemanticReference::Substitution(earlier.substitution()));
+
+        Ok(values.grows_endlessly(earlier, &SemanticReference::Substitution(instance.substitution())))
     }
 }

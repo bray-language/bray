@@ -80,14 +80,15 @@ struct Point
 }
 ```
 
-The trait has to define how a type gets it from its parts. These traits do:
+The trait has to define how a type gets it from its parts. Any trait can do that with a
+[marked implementation](#marked-implementations). These traits have built-in rules:
 
 - `Copyable`, in [Copy contracts](../types/copy-contracts.md),
 - `Equatable`, `Comparable` and its refinement `TotalOrder`, in
   [Structs and unions](../built-ins-and-standard-library/built-in-trait-implementations.md#structs-and-unions).
 
-The directive names a trait without type arguments. A trait with a type parameter, such as `Equatable<Rhs>`, takes the
-type itself as its argument:
+The directive names a trait without type arguments. The rules of the trait give them. `Equatable<Rhs>`, for example, takes
+the type itself as its argument:
 
 ```bray
 @parts(Equatable)
@@ -146,6 +147,67 @@ These are rejected:
 - a trait that the directive names more than once, also together with a refinement of it,
 - a part whose type can't have the trait,
 - an implementation of a trait that the type also gets from its parts.
+
+### Marked implementations
+
+An implementation that starts with `@parts` defines how a type gets a trait from its parts. It applies to the structs and
+unions whose `@parts(...)` directive names the trait, and to every tuple type. The parts of a tuple are its elements. The
+directive of an implementation has no arguments.
+
+```bray
+trait Weighed
+{
+    func add_to(pos total: &mut u64);
+}
+
+impl NumberWeighed = u64(Weighed)
+{
+    func add_to(pos total: &mut u64)
+    {
+        total.* = total.* + self;
+    }
+}
+
+@parts
+impl WeighedParts = T(Weighed)
+{
+    func add_to(pos total: &mut u64)
+    {
+        for part in parts self
+        {
+            part.add_to(total);
+        }
+    }
+}
+
+@parts(Weighed)
+struct Parcel
+{
+    content: u64;
+    wrapping: u64;
+}
+```
+
+`Parcel` has the implementation `Parcel(Weighed)`, which adds the weight of `content` and then the weight of `wrapping`.
+
+The subject of a marked implementation is a name that stands for the whole type, such as `T` above. The trait application
+can use other names, which each use of the trait decides, and a `with(...)` clause can constrain them.
+
+A [loop over the parts](../expressions/for-expressions.md#loops-over-the-parts-of-a-value) gives each part of a value.
+Every part has to implement the trait with the same trait arguments. This is all that the body of the loop knows about the
+type of a part.
+
+A trait has at most one marked implementation. Another one overlaps with it, which
+[coherence](../types/implementations.md#trait-coherence) forbids. A marked implementation overlaps with no implementation
+for a struct or a union, because a type whose directive names the trait can't have another implementation of it. It does
+overlap with an implementation for a tuple type.
+
+A marked implementation of another package has to be
+[brought in](../modules-and-packages/using-declarations.md#trait-implementations) like every other implementation. A
+directive can name the trait only where its marked implementation participates.
+
+The loop borrows the parts, so a type whose layout is packed can't get a trait from a marked implementation. A type
+without a body can't either.
 
 ## Navigation
 

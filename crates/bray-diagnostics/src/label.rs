@@ -249,6 +249,12 @@ define_diagnostic_categories! {
     TraitNotFromParts,
     /// Label for a trait that `@parts(...)` has named before.
     RepeatedPartsTrait,
+    /// The source of a loop over the parts of a value.
+    PartsSource,
+    /// The type of an implementation with `@parts`.
+    PartsImplementationSubject,
+    /// The place that a part reaches after its loop.
+    PartOutsideLoop,
     /// Label for a trait that `@parts(...)` names and that not every part has.
     PartLacksTrait,
     /// Label for a trait that `@parts(...)` names above a type that hides its parts.
@@ -463,6 +469,9 @@ impl DiagnosticLabelKind {
             Self::CopyContractFromParts => "copy_contract_from_parts",
             Self::TraitNotFromParts => "trait_not_from_parts",
             Self::RepeatedPartsTrait => "repeated_parts_trait",
+            Self::PartsSource => "parts_source",
+            Self::PartsImplementationSubject => "parts_implementation_subject",
+            Self::PartOutsideLoop => "part_outside_loop",
             Self::PartLacksTrait => "part_lacks_trait",
             Self::HiddenParts => "hidden_parts",
             Self::UnknownDirective => "unknown_directive",

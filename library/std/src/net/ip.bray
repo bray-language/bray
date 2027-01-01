@@ -96,7 +96,7 @@ impl IpAddressFormat = IpAddress(core.format.Format<Destination>)
 }
 
 /// An address of version 4 of the Internet Protocol, such as `192.0.2.1`.
-@parts(Copyable, Equatable, TotalOrder)
+@parts(Copyable, Equatable, TotalOrder, std.hash.Hashable)
 struct Ipv4Address
 {
     /// The four numbers of the address, with the first one in the highest byte.
@@ -179,15 +179,6 @@ struct Ipv4Address
     }
 }
 
-impl Ipv4AddressHashable = Ipv4Address(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
-{
-    func contribute(pos sink: &mut Sink) -> unit
-    {
-        self.bits(std.hash.Hashable<Sink>).contribute(sink);
-    }
-}
-
 impl Ipv4AddressFormat = Ipv4Address(core.format.Format<Destination>)
     with(Destination: core.format.Sink)
 {
@@ -208,7 +199,7 @@ impl Ipv4AddressFormat = Ipv4Address(core.format.Format<Destination>)
 internal const IPV6_GROUPS: usize = 8;
 
 /// An address of version 6 of the Internet Protocol, such as `2001:db8::1`.
-@parts(Copyable, Equatable, TotalOrder)
+@parts(Copyable, Equatable, TotalOrder, std.hash.Hashable)
 struct Ipv6Address
 {
     /// The eight groups of the address, with the first one in the highest bits.
@@ -346,15 +337,6 @@ struct Ipv6Address
         {
             yield (0, 0);
         };
-    }
-}
-
-impl Ipv6AddressHashable = Ipv6Address(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
-{
-    func contribute(pos sink: &mut Sink) -> unit
-    {
-        self.bits(std.hash.Hashable<Sink>).contribute(sink);
     }
 }
 

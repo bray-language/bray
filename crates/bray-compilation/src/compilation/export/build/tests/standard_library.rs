@@ -1412,7 +1412,9 @@ fn native_environment_cursor_requires_live_provider_storage() {
     let unix = include_str!("../../../../../../../library/std/src/platform/unix.bray");
     let linux = include_str!("../../../../../../../library/std/src/platform/linux.bray");
 
-    let representation = include_str!("../../../../../../../library/std/src/platform/representation.bray");
+    // The excerpts are compiled without `std.hash`.
+    let representation = include_str!("../../../../../../../library/std/src/platform/representation.bray")
+        .replace(", std.hash.Hashable", "");
 
     let sdk = include_str!("../../../../../../../library/std/src/os/generated/x86_64_unknown_linux_gnu.bray");
 
@@ -1457,7 +1459,7 @@ trusted internal func observe_cursor() {{ BODY _ = trusted internal native_text_
             "trusted internal func descriptor_read"
         ),
         section(
-            representation,
+            &representation,
             "trusted internal func read_native_pointer",
             "trusted internal func pointer_handle"
         ),
@@ -1501,7 +1503,7 @@ trusted internal func observe_cursor() {{ BODY _ = trusted internal native_text_
     let mut windows_platform = format!(
         "trusted internal module std.platform; using core.memory; using std.os.windows; {} {} {} {} {} {} {} {} trusted internal func observe_cursor() {{ BODY _ = trusted internal native_environment_entry(&owner); }}",
         section(
-            representation,
+            &representation,
             "@parts(Copyable)\n@layout(c)\ninternal struct PlatformStatus",
             "@parts(Copyable)\n@layout(c)\ninternal struct NativeTextPair"
         ),
@@ -1531,7 +1533,7 @@ trusted internal func observe_cursor() {{ BODY _ = trusted internal native_text_
             "trusted internal func environment_keys_equal"
         ),
         section(
-            representation,
+            &representation,
             "trusted internal func read_native_pointer",
             "trusted internal func pointer_handle"
         ),

@@ -9,19 +9,17 @@ use bray_symbols::{
 };
 
 use crate::compilation::Compilation;
-use crate::compilation::implementation::parts::built_in::{PartsImplementation, whole_type, with_every_argument};
+use crate::compilation::implementation::parts::model::PartsImplementation;
 use crate::compilation::substitution::open_named_type;
 use crate::compilation::type_cycles::TELLING_VERSIONS;
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
 impl Compilation {
     /// Returns the substitutions under which the constraints of `owner` hold, one for each type that has to meet them
-    /// when `owner` is a built-in implementation for types that get its trait from their parts, and `substitution` itself
-    /// otherwise.
+    /// when `owner` is an implementation for types that get its trait from their parts, and `substitution` itself otherwise.
     ///
-    /// The parameter of such an implementation stands for the whole type, such as `T = (u32, string)`. Its constraint
-    /// `T: Equatable<T>` means that each element implements `Equatable` of itself, so its substitution for one element
-    /// binds the parameter to that element. A struct or a union needs the same of the types that its own arguments decide.
+    /// The constraint on a part, such as `P: Equatable<P>`, means for the type `(u32, string)` that each element implements
+    /// `Equatable` of itself, so the substitution for one element binds the parameter for a part to that element. A struct or a union needs the same of the types that its own arguments decide.
     /// Its other parts were checked where it is declared. While the argument isn't known yet, there are no parts to tell
     /// apart, and `substitution` stands for itself.
     pub(in crate::compilation) fn element_substitutions(
@@ -35,8 +33,8 @@ impl Compilation {
         })
     }
 
-    /// Returns the substitutions under which a static guard of `owner` has to hold, one for each part when `owner` is a
-    /// built-in implementation for types that get its trait from their parts, and `substitution` itself otherwise.
+    /// Returns the substitutions under which a static guard of `owner` has to hold, one for each part when `owner` is an
+    /// implementation for types that get its trait from their parts, and `substitution` itself otherwise.
     pub(in crate::compilation) fn part_substitutions(
         &self,
         owner: AnySymbolId,
@@ -51,7 +49,7 @@ impl Compilation {
         })
     }
 
-    /// Splits the arguments of a built-in implementation for types that get its trait from their parts. `types_of` tells
+    /// Splits the arguments of an implementation for types that get its trait from their parts. `types_of` tells
     /// which types stand for a struct or a union, in terms of its own parameters.
     fn substitutions_of_parts(
         &self,
@@ -60,21 +58,28 @@ impl Compilation {
         cancellation: &CancellationToken,
         types_of: impl FnOnce(NamedTypeSymbolId, TraitSymbolId) -> Result<Vec<TypeId>, FactQueryError>,
     ) -> Result<Vec<GenericSubstitutionId>, FactQueryError> {
-        if !self.is_parts_implementation(owner) {
+        let parts = match ImplementationSymbolId::try_from_any(owner) {
+            Some(implementation) => self.as_parts_implementation(implementation, cancellation)?,
+            None => None,
+        };
+
+        let Some(parts) = parts else {
             return Ok(vec![substitution]);
-        }
+        };
 
         let values = self.semantic_value_store()?;
 
-        let whole = whole_type(values, substitution);
+        // These are the arguments for one part already.
+        if parts.names_part(values, substitution) {
+            return Ok(vec![substitution]);
+        }
+
+        let whole = parts.whole_type(values, substitution);
 
         let types = match values.type_data(whole) {
             TypeData::Tuple(elements) => elements.to_vec(),
             TypeData::Named { definition, substitution: arguments } => {
-                let implementation = ImplementationSymbolId::try_from_any(owner)
-                    .expect("only an implementation is for types with parts");
-
-                let named = self.named_for_parts(implementation, cancellation)?;
+                let named = parts.named(values);
 
                 // The substitution is the one for a part already, and the part has its own implementation or none.
                 if !self.names_for_parts(whole, named, cancellation)? {
@@ -91,7 +96,11 @@ impl Compilation {
 
         types
             .into_iter()
-            .map(|ty| with_every_argument(values, substitution, ty).map_err(FactQueryError::SemanticValueStore))
+            .map(|ty| {
+                parts
+                    .with_part(values, substitution, ty)
+                    .map_err(FactQueryError::SemanticValueStore)
+            })
             .collect()
     }
 
@@ -140,7 +149,7 @@ impl Compilation {
         };
 
         let values = self.semantic_value_store()?;
-        let declared = self.constraints_of_type(subject, cancellation)?;
+        let declared = self.constraints_for_parts(subject, parts, cancellation)?;
         let open = open_named_type(&self.binding_context(cancellation)?, subject)?;
 
         let mut walk = TypeWalk::new(values, [open]);
@@ -262,15 +271,25 @@ impl Compilation {
         Ok((meets, selection.diagnostics().clone()))
     }
 
-    /// Returns what the declaration of a type says about its parameters.
-    pub(super) fn constraints_of_type(
+    /// Returns what the declaration of a type says about its parameters, and what the implementation that the type gets from
+    /// its parts says about its own. What that one says about the parts has to be found out.
+    pub(super) fn constraints_for_parts(
         &self,
         subject: NamedTypeSymbolId,
+        parts: PartsImplementation,
         cancellation: &CancellationToken,
     ) -> Result<Vec<CheckedConstraintKind>, FactQueryError> {
-        let owner = GenericOwnerId::try_new(subject.into_any()).expect("a named type can be generic");
+        let owner =
+            |symbol| GenericOwnerId::try_new(symbol).expect("a named type and an implementation can be generic");
 
-        self.declared_constraints([owner.into()], cancellation)
+        let owners = [subject.into_any(), parts.symbol.into_any()].map(|symbol| owner(symbol).into());
+
+        let mut constraints = self.declared_constraints(owners, cancellation)?;
+        let values = self.semantic_value_store()?;
+
+        constraints.retain(|constraint| !parts.constrains_part(values, constraint));
+
+        Ok(constraints)
     }
 
     /// Returns the parameters of a type as its own arguments.

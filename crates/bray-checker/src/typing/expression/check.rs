@@ -453,6 +453,7 @@ where
     let (literal_values, literal_diagnostics) = literal_result.into_parts();
 
     let asynchronous_diagnostics = crate::asynchronous::check_asynchronous_operations(request, &selections);
+    let parts_diagnostics = crate::typing::parts::check_parts_loops(request, &types).unwrap_or_default();
 
     CheckerOutcome::complete(
         (types, selections, literal_values),
@@ -463,7 +464,8 @@ where
             .merged(input.expressions.diagnostics())
             .merged(&references.diagnostics)
             .merged(&literal_diagnostics)
-            .merged(&asynchronous_diagnostics),
+            .merged(&asynchronous_diagnostics)
+            .merged(&parts_diagnostics),
     )
 }
 

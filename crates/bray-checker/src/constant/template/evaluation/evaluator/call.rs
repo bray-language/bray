@@ -4,6 +4,7 @@ use crate::constant::call::{ConstantCallRequest, ConstantCallResolution};
 use crate::constant::diagnostic::{ConstantDiagnostic, ConstantLimitKind};
 use crate::constant::memory::{self, ConstantMemory};
 use bray_bound_tree::CheckedTemplateNodeId;
+use bray_compiler_known::ImplementationHook;
 use bray_symbols::{
     AnyConstantDefinitionId, AnySymbolId, CallableDefinitionId, CallableInstanceData, ConstantCallable,
     ConstantInstanceKey, ConstantTermData, ConstantTermId, ConstantValueId, ConstantValueKind, GenericSubstitutionId,
@@ -148,6 +149,14 @@ where
     ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
         let mut arguments = self.evaluate_arguments(arguments, ordinals)?;
         let memory = self.call_memory(owner, state_inputs.unwrap_or(&[]), memory, &mut arguments)?;
+
+        let hook = self.context.available_compiler_known_symbols().symbol_implementation(symbol);
+
+        match (hook, arguments.as_slice()) {
+            (Some(ImplementationHook::PartsOf), [whole]) => return self.start_parts(owner, *whole),
+            (Some(ImplementationHook::PartsNext), _) => return self.next_part(),
+            _ => {}
+        }
 
         let substitution = self.substitute_arguments(substitution);
 

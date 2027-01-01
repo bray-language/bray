@@ -5,6 +5,7 @@ use super::presentation::{
 use crate::model::Position;
 use crate::model::{DocumentSymbol, Hover, Location, MarkupContent};
 use crate::workspace::{DocumentSnapshot, offset_for_position};
+use bray_bound_tree::BoundReferenceTarget;
 use bray_compilation::{CancellationToken, QueryPriority, SemanticAvailability};
 use bray_declarations::ContainerId;
 use bray_source::{SourceId, SourceSnapshot};
@@ -21,15 +22,42 @@ pub(super) fn hover(
     let mut sections = Vec::new();
     let mut range = None;
 
-    match compilation.declaration_at(document.source_id, offset, cancellation, QueryPriority::Interactive)? {
-        SemanticAvailability::Available(declaration) | SemanticAvailability::Recovered(Some(declaration)) => {
-            if let Some(record) = compilation.declaration_table().declaration(declaration) {
-                sections.push(format!("```bray\n{}\n```", declaration_label(source, record)));
+    // A name shows what it names. Any other syntax shows the declaration around it.
+    let named = match compilation.symbol_at(document.source_id, offset, cancellation, QueryPriority::Interactive)? {
+        SemanticAvailability::Available(symbol) => Some(symbol),
+        SemanticAvailability::Recovered(symbol) => symbol,
+        SemanticAvailability::Unavailable => None,
+    };
 
-                range = editor_range(source, record.span().resolve(source).range());
-            }
+    let declaration = match named {
+        Some(BoundReferenceTarget::Surface(symbol)) => {
+            range = compilation
+                .syntax_at(document.source_id, offset, cancellation, QueryPriority::Interactive)?
+                .and_then(|syntax| editor_range(source, syntax.text_range(source)));
+
+            compilation
+                .symbol_graph()?
+                .declaration_syntax_anchor(symbol)
+                .map(|anchor| compilation.declaration_for_syntax(anchor, cancellation, QueryPriority::Interactive))
+                .transpose()?
         }
-        SemanticAvailability::Recovered(None) | SemanticAvailability::Unavailable => {}
+        _ => Some(compilation.declaration_at(document.source_id, offset, cancellation, QueryPriority::Interactive)?),
+    };
+
+    let declaration = match declaration {
+        Some(SemanticAvailability::Available(declaration)) => Some(declaration),
+        Some(SemanticAvailability::Recovered(declaration)) => declaration,
+        Some(SemanticAvailability::Unavailable) | None => None,
+    };
+
+    if let Some(record) = declaration.and_then(|declaration| compilation.declaration_table().declaration(declaration))
+        && let Some(declared_in) = compilation.source(record.source_id())
+    {
+        sections.push(format!("```bray\n{}\n```", declaration_label(declared_in, record)));
+
+        if range.is_none() {
+            range = editor_range(source, record.span().resolve(source).range());
+        }
     }
 
     match compilation.expression_type_at(document.source_id, offset, cancellation, QueryPriority::Interactive)? {
