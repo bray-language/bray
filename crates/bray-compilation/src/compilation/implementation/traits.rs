@@ -375,8 +375,8 @@ mod tests {
     use bray_binder::{BindingQueryContext, SymbolQueryProvider};
     use bray_package_interface::InterfaceSemanticRecordKind;
     use bray_symbols::{
-        ExactSymbolId, ImplementationCoherenceQuery, ImplementationParticipationKind, ImplementationSymbolId,
-        ProductKind, SymbolQueryRequest,
+        ImplementationCoherenceQuery, ImplementationParticipationKind, ImplementationSymbolId, ProductKind,
+        SymbolQueryRequest,
     };
 
     use super::SubjectBucket;
