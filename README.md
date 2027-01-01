@@ -101,3 +101,5 @@ bray run
 Bray is licensed under the [GNU Affero General Public License, version 3](LICENSE). The `core` and `std` libraries and
 the runtime also have the [Bray runtime exception](RUNTIME-EXCEPTION.md), so you can distribute the programs that you
 build with Bray under any license, including a closed one. Third-party code in the repository keeps its own licenses.
+
+The [logo](branding/LICENSE.md) is not open source. Please don't use it for your own project.
