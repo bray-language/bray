@@ -332,14 +332,11 @@ mod tests {
         });
 
         let (caller, callees) = chain.split_last().expect("the chain has functions");
+
         let others: Vec<_> = callees.iter().collect();
         let units = placements(OPTIMIZED, CodegenLinkage::LinkOnce, &[caller], &[&[caller], &others]);
 
-        let copied: Vec<_> = callees
-            .iter()
-            .rev()
-            .map(|callee| units[0].contains_key(callee.key()))
-            .collect();
+        let copied: Vec<_> = callees.iter().rev().map(|callee| units[0].contains_key(callee.key())).collect();
 
         let reached = usize::try_from(OPTIMIZED.copied_path_bound().units() / path).expect("the bound is small");
 
