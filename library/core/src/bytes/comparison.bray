@@ -139,7 +139,14 @@ internal func equals(pos left: &[u8], pos right: &[u8]) -> bool
         index += 2 * BLOCK_BYTES;
     }
 
-    let first: usize = if count < 2 * BLOCK_BYTES { yield 0; } else { yield count - 2 * BLOCK_BYTES; };
+    let first: usize = if count < 2 * BLOCK_BYTES
+    {
+        yield 0;
+    }
+    else
+    {
+        yield count - 2 * BLOCK_BYTES;
+    };
 
     return internal equal_block_pairs(left, right, first = first, second = count - BLOCK_BYTES);
 }
