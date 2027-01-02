@@ -43,6 +43,28 @@ struct BorrowedNarrowString
 {
     internal units: &[u8];
 
+    /// Borrows narrow units whose only NUL is the last one.
+    construct from_bytes_with_nul(pos units: &[u8]) -> Result<Self, StringError>
+    {
+        let count: usize = units.length();
+
+        if count == 0 || units[count - 1] != 0
+        {
+            return Error(StringError.MissingTerminator);
+        }
+
+        if units[..count - 1].contains(b"\0"[0])
+        {
+            return Error(StringError.InteriorNul);
+        }
+
+        return Ok(
+            {
+                units = units
+            }
+        );
+    }
+
     /// Borrows the narrow units without the terminating NUL.
     func as_bytes() -> &[u8]
     {
@@ -74,27 +96,6 @@ struct BorrowedNarrowString
             case Error(_) { return Error(StringError.InvalidEncoding); }
         }
     }
-}
-
-internal func borrow_narrow_string(pos units: &[u8]) -> Result<BorrowedNarrowString, StringError>
-{
-    let count: usize = units.length();
-
-    if count == 0 || units[count - 1] != 0
-    {
-        return Error(StringError.MissingTerminator);
-    }
-
-    if units[..count - 1].contains(b"\0"[0])
-    {
-        return Error(StringError.InteriorNul);
-    }
-
-    return Ok(
-        {
-            units = units
-        }
-    );
 }
 
 /// A C string of narrow characters in memory of its own.

@@ -13,6 +13,31 @@ struct BorrowedWideString
 {
     internal units_value: &[core.ffi.c.WideChar];
 
+    /// Borrows wide units whose only NUL is the last one.
+    construct from_units_with_nul(pos units: &[core.ffi.c.WideChar]) -> Result<Self, StringError>
+    {
+        let count: usize = units.length();
+
+        if count == 0 || !wide_unit_is_nul(&units[count - 1])
+        {
+            return Error(StringError.MissingTerminator);
+        }
+
+        for character in &units[..count - 1]
+        {
+            if wide_unit_is_nul(character)
+            {
+                return Error(StringError.InteriorNul);
+            }
+        }
+
+        return Ok(
+            {
+                units_value = units,
+            }
+        );
+    }
+
     /// Borrows the target-width wide units without the terminating NUL.
     func as_units() -> &[core.ffi.c.WideChar]
     {
@@ -40,30 +65,6 @@ struct BorrowedWideString
     {
         return decode_wide_string(&self);
     }
-}
-
-internal func borrow_wide_string(pos units: &[core.ffi.c.WideChar]) -> Result<BorrowedWideString, StringError>
-{
-    let count: usize = units.length();
-
-    if count == 0 || !wide_unit_is_nul(&units[count - 1])
-    {
-        return Error(StringError.MissingTerminator);
-    }
-
-    for character in &units[..count - 1]
-    {
-        if wide_unit_is_nul(character)
-        {
-            return Error(StringError.InteriorNul);
-        }
-    }
-
-    return Ok(
-        {
-            units_value = units,
-        }
-    );
 }
 
 /// A C string of wide characters in memory of its own.

@@ -38,7 +38,7 @@ func write_numbers(pos destination: &mut [u8]) -> Result<usize, core.format.Fixe
 
     try sink.write_value(&complex);
 
-    return Ok(sink.finish());
+    return Ok(sink.length());
 }
 ```
 

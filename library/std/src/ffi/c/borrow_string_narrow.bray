@@ -1,8 +1,0 @@
-@target(target.c.WCHAR == "unavailable")
-trusted module std.ffi.c;
-
-/// Borrows a validated NUL-terminated narrow C string when no wide representation is available.
-overload borrow_string =
-{
-    borrow_narrow_string,
-}

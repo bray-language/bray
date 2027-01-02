@@ -56,7 +56,10 @@ variables. A slice gets its functions from a trait, which can't have two functio
 default.
 
 An iterator has no elements to remove, so its functions say what the loop goes through. `first()` gives the next element,
-`take(count = n)` stops after `n` elements, and `skip(count = n)` leaves out the first `n`.
+`take(count = n)` stops after `n` elements, `skip(count = n)` leaves out the first `n`, and `nth(index = n)` goes to the
+element at that position.
+
+A vector has `v[index]` but no `get`, because the number of its elements is part of its type.
 
 ## Abilities of every type
 
@@ -86,7 +89,9 @@ Add a trait only when generic code needs it. Types can share names without one.
   implementation. `from` creates a value from another kind of source.
 - `Type.parse(text)` reads a value from text.
 - What a program does with a value is a method of its type. A free function is for what belongs to no value, such as
-  `std.fs.metadata(path)`.
+  `std.fs.metadata(path)`, or for what works on a value of any type, such as `print(value)`.
+- The low-level functions of `core.memory` are free functions. The caller promises more about the memory than its type
+  says.
 - `close()` ends what is open, such as a file or a channel. `finish()` completes work, such as that of a buffered
   writer.
 - A type that has `close()` or `finish()` because its end can return an error also has `enter` and `exit`, so that

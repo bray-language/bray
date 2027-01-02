@@ -31,7 +31,7 @@ func main()
             case Error(_) { assert(false); }
         }
 
-        total += sink.finish();
+        total += sink.length();
         index += 1;
     }
 
@@ -77,7 +77,7 @@ func main()
             case Error(_) { assert(false); }
         }
 
-        total += sink.finish();
+        total += sink.length();
         index += 1;
     }
 

@@ -368,12 +368,6 @@ impl Semaphore
     func available() -> usize;
 }
 
-impl SemaphoreGuard
-{
-    consume enter() -> Self;
-    exit(pos guard: Self);
-}
-
 union BarrierWait
 {
     Leader;
@@ -395,8 +389,8 @@ auto-reset signal is already available. Events do not guarantee waiter order.
 
 A semaphore has a fixed number of places. `acquire` takes one and waits until there is one. `try_acquire` takes a place
 only if one is free right now, and returns `none` otherwise. Both return a `SemaphoreGuard`, whose end gives the place
-back. The guard can move into another task or thread, and it can stand in a `with` expression. Contending acquirers
-have no specified order. `available` is an observation and does not reserve a place.
+back. The guard can move into another task or thread. Contending acquirers have no specified order. `available` is an
+observation and does not reserve a place.
 
 A barrier accepts a positive fixed participant count and is reusable across generations. The last arrival advances the
 generation and receives `BarrierWait.Leader`, while the other arrivals receive `BarrierWait.Follower`. A synchronous
