@@ -17,9 +17,12 @@ use super::recognition::{Sum, SumLoop, marks_inlined_code, passed_value};
 use crate::translation::llvm;
 
 /// How many rounds run without checks before a proof that none of their sums overflowed. A power of two.
+///
+/// The proof takes as long as a few rounds, so longer groups would save almost nothing. They would fail for smaller
+/// values.
 const ROUNDS: u64 = 1024;
 
-/// The fewest rounds that make up for the proof.
+/// The fewest rounds that make up for the proof. Shorter loops run with their checks.
 const FEWEST_ROUNDS: u64 = 32;
 
 /// Runs loops that only add up values in groups of rounds without checks.

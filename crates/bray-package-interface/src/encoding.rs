@@ -5,8 +5,15 @@ use crate::{
     InterfaceValidationError, InterfaceValidationField,
 };
 
+// None of these limits the size of a payload. They only choose how it is stored.
+
 const COMPRESSION_LEVEL: i32 = 3;
+
+/// A reader keeps at most this much of a payload, as a power of two, to decode the rest. That is 1 MiB for every
+/// thread.
 const MAXIMUM_WINDOW_LOG: u32 = 20;
+
+/// Shorter payloads save less than the time to decode them costs.
 const MINIMUM_COMPRESSION_INPUT: usize = 1024;
 const MINIMUM_COMPRESSION_SAVING: usize = 64;
 

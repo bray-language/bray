@@ -12,7 +12,8 @@ use inkwell::values::{BasicValueEnum, PointerValue};
 
 /// The longest repeated array prefix that gets one store per element.
 ///
-/// Separate stores let LLVM keep the elements of a small array in registers.
+/// Separate stores let LLVM keep the elements of a small array in registers. A longer array doesn't fit there, and a
+/// loop fills it with less code.
 const MAXIMUM_DIRECT_ELEMENTS: u64 = 16;
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {

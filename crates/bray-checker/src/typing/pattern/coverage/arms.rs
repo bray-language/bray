@@ -285,6 +285,7 @@ where
         covered: &Covered,
         subject: TypeId,
     ) -> Result<(Vec<DiagnosticPatternMissingCase>, u64), CheckerQueryError<C::UpstreamError>> {
+        /// A match can miss thousands of cases. This many show what is missing, and the message counts the others.
         const MAX_REPORTED_CASES: usize = 8;
 
         let mut missing = self.describe_missing(&covered.missing_cases(&self.cases(subject)?));

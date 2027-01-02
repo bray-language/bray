@@ -37,7 +37,7 @@ pub fn write_host_command(writer: &mut impl Write, command: &TestHostCommand) ->
 
     encode_optional_error_type(&mut encoder, command.error_type())?;
 
-    write_frame(writer, &encoder.finish()?)
+    write_frame(writer, &encoder.finish())
 }
 
 /// Reads one bounded native host startup command.
@@ -65,7 +65,7 @@ pub fn write_host_control(writer: &mut impl Write, control: TestHostControl) -> 
         TestHostControl::Cancel => 0,
     });
 
-    write_frame(writer, &encoder.finish()?)
+    write_frame(writer, &encoder.finish())
 }
 
 /// Reads one control message for an active native test host.
@@ -104,7 +104,7 @@ pub fn write_host_result(writer: &mut impl Write, result: &TestHostResult) -> Re
     encoder.context = Context::StandardError;
     encode_stream(&mut encoder, result.standard_error())?;
 
-    write_frame(writer, &encoder.finish()?)
+    write_frame(writer, &encoder.finish())
 }
 
 /// Reads one terminal native host result after cleanup.
@@ -922,7 +922,7 @@ mod tests {
 
         let mut frame = Vec::new();
 
-        super::write_frame(&mut frame, &encoder.finish().expect("raw result")).expect("raw frame");
+        super::write_frame(&mut frame, &encoder.finish()).expect("raw frame");
 
         frame
     }
@@ -1045,7 +1045,7 @@ mod tests {
 
         let mut control_frame = Vec::new();
 
-        super::write_frame(&mut control_frame, &control.finish().expect("raw control")).expect("raw frame");
+        super::write_frame(&mut control_frame, &control.finish()).expect("raw frame");
 
         assert_eq!(
             super::read_host_control(&mut control_frame.as_slice()).map(|_| ()),
@@ -1061,7 +1061,7 @@ mod tests {
 
         let mut command_frame = Vec::new();
 
-        super::write_frame(&mut command_frame, &command.finish().expect("raw command")).expect("raw frame");
+        super::write_frame(&mut command_frame, &command.finish()).expect("raw frame");
 
         assert_eq!(
             super::read_host_command(&mut command_frame.as_slice()).map(|_| ()),
@@ -1079,7 +1079,7 @@ mod tests {
 
         let mut truncated_frame = Vec::new();
 
-        super::write_frame(&mut truncated_frame, &truncated.finish().expect("raw result")).expect("raw frame");
+        super::write_frame(&mut truncated_frame, &truncated.finish()).expect("raw frame");
 
         assert_eq!(
             super::read_host_result(&mut truncated_frame.as_slice()).map(|_| ()),

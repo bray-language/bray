@@ -9,7 +9,9 @@ use bray_profile::{
 use super::metric::{bytes, duration, grouped};
 use crate::units::percentage_ratio;
 
+/// A summary shows where most of the time goes. The report itself has every entry.
 const RANKED_ENTRY_LIMIT: usize = 10;
+
 const LABEL_WIDTH: usize = 28;
 const NAME_WIDTH: usize = 37;
 
