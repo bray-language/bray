@@ -6,7 +6,8 @@ use bray_bound_tree::{
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{DiagnosticCondition, DiagnosticConstantOperation, DiagnosticName};
 use bray_symbols::{
-    AnySymbolId, CallableSignatureQuery, ConstantValueData, ConstantValueKind, SymbolName, SymbolOrdinal, TypeData, TypeId,
+    AnySymbolId, CallableSignatureQuery, ConstantValueData, ConstantValueKind, SymbolName, SymbolOrdinal, TypeData,
+    TypeId,
 };
 use num_bigint::BigInt;
 
@@ -33,7 +34,9 @@ const INTERNED: &str = "the requirements of a checked operator belong to its sem
 /// # Panics
 ///
 /// Panics when the semantics don't belong to the unit.
-pub fn operator_requirement<C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableSignatureQuery> + ?Sized>(
+pub fn operator_requirement<
+    C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableSignatureQuery> + ?Sized,
+>(
     request: CheckerUnitView<'_, C>,
     semantics: &CheckedExpressionSemantics,
     source: SyntaxAnchor,
@@ -148,13 +151,15 @@ fn can_state_requirement<C: CheckerRequestContext + ?Sized>(request: CheckerUnit
 /// holds, because the whole condition would hold otherwise. Nothing is left when no input changes the condition.
 fn without_settled_parts(condition: DiagnosticCondition) -> Option<DiagnosticCondition> {
     match condition {
-        DiagnosticCondition::Operation { operation: DiagnosticConstantOperation::LogicalOr, operands } => operands
-            .into_iter()
-            .filter_map(without_settled_parts)
-            .reduce(|left, right| DiagnosticCondition::Operation {
+        DiagnosticCondition::Operation {
+            operation: DiagnosticConstantOperation::LogicalOr,
+            operands,
+        } => operands.into_iter().filter_map(without_settled_parts).reduce(|left, right| {
+            DiagnosticCondition::Operation {
                 operation: DiagnosticConstantOperation::LogicalOr,
                 operands: vec![left, right],
-            }),
+            }
+        }),
         condition => reads_input(&condition).then_some(condition),
     }
 }
@@ -169,17 +174,11 @@ fn reads_input(condition: &DiagnosticCondition) -> bool {
 }
 
 /// Writes the limits of a type by their names, such as `i32.MAX`.
-fn with_named_limits(
-    condition: DiagnosticCondition,
-    limits: &[(String, DiagnosticCondition)],
-) -> DiagnosticCondition {
+fn with_named_limits(condition: DiagnosticCondition, limits: &[(String, DiagnosticCondition)]) -> DiagnosticCondition {
     match condition {
         DiagnosticCondition::Operation { operation, operands } => DiagnosticCondition::Operation {
             operation,
-            operands: operands
-                .into_iter()
-                .map(|operand| with_named_limits(operand, limits))
-                .collect(),
+            operands: operands.into_iter().map(|operand| with_named_limits(operand, limits)).collect(),
         },
         DiagnosticCondition::Literal(value) => limits
             .iter()

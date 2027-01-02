@@ -166,10 +166,9 @@ const fn needs_no_parentheses(operand: &DiagnosticCondition, joined: DiagnosticC
     };
 
     match operation {
-        Add | Subtract | Multiply | Divide | Remainder | Exponentiate => matches!(
-            joined,
-            Equal | NotEqual | Less | LessEqual | Greater | GreaterEqual
-        ),
+        Add | Subtract | Multiply | Divide | Remainder | Exponentiate => {
+            matches!(joined, Equal | NotEqual | Less | LessEqual | Greater | GreaterEqual)
+        }
         Equal | NotEqual | Less | LessEqual | Greater | GreaterEqual => matches!(joined, LogicalAnd | LogicalOr),
         // A chain of one operator reads the same in any order.
         LogicalAnd => matches!(joined, LogicalAnd),

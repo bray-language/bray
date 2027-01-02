@@ -153,11 +153,7 @@ fn an_implementation_can_assert_more_than_its_trait_unless_the_trait_promises_to
     // The check runs before the body, so the promise of the member itself covers it.
     for (modifier, promise, expected) in [
         ("", "", vec![]),
-        (
-            "",
-            "executes(total)",
-            vec![DiagnosticKind::CheckingExecutionGuaranteeNotProven],
-        ),
+        ("", "executes(total)", vec![DiagnosticKind::CheckingExecutionGuaranteeNotProven]),
         ("", "requires(n < 3) executes(total)", vec![]),
         // Each call of a `const` member ends normally too.
         ("const", "", vec![DiagnosticKind::CheckingExecutionGuaranteeNotProven]),

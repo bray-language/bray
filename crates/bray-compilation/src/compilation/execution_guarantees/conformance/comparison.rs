@@ -175,8 +175,8 @@ impl Compilation {
             }
 
             // A `const` declaration ends normally only for the calls that meet its requirements.
-            let missing_end =
-                (member_ends && applicable.is_empty()).then_some(ExecutionObligation::Property(ExecutionProperty::Total, None));
+            let missing_end = (member_ends && applicable.is_empty())
+                .then_some(ExecutionObligation::Property(ExecutionProperty::Total, None));
 
             let missing_properties = domain
                 .properties
