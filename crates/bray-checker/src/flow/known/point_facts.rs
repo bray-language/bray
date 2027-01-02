@@ -32,6 +32,8 @@ struct Collected {
     pass: Rc<()>,
     /// The blocks that lead to the point in the dominator tree, each with a mark of what holds where it starts.
     path: Vec<(MirBlockId, usize)>,
+    /// A mark of what holds after each operation of the last of these blocks that says something, up to the point.
+    operations: Vec<usize>,
 }
 
 impl Default for Collected {
@@ -40,6 +42,7 @@ impl Default for Collected {
             facts: Facts::new([]),
             pass: Rc::default(),
             path: Vec::new(),
+            operations: Vec::new(),
         }
     }
 }
@@ -53,6 +56,11 @@ pub(in crate::flow) struct PointFacts<'points> {
 impl BodyPremises<'_> {
     /// Returns what holds when a block starts.
     pub(super) fn at_start(&self, known: &KnownFacts, block: MirBlockId) -> PointFacts<'_> {
+        self.after_operations(known, block, 0)
+    }
+
+    /// Returns what holds after the first `count` operations of a block that say something.
+    pub(super) fn after_operations(&self, known: &KnownFacts, block: MirBlockId, count: usize) -> PointFacts<'_> {
         let mut collected = self.earlier.0.borrow_mut().pop().unwrap_or_default();
 
         if !Rc::ptr_eq(&collected.pass, &known.pass.0) {
@@ -79,11 +87,18 @@ impl BodyPremises<'_> {
             added.extend(last);
         };
 
-        collected.path.truncate(shared);
+        let Collected { facts, path, operations, .. } = &mut collected;
 
-        let Collected { facts, path, .. } = &mut collected;
+        if path.len() > shared || added.len() > 1 || shared == 0 {
+            operations.clear();
+        }
 
-        facts.undo(path.last().map_or(0, |(_, start)| *start));
+        path.truncate(shared);
+        operations.truncate(count);
+
+        let start = path.last().map(|(_, start)| start);
+
+        facts.undo(operations.last().or(start).copied().unwrap_or(0));
 
         for block in added.into_iter().rev().skip(usize::from(shared > 0)) {
             if let Some((before, _)) = path.last() {
@@ -95,6 +110,13 @@ impl BodyPremises<'_> {
             }
 
             path.push((block, facts.mark()));
+        }
+
+        for operation in &known.blocks[block_index(block)].operations[operations.len()..count] {
+            let completes = self.completes(block, operation.operation, None);
+
+            operation.holding(completes).for_each(|fact| self.add(facts, fact));
+            operations.push(facts.mark());
         }
 
         PointFacts { earlier: &self.earlier, collected }

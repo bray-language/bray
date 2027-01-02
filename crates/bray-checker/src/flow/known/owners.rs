@@ -160,6 +160,10 @@ impl BodyPremises<'_> {
         for (known, added) in known.blocks.iter_mut().zip(blocks) {
             known.start.extend(added.start);
             known.operations.extend(added.operations);
+
+            known
+                .operations
+                .sort_by_key(|facts| self.facts.position_in_block(facts.operation));
         }
 
         Ok(known)
