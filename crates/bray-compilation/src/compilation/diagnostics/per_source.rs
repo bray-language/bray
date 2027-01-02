@@ -119,8 +119,19 @@ impl Compilation {
 
         // The bodies need the types and signatures of the declarations, so these come first. A body that starts
         // earlier would only wait for them.
-        let declarations = self.check_each(&symbols, cancellation, |declaration| {
-            self.check_declaration(*declaration, cancellation)
+        //
+        // Neighbors often need the same results, such as a type and the functions that take it. A thread that takes
+        // several of them has to wait for other threads less often. The groups are still small enough that the threads
+        // end at about the same time.
+        let groups = symbols
+            .chunks(symbols.len().div_ceil(16 * self.worker_budget().get()).max(1))
+            .collect::<Vec<_>>();
+
+        let declarations = self.check_each(&groups, cancellation, |group| {
+            group
+                .iter()
+                .map(|declaration| self.check_declaration(*declaration, cancellation))
+                .collect::<Result<Vec<_>, _>>()
         })?;
 
         let mut units = self.source_unit_keys(source)?;
@@ -152,7 +163,10 @@ impl Compilation {
 
         let contracts = contracts.into_iter().map(|diagnostics| (CheckStage::Contracts, diagnostics));
 
-        Ok(contracts.chain(declarations.into_iter().flatten()).chain(units).collect())
+        Ok(contracts
+            .chain(declarations.into_iter().flatten().flatten())
+            .chain(units)
+            .collect())
     }
 
     /// Checks what a callable promises and requires.

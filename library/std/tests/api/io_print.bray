@@ -1,6 +1,5 @@
 module bray.standard_library_tests.io_print;
 
-using core.bytes;
 using std.io;
 using std.testing;
 
@@ -247,7 +246,7 @@ func complete_transfers_use_one_call_and_empty_transfers_use_none() -> Result<un
     try reader.read_exact(&mut destination[..]);
     try reader.read_exact(&mut destination[0..0]);
     std.testing.assert_equal(&reader.calls, &1);
-    assert(core.bytes.equals(&destination[..], &b"\x05\x04\x03\x02\x01"[..]));
+    assert(destination[..] == b"\x05\x04\x03\x02\x01"[..]);
 
     return Ok(unit);
 }
@@ -279,7 +278,7 @@ func complete_transfers_preserve_partial_progress() -> Result<unit, std.io.IoErr
 
     try exact.read_exact(&mut destination[..]);
     std.testing.assert_equal(&exact.calls, &3);
-    assert(core.bytes.equals(&destination[..], &b"\x05\x04\x03\x02\x01"[..]));
+    assert(destination[..] == b"\x05\x04\x03\x02\x01"[..]);
 
     let mut short: CountingReader = CountingReader(remaining = 2, limit = 2);
     let mut partial: bytes<5> = [0; 5];
@@ -288,7 +287,7 @@ func complete_transfers_preserve_partial_progress() -> Result<unit, std.io.IoErr
 
     std.testing.assert_equal(&read_error.kind, &std.io.IoErrorKind.BrokenStream);
     std.testing.assert_equal(&read_error.transferred, &2);
-    assert(core.bytes.equals(&partial[..], &b"\x02\x01\x00\x00\x00"[..]));
+    assert(partial[..] == b"\x02\x01\x00\x00\x00"[..]);
 
     return Ok(unit);
 }
@@ -381,7 +380,7 @@ func buffering_coalesces_small_writes_and_bypasses_large_transfers() -> Result<u
     std.testing.assert_equal(&direct_read, &8);
     std.testing.assert_equal(&completed_direct_source.calls, &1);
     std.testing.assert_equal(&completed_direct_source.last_request, &8);
-    assert(core.bytes.equals(&direct_destination[..], &b"\x08\x07\x06\x05\x04\x03\x02\x01"[..]));
+    assert(direct_destination[..] == b"\x08\x07\x06\x05\x04\x03\x02\x01"[..]);
 
     let buffered_source: CountingReader = CountingReader(remaining = 4, limit = 4);
 
@@ -398,7 +397,7 @@ func buffering_coalesces_small_writes_and_bypasses_large_transfers() -> Result<u
     std.testing.assert_equal(&buffered_read, &2);
     std.testing.assert_equal(&completed_buffered_source.calls, &1);
     std.testing.assert_equal(&completed_buffered_source.last_request, &4);
-    assert(core.bytes.equals(&buffered_destination[..], &b"\x04\x03"[..]));
+    assert(buffered_destination[..] == b"\x04\x03"[..]);
 
     let recovering_sink: RecoveringWriter =
     {

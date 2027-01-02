@@ -36,7 +36,13 @@ impl Lowerer<'_> {
 
         // The comparisons of a domain query show the flow checker what its answer says about the value.
         if !(hook == ImplementationHook::NumericTruncate
-            || is_domain_query && self.names_concrete_types(contract.callable()))
+            || is_domain_query
+                && crate::numeric::can_lower_directly(
+                    self.input.semantic_values(),
+                    contract.callable(),
+                    selection.receiver().map(|receiver| receiver.target_type()),
+                    hook,
+                ))
         {
             return Ok(None);
         }
@@ -147,10 +153,6 @@ impl Lowerer<'_> {
         )))
     }
 
-    fn names_concrete_types(&self, callable: CallableInstanceData) -> bool {
-        self.input.semantic_values().substitution_is_concrete(callable.substitution())
-    }
-
     /// Answers whether a policy converts one type to another, when the call names both.
     fn lower_support_query(
         &self,
@@ -160,7 +162,7 @@ impl Lowerer<'_> {
         callable: CallableInstanceData,
         hook: ImplementationHook,
     ) -> Option<LoweredExpression> {
-        if !self.names_concrete_types(callable) {
+        if !crate::numeric::can_lower_directly(self.input.semantic_values(), callable, None, hook) {
             return None;
         }
 
@@ -168,6 +170,7 @@ impl Lowerer<'_> {
             self.input.semantic_values(),
             self.input.available_compiler_known_symbols(),
             callable,
+            None,
             hook,
             self.input.target().machine().pointer_width_bits().get(),
         )

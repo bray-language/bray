@@ -226,17 +226,15 @@ The recognized numeric-policy declarations under `core.numeric` are:
 - `RoundingRule.TowardPositiveInfinity`,
 - `RoundingRule.AwayFromZero`,
 - `supports_rounding<Target, Source>()`,
-- `in_rounding_domain<Target, Source>(source)`,
 - the internal primitives `round_nearest_even`, `round_toward_zero`, `round_toward_negative_infinity`,
   `round_toward_positive_infinity`, and `round_away_from_zero`,
 - `converts_losslessly<Target, Source>()`,
 - `supports_truncation<Target, Source>()`,
-- `in_truncation_domain<Target, Source>(source)`,
 - `supports_saturation<Target, Source>()`,
-- `in_saturation_domain<Target, Source>(source)`,
 - the trait `NumberConversion`, its methods `round_to<Target>(rule = RoundingRule.NearestEven)`,
-  `truncate_to<Target>()` and `saturate_to<Target>()`, and its implementation for every copyable type. The conditions of
-  the methods hold only for numbers,
+  `truncate_to<Target>()`, `saturate_to<Target>()`, `in_rounding_domain<Target>()`, `in_truncation_domain<Target>()` and
+  `in_saturation_domain<Target>()`, and its implementation for every copyable type. The conditions of the methods hold
+  only for numbers,
 - the trait `Integer` and its implementation for every integer type.
 
 The methods of `Integer` are:

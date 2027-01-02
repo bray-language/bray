@@ -51,8 +51,12 @@ pub(super) fn scan_token_at(
 
     let ScannedItem { kind, range } = scan_token_core(snapshot, token_start, mode, diagnostics);
 
-    let token = SyntaxToken::new(kind, token_start, token_text(snapshot, range), texts)
-        .with_leading_trivia(leading_trivia.texts(snapshot));
+    let mut token = SyntaxToken::new(kind, token_start, token_text(snapshot, range), texts);
+
+    // Most tokens have trivia on one side at most.
+    if leading_trivia.end().is_some() {
+        token = token.with_leading_trivia(leading_trivia.texts(snapshot));
+    }
 
     let is_before_text = kind == SyntaxKind::TemplateStartToken
         || kind == SyntaxKind::CloseBraceToken && mode == LexerScanMode::TemplateValue;
@@ -63,12 +67,11 @@ pub(super) fn scan_token_at(
 
     let trailing_trivia = scan_trivia(snapshot, range.end(), TriviaPosition::Trailing, diagnostics);
 
-    // The trivia that ends the source belongs to the end-of-file token.
-    if trailing_trivia.end() == Some(snapshot.text_len()) {
-        return token;
+    // Trivia that ends the source belongs to the end-of-file token.
+    match trailing_trivia.end() {
+        Some(end) if end < snapshot.text_len() => token.with_trailing_trivia(trailing_trivia.texts(snapshot)),
+        _ => token,
     }
-
-    token.with_trailing_trivia(trailing_trivia.texts(snapshot))
 }
 
 fn scan_token_core(

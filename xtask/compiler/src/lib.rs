@@ -13,6 +13,7 @@ mod compiler_known;
 mod composition;
 mod dependency_audit;
 mod diagnostic_output;
+mod guides;
 mod input_identity;
 mod link_map;
 mod message_catalogs;

@@ -345,6 +345,8 @@ define_diagnostic_categories! {
     MeetTraitRefinement,
     /// Give a call the type that a constraint of the called function needs to be equal to another one.
     GiveRequiredType,
+    /// Call a function with types and values that meet a condition of its `with(...)` clause.
+    MeetGenericCondition,
     /// Require a trait refinement that promises a present result of a trait member, or handle the absent one.
     RequirePresentTraitResult,
     /// Compare the operands of an integer operation with a bound first, or use an explicit arithmetic policy.

@@ -6,6 +6,8 @@ on:
     paths:
       - '**'
       - '!docs/**'
+      # The guide check builds and runs the programs in the guides.
+      - 'docs/guides/**'
       # Agent skills and the Markdown files in the repository root. Only the documentation tests
       # read them, and the documentation workflow runs those. `*` does not match `/`, so Markdown
       # below the root, such as fixtures and crate guides, still runs.

@@ -5,7 +5,7 @@ using std.testing;
 
 /// The result of every rule for one number, in the order of the rules.
 func integers_of(pos value: r64) -> [i32; 5]
-    requires(core.numeric.in_rounding_domain<i32>(value))
+    requires(value.in_rounding_domain<i32>())
 {
     return [
         value.round_to<i32>(),
@@ -18,7 +18,7 @@ func integers_of(pos value: r64) -> [i32; 5]
 
 func reals_of<Source>(pos value: Source) -> [r32; 5]
     with(Source: Copyable, core.numeric.supports_rounding<r32, Source>())
-    requires(core.numeric.in_rounding_domain<r32, Source>(value))
+    requires(value.in_rounding_domain<r32>())
 {
     return [
         value.round_to<r32>(),
@@ -49,6 +49,11 @@ func real_numbers_round_to_integers()
     std.testing.assert_equal(&integers_of(-2147483648.0)[2], &(-2147483647 - 1));
 }
 
+internal func rounds_to_byte(pos value: r64) -> bool
+{
+    return value.in_rounding_domain<u8>();
+}
+
 @test
 func only_values_between_the_limits_round_to_an_integer()
 {
@@ -56,18 +61,20 @@ func only_values_between_the_limits_round_to_an_integer()
     let infinity = large * large;
     let nan = infinity - infinity;
 
-    assert(core.numeric.in_rounding_domain<u8>(0.0));
-    assert(core.numeric.in_rounding_domain<u8>(255.0));
-    assert(!core.numeric.in_rounding_domain<u8>(-0.25));
-    assert(!core.numeric.in_rounding_domain<u8>(255.25));
-    assert(!core.numeric.in_rounding_domain<u8>(nan));
-    assert(!core.numeric.in_rounding_domain<i128>(infinity));
+    assert(rounds_to_byte(0.0));
+    assert(rounds_to_byte(255.0));
+    assert(!rounds_to_byte(-0.25));
+    assert(!rounds_to_byte(255.25));
+    assert(!nan.in_rounding_domain<u8>());
+    assert(!infinity.in_rounding_domain<i128>());
+
+    let limit: r64 = 9223372036854775808.0;
 
     // The largest value of the type below the maximum of the integer type is 1024 smaller.
-    assert(core.numeric.in_rounding_domain<i64>(9223372036854774784.0));
+    assert((limit - 1024.0).in_rounding_domain<i64>());
 
-    assert(!core.numeric.in_rounding_domain<i64>(9223372036854775808.0));
-    assert(core.numeric.in_rounding_domain<i64>(-9223372036854775808.0));
+    assert(!limit.in_rounding_domain<i64>());
+    assert((-limit).in_rounding_domain<i64>());
 }
 
 @test

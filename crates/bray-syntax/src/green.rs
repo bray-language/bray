@@ -466,8 +466,15 @@ fn outer_token(mut children: &[GreenElement], from_end: bool) -> Option<&GreenTo
 pub(crate) fn checked_add(lhs: TextSize, rhs: TextSize, message: &'static str) -> TextSize {
     match lhs.checked_add(rhs) {
         Some(value) => value,
-        None => panic!("{message} overflow"),
+        None => overflow(message),
     }
+}
+
+/// Keeps the message out of the additions, which run for every token.
+#[cold]
+#[inline(never)]
+fn overflow(message: &str) -> ! {
+    panic!("{message} overflow")
 }
 
 pub(crate) fn checked_sub(lhs: TextSize, rhs: TextSize, message: &'static str) -> TextSize {

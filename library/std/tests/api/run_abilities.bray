@@ -1,6 +1,5 @@
 module bray.standard_library_tests.run_abilities;
 
-using core.bytes;
 using core.format;
 using core.memory;
 using std.channel;
@@ -85,7 +84,7 @@ func the_part_in_a_barrier_is_printed() -> Result<unit, core.memory.MemoryLayout
 
     try sink.write_value(&follower, options = options);
 
-    assert(core.bytes.equals(sink.as_slice(), &b"Leader Follower"[..]));
+    assert(sink.as_slice() == &b"Leader Follower"[..]);
 
     return Ok(unit);
 }

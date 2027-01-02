@@ -1,6 +1,6 @@
 use bray_symbols::{
-    CallablePhaseBehaviors, CallableSignature, ConstantBinaryOperation, ConstantTermData, ConstantTermId,
-    ConstantValueData, ConstantValueKind, NumericDomain, PredicateDomain, TypeData,
+    CallImplementation, CallablePhaseBehaviors, CallableSignature, ConstantBinaryOperation, ConstantTermData,
+    ConstantTermId, ConstantValueData, ConstantValueKind, GenericArgument, NumericDomain, PredicateDomain, TypeData,
 };
 
 use crate::{CheckerQueryError, CheckerRequestContext};
@@ -98,7 +98,7 @@ pub fn normalize_numeric_condition<C: CheckerRequestContext + ?Sized>(
 
         match data {
             ConstantTermData::Typed { term: inner, .. } => term = *inner,
-            ConstantTermData::Call { callable, arguments, .. } => {
+            ConstantTermData::Call { callable, arguments, implementation } => {
                 let callable = values.callable_instance_data(*callable);
                 let hook = request.implementation_hook(callable.definition().symbol())?;
 
@@ -110,10 +110,32 @@ pub fn normalize_numeric_condition<C: CheckerRequestContext + ?Sized>(
                     return Ok(original);
                 }
 
+                let source = match implementation {
+                    Some(CallImplementation::Required(requirement)) => requirement.subject(),
+                    // The methods of numbers have one implementation, for each type that its parameter stands for.
+                    Some(CallImplementation::Selected(implementation)) => {
+                        let implementation = values.implementation_instance_data(*implementation);
+                        let substitution = values.generic_substitution_data(implementation.substitution());
+
+                        let [binding] = substitution.bindings() else {
+                            panic!("the implementation of a number method has one type parameter");
+                        };
+
+                        let GenericArgument::Type(source) = binding.argument() else {
+                            panic!("the implementation of a number method is for a type");
+                        };
+
+                        source
+                    }
+                    // Inside of its own trait the type of the number is open.
+                    None => return Ok(original),
+                };
+
                 let Some(domain) = NumericDomain::for_instance(
                     values,
                     request.available_compiler_known_symbols(),
                     *callable,
+                    Some(source),
                     hook,
                     request.selected_target().machine().pointer_width_bits().get(),
                 ) else {
@@ -162,12 +184,6 @@ pub fn normalize_numeric_condition<C: CheckerRequestContext + ?Sized>(
                         }));
                     }
                     NumericDomain::Range(range) => range,
-                };
-
-                let substitution = values.generic_substitution_data(callable.substitution());
-
-                let bray_symbols::GenericArgument::Type(source) = substitution.bindings()[1].argument() else {
-                    unreachable!("recognized domain query source argument is a type");
                 };
 
                 let bound = |bits| {

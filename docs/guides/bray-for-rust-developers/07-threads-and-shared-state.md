@@ -166,18 +166,9 @@ let mut hurrying: std.thread.Thread<unit> = try std.thread.start<i32, unit>(hurr
 
 match consume hurrying.join()
 {
-    case Completed(_)
-    {
-        std.io.print_line("The cart arrived");
-    }
-    case Panicked(_)
-    {
-        std.io.print_line("The cart didn't arrive");
-    }
-    case Cancelled
-    {
-        std.io.print_line("The cart turned around");
-    }
+    case Completed(_) { std.io.print_line("The cart arrived"); }
+    case Panicked(_) { std.io.print_line("The cart didn't arrive"); }
+    case Cancelled { std.io.print_line("The cart turned around"); }
 }
 
 recount(7);
@@ -448,8 +439,15 @@ Then add this to `main`, above `return Ok(unit);`:
 ```bray
 let mut sacks_left: i32 = 0;
 
-let first: Task<Result<unit, std.thread.ThreadError>> = std.thread.run<&mut i32, unit>(add_sack, &mut sacks_left).start();
-let second: Task<Result<unit, std.thread.ThreadError>> = std.thread.run<&mut i32, unit>(add_sack, &mut sacks_left).start();
+let first: Task<Result<unit, std.thread.ThreadError>> = std.thread.run<&mut i32, unit>(
+    add_sack,
+    &mut sacks_left,
+).start();
+
+let second: Task<Result<unit, std.thread.ThreadError>> = std.thread.run<&mut i32, unit>(
+    add_sack,
+    &mut sacks_left,
+).start();
 
 try try await first.join();
 try try await second.join();

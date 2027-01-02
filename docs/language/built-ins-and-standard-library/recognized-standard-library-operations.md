@@ -8,6 +8,8 @@ The exact recognized identities are listed by the [conformance catalog](conforma
 recognized.
 
 Every number has the methods `round_to`, `truncate_to` and `saturate_to` of the trait `core.numeric.NumberConversion`.
+For each of them, another method returns whether the number belongs to its input domain: `in_rounding_domain`,
+`in_truncation_domain` and `in_saturation_domain`.
 Every integer also has the methods of the trait `core.numeric.Integer`, which are `wrap_to`, the [integer arithmetic
 policies](#integer-arithmetic-policies) and the [integer bit operations](#integer-bit-operations). The methods work
 without a `using` declaration. In the rules below, the source is the number that the method is called on.
@@ -21,14 +23,14 @@ establish this requirement, so NaN, infinity and other out-of-domain inputs neve
 Conversions targeting a real type require a lossless source-to-target type conversion. Precision-losing real conversions
 belong to an explicitly named rounding policy. Boolean, character, complex and aggregate types do not participate.
 `core.numeric.supports_truncation<Target, Source>()` reports the supported type domain, and
-`core.numeric.in_truncation_domain<Target, Source>(source)` observes the value domain for a supported pair.
+`source.in_truncation_domain<Target>()` observes the value domain for a supported pair.
 
 `source.saturate_to<Target>()` exposes `const`. The target is an integer type, and the source is an integer or a real
 type. It returns the source, without the fraction of a real number, when the target type can hold that value, and
 otherwise the minimum or maximum value of the target type that is nearest to it. Positive infinity gives the maximum and
 negative infinity the minimum. NaN has no nearest value, so the ordinary requirement rejects it.
 `core.numeric.supports_saturation<Target, Source>()` reports the supported type domain, and
-`core.numeric.in_saturation_domain<Target, Source>(source)` observes the value domain for a supported pair. It holds for
+`source.in_saturation_domain<Target>()` observes the value domain for a supported pair. It holds for
 every integer, and for a real `source` when `source == source`.
 
 `source.wrap_to<Target>()` exposes `const` and has
@@ -59,7 +61,7 @@ power of two after it. Infinity and NaN stay infinity and NaN, and a result of z
 A real target type accepts every source value. An integer target type accepts the real numbers from its minimum to its
 maximum, whichever rule is selected. The ordinary requirement rejects other values, NaN and infinity.
 `core.numeric.supports_rounding<Target, Source>()` reports the supported type domain, and
-`core.numeric.in_rounding_domain<Target, Source>(source)` observes the value domain for a supported pair.
+`source.in_rounding_domain<Target>()` observes the value domain for a supported pair.
 
 `core.numeric.converts_losslessly<Target, Source>()` returns whether a numeric type has a built-in [plain
 conversion](../expressions/conversion-expressions.md) to another one. That holds when the target type has an equal value
