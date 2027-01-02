@@ -441,18 +441,29 @@ fn trusted_implementation_does_not_export_undeclared_authority() {
 }
 
 #[test]
-fn consuming_copyable_receivers_move_authority_and_retire_the_source() {
+fn consuming_receivers_keep_authority_like_arguments() {
     use bray_diagnostics::DiagnosticKind;
 
     for (operation, failure) in [
         ("let choice: u32? = none; trusted ticket.redeem(choice);", None),
         ("let choice: u32 = 1; trusted ticket.redeem(choice);", None),
+        // Passing a witness by value to a call isn't a copy, and the call's declaration says what it keeps. This holds for
+        // a receiver and for an argument.
+        ("trusted ticket.redeem(none); trusted observe(&ticket);", None),
+        ("trusted copy_ticket(ticket); trusted observe(&ticket);", None),
         (
-            "let choice: u32? = none; trusted ticket.redeem(choice); trusted observe(&ticket);",
+            "let other = ticket; trusted observe(&other);",
+            Some(DiagnosticKind::CheckingTrustedWitnessTransferNotProven),
+        ),
+        (
+            "let lent = &ticket; trusted lent.redeem(none);",
+            Some(DiagnosticKind::CheckingTrustedObligationNotProven),
+        ),
+        // Without a copy, the receiver moves.
+        (
+            "let pass = issue_pass(); trusted pass.redeem(); trusted pass.redeem();",
             Some(DiagnosticKind::CheckingUseOfMovedStorage),
         ),
-        // Passing a witness by value to a call isn't a copy, and the call's declaration says what it keeps.
-        ("trusted copy_ticket(ticket);", None),
         ("let choice: u32 = 1; accept(choice);", None),
         (
             "let nested: Holder<u32> = { value = 1 }; require_nested(nested);",
@@ -478,6 +489,22 @@ fn consuming_copyable_receivers_move_authority_and_retire_the_source() {
                     requires(trusted live(&self.marker))
                 {
                 }
+            }
+
+            struct Pass
+            {
+                marker: Marker;
+
+                trusted consume func redeem()
+                    requires(trusted live(&self.marker))
+                {
+                }
+            }
+
+            trusted func issue_pass() -> Pass
+                ensures(trusted live(&result.marker))
+            {
+                return { marker = Marker {} };
             }
 
             struct Holder<T>
