@@ -206,7 +206,7 @@ impl LexerTokenSource {
 mod tests {
     use super::LexerTokenSource;
     use crate::test_support::{diagnostic_kinds, token_kinds};
-    use bray_diagnostics::DiagnosticKind;
+    use bray_diagnostics::{DiagnosticKind, DiagnosticNoteKind};
     use bray_source::{SourceId, SourceIdentity, SourceOrigin, SourceVersion};
     use bray_source::{SourceSnapshot, TextRange, TextSize};
     use bray_syntax::{SyntaxKind, SyntaxToken, SyntaxTrivia};
@@ -743,6 +743,33 @@ mod tests {
                 ""
             ]
         );
+    }
+
+    #[test]
+    fn a_number_sign_of_another_language_is_one_error() {
+        for (text, invalid, note) in [
+            ("# it's \"odd\"\nnext", "# it's \"odd\"", DiagnosticNoteKind::WriteComment),
+            ("first #second\r\nnext", "#second", DiagnosticNoteKind::WriteComment),
+            ("#", "#", DiagnosticNoteKind::WriteComment),
+            (
+                "#[derive(Clone, Copy)] next",
+                "#[derive(Clone, Copy)]",
+                DiagnosticNoteKind::WriteDirective,
+            ),
+            ("#![no_std]\nnext", "#![no_std]", DiagnosticNoteKind::WriteDirective),
+            ("value:#x", "#", DiagnosticNoteKind::CharacterNotAccepted),
+            ("#[open\nnext", "#", DiagnosticNoteKind::CharacterNotAccepted),
+        ] {
+            let source = LexerTokenSource::new(snapshot(text));
+            let diagnostics = source.diagnostics().iter().collect::<Vec<_>>();
+
+            let [diagnostic] = diagnostics.as_slice() else {
+                panic!("{text:?} must have one error: {diagnostics:?}");
+            };
+
+            assert!(token_texts(&token_stream(text)).contains(&invalid), "{text:?}");
+            assert_eq!(diagnostic.notes()[0].kind(), note, "{text:?}");
+        }
     }
 
     #[test]

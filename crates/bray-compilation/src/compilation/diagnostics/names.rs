@@ -140,6 +140,24 @@ impl Compilation {
             }
         }
 
+        if is_member {
+            if name.as_str() == "new" {
+                return Ok(Some(DiagnosticNote::new(DiagnosticNoteKind::ConstructWithoutNew)));
+            }
+
+            let meant = bray_members(name.as_str())
+                .iter()
+                .find(|member| selectable.contains_key(**member))
+                .and_then(|member| SymbolName::try_new(*member));
+
+            if let Some(meant) = meant {
+                return Ok(Some(
+                    DiagnosticNote::new(DiagnosticNoteKind::BraySpelling)
+                        .with_arg(DiagnosticArg::declaration_name(DiagnosticName::of(&meant))),
+                ));
+            }
+        }
+
         if !is_member && name.as_str() == "Some" {
             return Ok(Some(DiagnosticNote::new(DiagnosticNoteKind::WriteValueWithoutSome)));
         }
@@ -287,6 +305,32 @@ fn bray_spelling(name: &str) -> Option<DiagnosticName> {
     };
 
     SymbolName::try_new(declared).map(|declared| DiagnosticName::of(&declared))
+}
+
+/// Returns the names that Bray's collections and texts have for what other languages call `name`.
+fn bray_members(name: &str) -> &'static [&'static str] {
+    match name.to_lowercase().replace('_', "").as_str() {
+        "add" => &["push", "insert"],
+        "pushback" => &["push"],
+        "extend" | "concat" => &["append"],
+        "pushfront" | "prepend" | "unshift" => &["push_first"],
+        "popback" => &["pop"],
+        "popfront" | "shift" => &["pop_first"],
+        "front" | "head" => &["first"],
+        "back" => &["last"],
+        "put" | "set" => &["insert"],
+        "delete" | "erase" => &["remove"],
+        "len" | "length" | "size" | "count" => &["len", "length"],
+        "has" | "haskey" | "containskey" | "includes" => &["contains"],
+        "upper" | "toupper" => &["to_uppercase"],
+        "lower" | "tolower" => &["to_lowercase"],
+        "strip" => &["trim"],
+        "substr" | "substring" => &["slice"],
+        "indexof" => &["find"],
+        "chars" => &["characters"],
+        "iter" | "intoiter" => &["iterate"],
+        _ => &[],
+    }
 }
 
 /// Returns how far `declared` is from `name`, or nothing when they have too little in common for one to be meant with the

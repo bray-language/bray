@@ -84,6 +84,8 @@ where
 
     let is_text = |ty| type_representation(request, ty) == Some(RepresentationRole::String);
 
+    let is_character = |ty| type_representation(request, ty) == Some(RepresentationRole::ScalarChar);
+
     let is_declared = |ty| {
         matches!(request.semantic_values().type_data(ty), TypeData::Named { .. })
             && type_representation(request, ty).is_none()
@@ -107,6 +109,8 @@ where
         && type_representation(request, source).is_some_and(RepresentationRole::is_formatted_scalar)
     {
         Some(DiagnosticNoteKind::FormatValue)
+    } else if is_character(source) && is_number(target) || is_number(source) && is_character(target) {
+        Some(DiagnosticNoteKind::ConvertCharacter)
     } else if is_declared(source) || is_declared(target) {
         Some(DiagnosticNoteKind::ImplementConversion)
     } else {

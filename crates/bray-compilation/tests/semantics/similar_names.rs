@@ -97,6 +97,35 @@ fn the_error_names_a_similar_name_that_the_place_can_use() {
 }
 
 #[test]
+fn the_error_shows_what_bray_calls_a_member_of_other_languages() {
+    const LINE: &str = "
+        struct Line
+        {
+            mut func push() {}
+            mut func push_first() {}
+            func length() -> i32 { return 1; }
+        }
+    ";
+
+    for (call, member) in [
+        ("line.add();", "push"),
+        ("line.push_back();", "push"),
+        ("line.push_front();", "push_first"),
+        ("line.pushFront();", "push_first"),
+        ("line.size();", "length"),
+    ] {
+        let declarations = format!("{LINE} func test(pos line: &mut Line) {{ {call} }}");
+
+        assert_eq!(help(&declarations), [format!("Bray writes this as '{member}'.")], "{call}");
+    }
+
+    assert_eq!(
+        help(&format!("{LINE} func test() {{ let line = Line.new(); }}")),
+        ["Leave out `new`. Write `Dog(3)` to call a constructor or `Dog { age = 3 }` to give the fields."]
+    );
+}
+
+#[test]
 fn the_error_shows_the_full_path_of_a_name_in_an_available_module() {
     for (declarations, path) in [
         (
@@ -204,11 +233,11 @@ fn the_error_has_no_help_when_nothing_is_similar() {
 fn a_missing_member_is_reported_with_the_type_of_its_value() {
     for (function, named) in [
         (
-            "func test(pos queue: &Queue) -> i32 { return queue.size; }",
+            "func test(pos queue: &Queue) -> i32 { return queue.weight; }",
             "'queue' has the type &app.Queue",
         ),
         (
-            "func test(pos queues: [Queue; 2]) -> i32 { return queues[1].size(); }",
+            "func test(pos queues: [Queue; 2]) -> i32 { return queues[1].weight(); }",
             "'queues[1]' has the type app.Queue",
         ),
     ] {

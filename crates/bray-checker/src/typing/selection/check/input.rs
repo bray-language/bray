@@ -1,4 +1,5 @@
 use bray_bound_tree::{BoundExpression, BoundExpressionId};
+use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName, DiagnosticNote,
     DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, SeverityKind,
@@ -7,6 +8,7 @@ use bray_source::SourceSpan;
 
 use super::candidate::selection_candidate_locations;
 use crate::diagnostic::{diagnostic_type, expression_snippet, expression_span};
+use crate::representation::type_representation;
 use crate::typing::selection::{
     SelectionCallableArgumentRejection, SelectionCandidateRejectionReason, SelectionConstructionInputRejection,
     SelectionMissingInput, SelectionRejectedCandidate,
@@ -101,6 +103,8 @@ where
     .with_arg(DiagnosticArg::input_names(names));
 
     for input in missing {
+        let is_unit = type_representation(request, input.expected) == Some(RepresentationRole::Unit);
+
         diagnostic = diagnostic.with_note(
             DiagnosticNote::new(DiagnosticNoteKind::SupplyInput)
                 .with_arg(DiagnosticArg::referenced_name(input.name.clone()))
@@ -109,6 +113,10 @@ where
                     input.expected,
                 )?)),
         );
+
+        if is_unit {
+            diagnostic = diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::SupplyUnit));
+        }
     }
 
     Ok((diagnostic, span))

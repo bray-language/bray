@@ -105,6 +105,8 @@ fn a_missing_conversion_names_both_types_and_the_way_to_convert() {
         ("string", "bool", None),
         ("i32", "string", Some(DiagnosticNoteKind::FormatValue)),
         ("char", "string", Some(DiagnosticNoteKind::FormatValue)),
+        ("char", "u32", Some(DiagnosticNoteKind::ConvertCharacter)),
+        ("u8", "char", Some(DiagnosticNoteKind::ConvertCharacter)),
         ("Port", "u16", Some(DiagnosticNoteKind::ImplementConversion)),
         ("u16", "Port", Some(DiagnosticNoteKind::ImplementConversion)),
     ] {

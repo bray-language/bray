@@ -1,4 +1,4 @@
-use bray_diagnostics::DiagnosticBag;
+use bray_diagnostics::{DiagnosticBag, DiagnosticNoteKind};
 use bray_source::{SourceSnapshot, TextRange, TextSize};
 use bray_syntax::{
     MULTILINE_STRING_QUOTES, SharedTexts, SyntaxKind, SyntaxToken, is_identifier_continue, is_identifier_start,
@@ -266,6 +266,14 @@ fn scan_invalid_scalar_token(
         None => return make_token(SyntaxKind::EndOfFileToken, start, start),
     };
 
+    if let Some((end, note)) = foreign_number_sign(snapshot.text(), start) {
+        let token = make_token(SyntaxKind::InvalidToken, start, end);
+
+        diagnostics.add(diagnostic::number_sign(snapshot, token.range, note));
+
+        return token;
+    }
+
     let token = make_scalar_token(SyntaxKind::InvalidToken, start, character);
     let range = token.range;
 
@@ -276,6 +284,23 @@ fn scan_invalid_scalar_token(
     });
 
     token
+}
+
+/// Returns where a comment such as `# text` or an attribute such as `#[test]` of another language ends, and what Bray
+/// has for it. One error covers all of it.
+fn foreign_number_sign(text: &str, start: TextSize) -> Option<(TextSize, DiagnosticNoteKind)> {
+    let (before, rest) = text.split_at(text_size_to_usize(start));
+
+    let line = rest.split(['\r', '\n']).next().filter(|line| line.starts_with('#'))?;
+
+    if line.starts_with("#[") || line.starts_with("#![") {
+        let end = line.find(']')? + 1;
+
+        return Some((offset_after(start, &line[..end]), DiagnosticNoteKind::WriteDirective));
+    }
+
+    (before.is_empty() || before.ends_with(char::is_whitespace))
+        .then(|| (offset_after(start, line), DiagnosticNoteKind::WriteComment))
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

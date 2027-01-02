@@ -46,6 +46,18 @@ pub(super) fn invalid_character(snapshot: &SourceSnapshot, range: TextRange, cha
     )
 }
 
+/// Returns the error for the `#` of another language, where `note` says what Bray writes.
+pub(super) fn number_sign(snapshot: &SourceSnapshot, range: TextRange, note: DiagnosticNoteKind) -> Diagnostic {
+    character_diagnostic(
+        snapshot,
+        range,
+        '#',
+        DiagnosticKind::LexicalInvalidCharacter,
+        DiagnosticLabelKind::InvalidCharacter,
+        note,
+    )
+}
+
 pub(super) fn non_ascii_identifier(snapshot: &SourceSnapshot, range: TextRange, character: char) -> Diagnostic {
     character_diagnostic(
         snapshot,

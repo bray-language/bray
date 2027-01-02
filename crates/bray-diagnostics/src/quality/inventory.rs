@@ -130,7 +130,8 @@ impl DiagnosticKind {
             PackageVersionMustBeValid, RuntimeArtifactMustBeUsable, SeparateStarFromTargetSelection,
             SourceFileMustBeReadable, SourceIdsAreCompact, SourceInputNeedsStableIdentity, SourceInputRequired,
             SourceMustBeUtf8, SourceMustMatchFormatterOutput, SourceTextOffsetsAreCompact,
-            StringLiteralNeedsTerminator, UnicodeEscapeMustBeScalar, WorkerBudgetMustBePositive,
+            StringLiteralNeedsTerminator, UnicodeEscapeMustBeScalar, WorkerBudgetMustBePositive, WriteComment,
+            WriteDirective,
         };
 
         match self {
@@ -502,7 +503,9 @@ impl DiagnosticKind {
             Self::FormatterConfigurationInvalidMaximumWidth => {
                 Self::quality_external(&[FilePath, ActualCount], primary_components!(&[FilePath, ActualCount]))
             }
-            Self::LexicalInvalidCharacter => Self::quality_source(&[], note_components!(&[], CharacterNotAccepted)),
+            Self::LexicalInvalidCharacter => {
+                Self::quality_source(&[], note_components!(&[], [CharacterNotAccepted, WriteComment, WriteDirective]))
+            }
             Self::LexicalMisplacedBom => Self::quality_source(&[], note_components!(&[], BomOnlyAllowedAtStart)),
             Self::LexicalLoneCarriageReturn => Self::quality_source(
                 &[],
@@ -594,6 +597,7 @@ impl DiagnosticKind {
                         DiagnosticNoteKind::LoopWithBreak,
                         DiagnosticNoteKind::LoopWhileNot,
                         DiagnosticNoteKind::MarkTrustedCall,
+                        DiagnosticNoteKind::CompareWithTwoEquals,
                         DiagnosticNoteKind::WriteListFromArray,
                         DiagnosticNoteKind::WriteElseIf,
                         DiagnosticNoteKind::WriteStepByOne,

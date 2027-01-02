@@ -2679,7 +2679,7 @@ const NOTE_DECLARE_OPPOSITE_PREDICATE: &[MessageTemplatePart] = &[MessageTemplat
     "Declare a trusted predicate for the opposite, such as `stopped()` next to `running()`, and require that one.",
 )];
 const NOTE_WRAP_METHOD_IN_LAMBDA: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "call it, or write a lambda that takes the receiver as a parameter and calls the method",
+    "Write parentheses to call it, as in `list.clear()`. To pass it on, write a lambda that takes the receiver as a parameter and calls the method.",
 )];
 const NOTE_NAME_OVERLOADED_FUNCTION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "call it, or name one of the functions that it lists",
@@ -3935,6 +3935,9 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::LoopWhileNot
         | DiagnosticNoteKind::MarkTrustedCall
         | DiagnosticNoteKind::ParenthesizeAssertion
+        | DiagnosticNoteKind::WriteComment
+        | DiagnosticNoteKind::WriteDirective
+        | DiagnosticNoteKind::CompareWithTwoEquals
         | DiagnosticNoteKind::WriteBodyInBraces
         | DiagnosticNoteKind::WriteListFromArray
         | DiagnosticNoteKind::WriteElseIf
@@ -4135,6 +4138,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::StateConditionWithoutCycle => MessageTemplate::new(NOTE_STATE_CONDITION_WITHOUT_CYCLE),
         DiagnosticNoteKind::NameArgument
         | DiagnosticNoteKind::SupplyInput
+        | DiagnosticNoteKind::SupplyUnit
         | DiagnosticNoteKind::UseInputName
         | DiagnosticNoteKind::ConvertNumber
         | DiagnosticNoteKind::TypeNumber
@@ -4195,6 +4199,9 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::FormatValue
         | DiagnosticNoteKind::CompareNumber
         | DiagnosticNoteKind::ParseNumber
+        | DiagnosticNoteKind::WriteDecimalPoint
+        | DiagnosticNoteKind::ConvertCharacter
+        | DiagnosticNoteKind::ChooseQuotes
         | DiagnosticNoteKind::IterateOverCharacters
         | DiagnosticNoteKind::DeclareResultType
         | DiagnosticNoteKind::ConstrainTypeParameter
@@ -4258,6 +4265,9 @@ const fn argument_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
             MessageTemplatePart::Text(" to use the value behind the borrow."),
         ]),
         DiagnosticNoteKind::NameArgument => MessageTemplate::new(NOTE_NAME_ARGUMENT),
+        DiagnosticNoteKind::SupplyUnit => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Write `unit` for a value that holds nothing, as in `Ok(unit)`.",
+        )]),
         DiagnosticNoteKind::SupplyInput => MessageTemplate::new(&[
             MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
             MessageTemplatePart::Text(" has the type "),
@@ -4575,6 +4585,15 @@ const fn foreign_form_note_template(kind: DiagnosticNoteKind) -> MessageTemplate
         DiagnosticNoteKind::ParenthesizeAssertion => &[MessageTemplatePart::Text(
             "Write the condition in parentheses, as in `assert(count == 1);`.",
         )],
+        DiagnosticNoteKind::WriteComment => &[MessageTemplatePart::Text(
+            "A comment starts with `//` and ends with its line.",
+        )],
+        DiagnosticNoteKind::WriteDirective => &[MessageTemplatePart::Text(
+            "A directive starts with `@` and has no brackets around it, as in `@parts(Copyable)` or `@test`.",
+        )],
+        DiagnosticNoteKind::CompareWithTwoEquals => &[MessageTemplatePart::Text(
+            "Compare two values with `==`, as in `count == 3`. One `=` gives a variable a new value.",
+        )],
         DiagnosticNoteKind::WriteBodyInBraces => &[MessageTemplatePart::Text(
             "A body always stands in braces, as in `if ready { return; }`.",
         )],
@@ -4714,6 +4733,15 @@ const fn implementation_note_template(kind: DiagnosticNoteKind) -> MessageTempla
         )]),
         DiagnosticNoteKind::ParseNumber => MessageTemplate::new(&[MessageTemplatePart::Text(
             "Read the number with `parse`, as in `i32.parse(&text)`. It returns an error for a text that is no number.",
+        )]),
+        DiagnosticNoteKind::WriteDecimalPoint => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Write a real number with a decimal point, as in `2.0`.",
+        )]),
+        DiagnosticNoteKind::ConvertCharacter => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "`letter.code_point()` gives the Unicode number of a character as `u32`. `char.from_code_point(number)` gives the character, or `none` for a number that has none.",
+        )]),
+        DiagnosticNoteKind::ChooseQuotes => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "A character has single quotes, as in `'a'`, and a text has double quotes, as in `\"a\"`.",
         )]),
         DiagnosticNoteKind::IterateOverCharacters => MessageTemplate::new(&[MessageTemplatePart::Text(
             "Go through the characters of the text, as in `for character in text.characters()`.",

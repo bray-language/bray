@@ -415,6 +415,13 @@ mod tests {
                 DiagnosticNoteKind::BraySpelling,
             ),
             ("func f() { if a === b {} }", "===", DiagnosticNoteKind::BraySpelling),
+            ("func f() { if a = 3 {} }", "=", DiagnosticNoteKind::CompareWithTwoEquals),
+            (
+                "func f() { while a && g(b) = c || d {} }",
+                "=",
+                DiagnosticNoteKind::CompareWithTwoEquals,
+            ),
+            ("func f() { assert(a = 3); }", "=", DiagnosticNoteKind::CompareWithTwoEquals),
             (
                 "func f() { if a {} elif b {} else {} }",
                 "elif",

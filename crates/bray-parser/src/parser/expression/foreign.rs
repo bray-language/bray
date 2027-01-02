@@ -144,6 +144,25 @@ impl Parser {
         }
     }
 
+    /// Skips a condition such as `count = 3`, which means to compare.
+    pub(super) fn recover_assigning_condition(
+        &mut self,
+        condition: ExpressionSyntax,
+        at_boundary: &mut dyn FnMut(&mut Parser) -> bool,
+    ) -> ExpressionSyntax {
+        if !self.at(SyntaxKind::EqualsToken) {
+            return condition;
+        }
+
+        let range = self.peek().range();
+
+        self.report_foreign_form(range, DiagnosticNoteKind::CompareWithTwoEquals);
+
+        let skipped = condition.tokens().filter(|token| !token.is_missing()).collect();
+
+        self.skipped_expression(skipped, at_boundary)
+    }
+
     /// Parses `()` as a value, or skips a function such as `() => stop()`.
     pub(super) fn parse_foreign_parentheses(
         &mut self,
