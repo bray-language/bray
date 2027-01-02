@@ -53,7 +53,8 @@ Non-draft pull requests select CI from their changed paths:
 
 | Changed paths | Compiler tests | Documentation tests |
 | --- | --- | --- |
-| `docs/guides/**`, `docs/language/**` and `docs/contributing/bray-style-guide.md` | Run | Run |
+| Only Markdown files in `docs/guides/` and `docs/language/`, and `docs/contributing/bray-style-guide.md` | Run `build` and `documentation-programs` on Linux | Run |
+| `docs/language/*.ebnf` | Run | Run |
 | Only other paths in `docs/**` | Skip | Run |
 | Only `.agents/**` or Markdown files in the repository root | Skip | Run |
 | Only Markdown files in `branding/` | Skip | Run |
@@ -103,8 +104,12 @@ workflow:
 | `runtime-artifact-smoke` | Runs the readiness audits and the runtime artifact smoke test                               |
 | `intel-mac-programs`     | Runs the runtime artifact smoke test, the standard library tests and native readiness for Intel Macs with Rosetta, on macOS only |
 | `standard-library-api`   | Runs the standard library API and outcome tests                                             |
-| `native-execution`       | Runs the standard library Unicode, provider and interoperability audits, [`standard-library verify`](standard-library.md#verify-conformance-and-reproducibility), then native readiness, the [programs in the guides](#programs-in-the-guides) and the [examples in the specification](#examples-in-the-specification) |
+| `native-execution`       | Runs the standard library Unicode, provider and interoperability audits, [`standard-library verify`](standard-library.md#verify-conformance-and-reproducibility), then native readiness |
+| `documentation-programs` | Runs the [programs in the guides](#programs-in-the-guides) and checks the [examples in the specification](#examples-in-the-specification) |
 | `performance-corpus`     | Runs the performance corpus, nightly and manual runs only                                   |
+
+A pull request that changes only Markdown files runs `build` and `documentation-programs` on `ubuntu-24.04`, and no
+other job. The `changes` job finds that out first.
 
 The `Compiler tests` workflow also runs three jobs of its own on each image. `style` runs the [style
 check](coding-conventions.md). `tool-tests` runs the tests of `xtask`, including the [documentation
@@ -112,10 +117,10 @@ tests](#documentation-tests), and of the packages under `tools/`. `editor-extens
 extension. None of them needs LLVM or the compiler build. `style` installs only the clang-format release of the pinned
 LLVM version.
 
-`compilation-tests` and `compiler-crate-tests` compile what they need themselves and start at once. Every other job
+`compilation-tests` and `compiler-crate-tests` compile what they need themselves and don't wait for `build`. Every other job
 starts when `build` on the same image finishes, and they run in parallel.
 
-The last five jobs in the table install the `xtask-compiler`, compiler tools and bundles of `build` instead of compiling
+The last six jobs in the table install the `xtask-compiler`, compiler tools and bundles of `build` instead of compiling
 the Rust workspace. They run `xtask-compiler` directly from the same path with the same environment as `build`, so the
 bundles' input identities match and the tasks reuse the bundles. They set `BRAY_PREBUILT_COMPILER_TOOLS`, which makes
 tasks use the `brayc` and `bray` beside `xtask-compiler` instead of building them with Cargo.
@@ -342,6 +347,11 @@ When you change a guide, change its function too. The command fails when a code 
 language than the function expects. It also fails when a page shows a complete file that differs from the file that its
 steps produce, when a program causes a warning that the page doesn't mention, and when a program isn't formatted.
 
+Durations in test reports can differ. Every other word of a quoted output must match. The solutions of exercises that
+show no output are checked as well, with the output that the text describes.
+
+The project of a failed step stays in `target/guides/projects/`, so you can look at it.
+
 ## Examples in the specification
 
 This command checks each `bray` code block in the specification and in the [Bray style guide](bray-style-guide.md):
@@ -353,21 +363,17 @@ cargo xtask examples
 To check some pages only, add a part of their path, such as `cargo xtask examples types/traits`.
 
 An example must parse, have the format that `bray fmt` writes, and pass `bray check`. Most examples are fragments, so the
-command finds a place in a program where the lines can stand, and ignores the errors that come from what the fragment
-leaves out. A name below `core` or `std` must exist.
+command finds a place in a program where the lines can stand. An example can use what an earlier one on the same page
+declares. The command ignores the errors that come from what is still missing. A name below `core` or `std` must exist.
 
 Mark each line that Bray must reject with the comment `// rejected`. A reason can follow, as in
 `// rejected: nothing determines N`. The command fails when Bray accepts a marked line, and when it rejects a line without
-the mark. Three dots on a line of their own stand for lines that the example leaves out. Use a `text` block for a form
+the mark. An unknown name on a marked line doesn't count, because it says nothing about the rule that the example shows.
+Three dots on a line of their own stand for lines that the example leaves out. Use a `text` block for a form
 that isn't Bray code, such as `for <pattern> in <source>`.
 
 `PLANNED` in `xtask/compiler/src/examples/check.rs` lists features that the specification describes before Bray has them,
-each with its issue. The command fails when such an example passes, so that the entry doesn't outlive the issue.
-
-Durations in test reports can differ. Every other word of a quoted output must match. The solutions of exercises that
-show no output are checked as well, with the output that the text describes.
-
-The project of a failed step stays in `target/guides/projects/`, so you can look at it.
+each with the error that Bray gives until then and the issue. The command fails when such an example passes, so that the entry doesn't outlive the issue.
 
 ## Native composition tests
 

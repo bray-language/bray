@@ -52,25 +52,53 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # A pull request that changes only documentation needs no test of the compiler. It still needs the check of the
+  # programs in the documentation, and one image is enough for that.
+  changes:
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      documentation: ${{ steps.changes.outputs.documentation }}
+    steps:
+      # The checked-out commit merges the pull request, so its first parent is the base branch.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - name: Find out whether only documentation changed
+        id: changes
+        shell: bash
+        run: |
+          documentation=false
+
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && \
+            git diff --quiet HEAD^1 HEAD -- . ':(exclude,glob)docs/**/*.md' ':(exclude,glob)*.md' ':!.agents'; then
+            documentation=true
+          fi
+
+          echo "documentation=$documentation" >> "$GITHUB_OUTPUT"
+
   # Each runner image gets its own build and checks, so the checks on one image wait only for the
   # build on that image.
   native-host:
-    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    needs: changes
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.image && format('["{0}"]', inputs.image) || github.event_name == 'pull_request' && '["ubuntu-24.04", "windows-2025"]' || '["ubuntu-24.04", "windows-2025", "ubuntu-24.04-arm", "windows-11-arm"]') }}
+        os: ${{ fromJSON(inputs.image && format('["{0}"]', inputs.image) || needs.changes.outputs.documentation == 'true' && '["ubuntu-24.04"]' || github.event_name == 'pull_request' && '["ubuntu-24.04", "windows-2025"]' || '["ubuntu-24.04", "windows-2025", "ubuntu-24.04-arm", "windows-11-arm"]') }}
     uses: ./.github/workflows/native-host.yml
     with:
       os: ${{ matrix.os }}
       full: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+      documentation: ${{ needs.changes.outputs.documentation == 'true' }}
 
   # Contributors run `cargo xtask style` before they commit, so this job is only a backstop. It
   # builds nothing but the task runner and nothing waits for it, so a style miss fails within
   # minutes and cancels nothing. It runs on both images because Windows checks out sources with
   # CRLF line endings and reports paths with backslashes.
   style:
-    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    needs: changes
+    if: ${{ needs.changes.outputs.documentation == 'false' }}
     strategy:
       fail-fast: false
       matrix:
@@ -102,7 +130,8 @@ jobs:
   # LLVM nor the compiler build. They include the documentation test, which the documentation
   # workflow also runs for pull requests that change only documentation.
   tool-tests:
-    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    needs: changes
+    if: ${{ needs.changes.outputs.documentation == 'false' }}
     strategy:
       fail-fast: false
       matrix:
@@ -126,7 +155,8 @@ jobs:
   # The VS Code extension is the only part of the repository that needs Node. The task runner
   # drives npm, so this job builds and packages the extension the same way contributors do.
   editor-extension:
-    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    needs: changes
+    if: ${{ needs.changes.outputs.documentation == 'false' }}
     strategy:
       fail-fast: false
       matrix:

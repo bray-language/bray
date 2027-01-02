@@ -15,6 +15,11 @@ on:
         description: Also run the nightly test tiers and the performance corpus.
         required: true
         type: boolean
+      documentation:
+        description: Only check the programs in the documentation.
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -62,6 +67,7 @@ jobs:
   # execution time. `compiler-crate-tests` builds and runs the tests of every other compiler package and
   # lints the workspace. Together they cover every compiler test of every tier exactly once.
   compilation-tests:
+    if: ${{ !inputs.documentation }}
     runs-on: ${{ inputs.os }}
     # The macOS machines are small and have no cache, so building the tests alone takes over an hour there.
     timeout-minutes: ${{ startsWith(inputs.os, 'macos-') && 180 || 90 }}
@@ -99,6 +105,7 @@ jobs:
           if-no-files-found: error
 
   compiler-crate-tests:
+    if: ${{ !inputs.documentation }}
     runs-on: ${{ inputs.os }}
     # The macOS machines are small and have no cache, so building the tests alone takes over an hour there.
     timeout-minutes: ${{ startsWith(inputs.os, 'macos-') && 180 || 90 }}
@@ -147,6 +154,7 @@ jobs:
         run: cargo clippy --profile ci --workspace --all-targets -- -D warnings
 
   runtime-artifact-smoke:
+    if: ${{ !inputs.documentation }}
     needs: build
     runs-on: ${{ inputs.os }}
     timeout-minutes: 45
@@ -198,6 +206,7 @@ jobs:
 
   # Builds the standard library API and outcome test products with `bray` and runs them.
   standard-library-api:
+    if: ${{ !inputs.documentation }}
     needs: build
     runs-on: ${{ inputs.os }}
     timeout-minutes: 45
@@ -213,6 +222,7 @@ jobs:
         run: ./target/ci/xtask-compiler standard-library test --part api --part outcomes
 
   native-execution:
+    if: ${{ !inputs.documentation }}
     needs: build
     runs-on: ${{ inputs.os }}
     timeout-minutes: 45
@@ -255,8 +265,20 @@ jobs:
       - name: Run the native execution readiness checks
         if: ${{ !cancelled() }}
         run: ./target/ci/xtask-compiler readiness native-execution
+
+  documentation-programs:
+    needs: build
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 45
+    env:
+      BRAY_PREBUILT_COMPILER_TOOLS: '1'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/prepare-native-host
+        with:
+          os: ${{ inputs.os }}
+          prebuilt: 'true'
       - name: Build and run the programs in the guides
-        if: ${{ !cancelled() }}
         run: ./target/ci/xtask-compiler guides
       - name: Check the examples in the specification
         if: ${{ !cancelled() }}
