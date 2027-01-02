@@ -4,7 +4,7 @@ use bray_bound_tree::{
     BoundControlTransferKind, BoundExpression, BoundExpressionId, BoundOperator, BoundReferenceTarget,
     BoundStructuredExpressionKind, MemberTarget, SelectedOperation, SemanticSelection, SemanticSelectionEntry,
 };
-use bray_compiler_known::RepresentationRole;
+use bray_compiler_known::{NumericRepresentationKind, RepresentationRole};
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
     DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticType,
@@ -251,15 +251,30 @@ where
         return Some(DiagnosticNoteKind::GiveResult);
     }
 
+    let expected = present_type(request, expected);
+
+    if let Some(note) = literal_note(request, value, actual, expected) {
+        return Some(note);
+    }
+
+    let is_number = |ty| representation(ty).is_some_and(|role| role.numeric_kind().is_some());
+    let is_character = |ty| representation(ty) == Some(RepresentationRole::ScalarChar);
+
+    if is_number(expected) && is_text(request, actual) {
+        return Some(DiagnosticNoteKind::ParseNumber);
+    }
+
+    if is_number(expected) && is_character(actual) || is_character(expected) && is_number(actual) {
+        return Some(DiagnosticNoteKind::ConvertCharacter);
+    }
+
     if representation(expected) == Some(RepresentationRole::String)
         && representation(actual).is_some_and(RepresentationRole::is_formatted_scalar)
     {
         return Some(DiagnosticNoteKind::FormatValue);
     }
 
-    if representation(expected) == Some(RepresentationRole::ScalarBool)
-        && representation(actual).is_some_and(|role| role.numeric_kind().is_some())
-    {
+    if representation(expected) == Some(RepresentationRole::ScalarBool) && is_number(actual) {
         return Some(DiagnosticNoteKind::CompareNumber);
     }
 
@@ -272,6 +287,45 @@ where
 
     (is_returned && representation(expected) == Some(RepresentationRole::Unit))
         .then_some(DiagnosticNoteKind::DeclareResultType)
+}
+
+/// Returns the type of the value that a nullable type can hold, or any other type itself.
+fn present_type<C>(request: CheckerUnitView<'_, C>, ty: TypeId) -> TypeId
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    match request.semantic_values().type_data(ty) {
+        TypeData::Nullable(present) => *present,
+        _ => ty,
+    }
+}
+
+/// Explains a literal that only needs another spelling to fit its place.
+fn literal_note<C>(
+    request: CheckerUnitView<'_, C>,
+    value: BoundExpressionId,
+    actual: TypeId,
+    expected: TypeId,
+) -> Option<DiagnosticNoteKind>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let expected_role = type_representation(request, expected);
+
+    if contextual_numeric_kind(request, value) == Some(NumericRepresentationKind::Integer)
+        && expected_role.and_then(RepresentationRole::numeric_kind) == Some(NumericRepresentationKind::Real)
+    {
+        return Some(DiagnosticNoteKind::WriteDecimalPoint);
+    }
+
+    let Some(BoundExpression::Literal(_)) = request.view().expression(value) else {
+        return None;
+    };
+
+    let is_character = |ty| type_representation(request, ty) == Some(RepresentationRole::ScalarChar);
+
+    (is_character(expected) && is_text(request, actual) || is_text(request, expected) && is_character(actual))
+        .then_some(DiagnosticNoteKind::ChooseQuotes)
 }
 
 /// Explains how a number gets the type that its place needs. When every value of its type fits, the hint shows the
@@ -290,10 +344,7 @@ where
 
     let actual = conflict.value.ty;
 
-    let expected = match request.semantic_values().type_data(conflict.expected) {
-        TypeData::Nullable(present) => *present,
-        _ => conflict.expected,
-    };
+    let expected = present_type(request, conflict.expected);
 
     let is_number = |ty| type_representation(request, ty).is_some_and(|role| role.numeric_kind().is_some());
 

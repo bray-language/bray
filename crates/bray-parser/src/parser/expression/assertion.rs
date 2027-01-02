@@ -20,7 +20,9 @@ impl Parser {
 
         let mut at_condition_boundary = Parser::at_assertion_condition_boundary;
 
-        builder.push_expression(self.parse_non_assignment_expression_until(&mut at_condition_boundary));
+        let condition = self.parse_non_assignment_expression_until(&mut at_condition_boundary);
+
+        builder.push_expression(self.recover_assigning_condition(condition, &mut at_condition_boundary));
 
         if self.at(SyntaxKind::CommaToken) {
             builder.push_comma_token(self.expect(SyntaxKind::CommaToken));

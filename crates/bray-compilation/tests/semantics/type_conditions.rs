@@ -170,6 +170,29 @@ fn a_call_names_the_type_condition_that_its_argument_misses() {
 }
 
 #[test]
+fn a_call_names_the_missing_trait_before_a_condition_about_its_members() {
+    assert_eq!(
+        errors(
+            "trait Source { type Element; }
+             struct Bare {}
+             struct Lines {}
+             impl LinesSource = Lines(Source) { type Element = Report; }
+             func first<T>(pos value: &T) with(disposable<T(Source).Element>(), T: Source) {}
+             func bare(pos value: &Bare) { first(value); }
+             func lines(pos value: &Lines) { first(value); }
+             func open<T>(pos value: &T) { first(value); }
+             func promised<T>(pos value: &T) with(T: Source) { first(value); }"
+        ),
+        [
+            (DiagnosticKind::CheckingTypeLacksTrait, 6),
+            (DiagnosticKind::CheckingTypeConditionNotSatisfied, 7),
+            (DiagnosticKind::CheckingTypeLacksTrait, 8),
+            (DiagnosticKind::CheckingTypeConditionNotSatisfied, 9),
+        ]
+    );
+}
+
+#[test]
 fn a_condition_about_a_type_parameter_holds_where_a_with_clause_states_it() {
     let declarations = "struct Pair<T> { first: T; second: T; }
         func stated<T>(pos value: T) with(transferable<T>(), disposable<T>()) { send(value); }

@@ -155,7 +155,9 @@ impl Parser {
         let mut boundary = Parser::at_expression_before_block_boundary;
 
         if !allow_binding || !self.at(SyntaxKind::LetKeyword) {
-            return self.parse_expression_with_min_binding_power_until(&mut boundary, 4);
+            let condition = self.parse_expression_with_min_binding_power_until(&mut boundary, 4);
+
+            return self.recover_assigning_condition(condition, &mut boundary);
         }
 
         let start = self.peek().full_range().start();

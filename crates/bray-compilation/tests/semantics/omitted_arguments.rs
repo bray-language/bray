@@ -418,6 +418,15 @@ fn a_missing_or_unknown_argument_is_reported_with_the_names() {
             &["'by' has the type i32"],
         ),
         (
+            "let value: Result<unit, i32> = Ok();",
+            "Ok()",
+            "no value is given for 'value'",
+            &[
+                "'value' has the type unit",
+                "Write `unit` for a value that holds nothing, as in `Ok(unit)`.",
+            ],
+        ),
+        (
             "let value: Token = Pair(first = 1);",
             "Pair(first = 1)",
             "no value is given for 'second'",

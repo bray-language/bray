@@ -130,7 +130,7 @@ fn assertion_arguments_keep_their_condition_and_optional_message_grammar() {
     for (call, kind) in [
         ("assert()", DiagnosticKind::SyntaxExpectedExpression),
         ("assert(true, \"one\", \"two\")", DiagnosticKind::SyntaxExpectedToken),
-        ("assert(condition = true)", DiagnosticKind::SyntaxExpectedToken),
+        ("assert(condition = true)", DiagnosticKind::SyntaxForeignForm),
     ] {
         let source = format!("module app; func main() {{ {call}; }}");
         let compilation = compilation(&source);

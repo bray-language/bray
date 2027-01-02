@@ -344,12 +344,25 @@ where
                 &mut normalizer,
             )?;
 
-            premises = Some(condition_premises(request.context(), &active));
+            premises = Some((condition_premises(request.context(), &active), active));
         }
 
-        let premises = premises.as_deref().expect("the premises were just found");
+        let (premises, active) = premises.as_ref().expect("the premises were just found");
 
         if !request.context().type_condition_holds(condition, subject, premises)? {
+            // A type without the trait has no such member. Then the trait is what the call lacks.
+            if let TypeData::TypeValuedMemberProjection { subject, application, .. } =
+                *request.semantic_values().type_data(subject)
+                && !constraint_follows(
+                    request.context(),
+                    CheckedConstraintKind::TraitSatisfaction { subject, application },
+                    active,
+                    diagnostics,
+                )?
+            {
+                continue;
+            }
+
             diagnostics.extend(normalizer.take_diagnostics());
 
             return Ok(Some(CandidateRejection::Condition { condition, subject }));

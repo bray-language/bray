@@ -31,6 +31,10 @@ define_diagnostic_categories! {
     PackageVersionMustBeValid,
     /// Character rejected by the lexer.
     CharacterNotAccepted,
+    /// A comment starts with `//`.
+    WriteComment,
+    /// A directive starts with `@`.
+    WriteDirective,
     /// Byte order mark placement rule.
     BomOnlyAllowedAtStart,
     /// Accepted line break spellings.
@@ -131,8 +135,14 @@ define_diagnostic_categories! {
     FormatValue,
     /// A condition is a number.
     CompareNumber,
-    /// A conversion would have to read a number from a text.
+    /// A text stands where a number belongs.
     ParseNumber,
+    /// A whole number stands where a real one belongs.
+    WriteDecimalPoint,
+    /// A character stands where its Unicode number belongs, or the other way round.
+    ConvertCharacter,
+    /// A literal has the quotes of a text where a character belongs, or the other way round.
+    ChooseQuotes,
     /// A loop goes through a text.
     IterateOverCharacters,
     /// A function without a result type returns a value.
@@ -147,6 +157,8 @@ define_diagnostic_categories! {
     NameArgument,
     /// Give a value to a parameter or a field.
     SupplyInput,
+    /// A value of the type `unit` has to be written too.
+    SupplyUnit,
     /// Lists the names of the parameters or fields.
     UseInputName,
     /// The place takes another number type, and a conversion of the number fits it.
@@ -382,6 +394,8 @@ define_diagnostic_categories! {
     MarkTrustedCall,
     /// An assertion has its condition in parentheses.
     ParenthesizeAssertion,
+    /// A condition assigns where it means to compare.
+    CompareWithTwoEquals,
     /// A body always stands in braces.
     WriteBodyInBraces,
     /// A list is made from an array.
