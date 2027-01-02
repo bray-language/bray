@@ -88,8 +88,10 @@ bray run
 
 ## Learn more
 
-- [Bray for Rust developers](docs/guides/bray-for-rust-developers/01-build-and-organize.md) teaches the language, with
-  a donkey, a pantry and a reasonable amount of oats.
+- [Learn Bray](docs/guides/learn-bray/01-run-your-first-program.md) teaches the language from the beginning. You only
+  need to have programmed before, in any language.
+- [Bray for Rust developers](docs/guides/bray-for-rust-developers/01-build-and-organize.md) is shorter, with a donkey, a
+  pantry and a reasonable amount of oats.
 - The [language specification](docs/language/index.md) defines the language, without the donkey.
 - The [tool documentation](docs/tools/bray.md) describes the `bray` command.
 - The [discussions](https://github.com/bray-language/bray/discussions) are the place for questions and ideas.
