@@ -11,7 +11,7 @@ mod trusted;
 #[cfg(test)]
 mod tests;
 mod unit;
-mod unread;
+mod unneeded;
 mod unused;
 
 pub(crate) use per_source::SourceCheckPart;

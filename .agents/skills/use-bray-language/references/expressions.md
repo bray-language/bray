@@ -66,7 +66,7 @@ func value_forms()
     let done: unit = unit;
     let missing: i32? = none;
 
-    let grouped: i32 = (number + 1);
+    let grouped: i32 = (number + 1) * 2;
     let single = (number,);
     let pair: (i32, r64) = (number, real);
     let array: [i32; 3] = [1, 2, 3];
@@ -77,6 +77,7 @@ func value_forms()
     let qualified: r64 = math.pi;
     let acknowledged: usize = internal expression_example.detail.limit;
     let field: r64 = point.x;
+    let grouped_field: r64 = (sample_point()).x;
     let tuple_element: i32 = pair.0;
     let element: i32 = items[index];
 
@@ -123,7 +124,6 @@ func value_forms()
     observe(&point);
     update(&mut point);
     point.x = 5.0;
-    (point).x = 6.0;
 
     let widened: i64 = number as i64;
 

@@ -288,6 +288,10 @@ const SELF_MEMBER: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "only `old` in `ensures(...)` has this member",
 )];
 
+const UNNECESSARY_PARENTHESES: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "the expression means the same without them",
+)];
+
 const UNREAD_VARIABLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text("nothing reads this")];
 
 const EARLIER_VALUE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -349,6 +353,7 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         | DiagnosticLabelKind::TraitNotFromParts
         | DiagnosticLabelKind::RepeatedPartsTrait
         | DiagnosticLabelKind::PartsSource
+        | DiagnosticLabelKind::PartsConstruction
         | DiagnosticLabelKind::PartsImplementationSubject
         | DiagnosticLabelKind::PartOutsideLoop
         | DiagnosticLabelKind::PartLacksTrait
@@ -371,8 +376,9 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::EarlierValue => MessageTemplate::new(EARLIER_VALUE),
         DiagnosticLabelKind::SelfMember => MessageTemplate::new(SELF_MEMBER),
         DiagnosticLabelKind::CoveredOperator => MessageTemplate::new(COVERED_OPERATOR),
-        DiagnosticLabelKind::UnreadVariable => MessageTemplate::new(UNREAD_VARIABLE),
-        DiagnosticLabelKind::UnreadStore => MessageTemplate::new(UNREAD_STORE),
+        DiagnosticLabelKind::UnreadVariable
+        | DiagnosticLabelKind::UnreadStore
+        | DiagnosticLabelKind::UnnecessaryParentheses => unneeded_code_template(kind),
         DiagnosticLabelKind::ControlTransferWithoutTarget => MessageTemplate::new(CONTROL_TRANSFER_WITHOUT_TARGET),
         DiagnosticLabelKind::PanicArguments => MessageTemplate::new(&[MessageTemplatePart::Text("panic arguments")]),
         DiagnosticLabelKind::ModuleExport => MessageTemplate::new(MODULE_EXPORT),
@@ -408,9 +414,6 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::IncompatiblePropagationBoundary => MessageTemplate::new(INCOMPATIBLE_PROPAGATION_BOUNDARY),
         DiagnosticLabelKind::UnprovenArrayGeneratorCardinality => {
             MessageTemplate::new(UNPROVEN_ARRAY_GENERATOR_CARDINALITY)
-        }
-        DiagnosticLabelKind::PartsConstruction => {
-            MessageTemplate::new(&[MessageTemplatePart::Text("this construction")])
         }
         DiagnosticLabelKind::UnsupportedTargetRequirement => MessageTemplate::new(UNSUPPORTED_TARGET_REQUIREMENT),
         DiagnosticLabelKind::RecursiveCondition => MessageTemplate::new(RECURSIVE_CONDITION),
@@ -618,6 +621,16 @@ const fn iteration_template(kind: DiagnosticLabelKind) -> MessageTemplate {
     }
 }
 
+/// Returns the labels of code that a program means the same without.
+const fn unneeded_code_template(kind: DiagnosticLabelKind) -> MessageTemplate {
+    match kind {
+        DiagnosticLabelKind::UnreadVariable => MessageTemplate::new(UNREAD_VARIABLE),
+        DiagnosticLabelKind::UnreadStore => MessageTemplate::new(UNREAD_STORE),
+        DiagnosticLabelKind::UnnecessaryParentheses => MessageTemplate::new(UNNECESSARY_PARENTHESES),
+        _ => panic!("only a label of needless code has a template here"),
+    }
+}
+
 /// Returns the labels of a directive.
 const fn directive_template(kind: DiagnosticLabelKind) -> MessageTemplate {
     match kind {
@@ -631,6 +644,9 @@ const fn directive_template(kind: DiagnosticLabelKind) -> MessageTemplate {
         )]),
         DiagnosticLabelKind::RepeatedPartsTrait => {
             MessageTemplate::new(&[MessageTemplatePart::Text("this repeats a trait")])
+        }
+        DiagnosticLabelKind::PartsConstruction => {
+            MessageTemplate::new(&[MessageTemplatePart::Text("this construction")])
         }
         DiagnosticLabelKind::PartsSource => MessageTemplate::new(&[MessageTemplatePart::Text(
             "this goes over the parts of a value",

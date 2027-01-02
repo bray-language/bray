@@ -531,15 +531,25 @@ impl<'body> Obligations<'body> {
         Ok(self.premises.prove(&mut self.premises.at(&known, location), goal))
     }
 
-    /// Decides the asserted checks of the body. A check without a result here stays for run time.
+    /// Decides the asserted checks of the body, also with what its loops keep. A check without a result here stays for run
+    /// time.
     pub fn decided_checks(&self) -> Result<&BTreeMap<MirBlockId, bool>, SemanticValueStoreError> {
         if let Some(decided) = self.decided.get() {
             return Ok(decided);
         }
 
-        let decided = self.premises.decided_checks(self.known.get().map(|(known, _)| known))?;
+        let decided = self.premises.decided_checks(self.known.get().map(|(known, _)| known), true)?;
 
         Ok(self.decided.get_or_init(|| decided))
+    }
+
+    /// Decides the asserted checks of the body without a search for what its loops keep, unless something else needed
+    /// that already. A check without a result here stays for run time.
+    pub fn checks_decided_in_place(&self) -> Result<BTreeMap<MirBlockId, bool>, SemanticValueStoreError> {
+        match self.decided.get() {
+            Some(decided) => Ok(decided.clone()),
+            None => self.premises.decided_checks(self.known.get().map(|(known, _)| known), false),
+        }
     }
 
     /// Returns what the body has to prove at the end of some blocks, where what is known there doesn't prove it.

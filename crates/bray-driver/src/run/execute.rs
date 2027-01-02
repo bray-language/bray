@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use bray_base::write_file_atomically;
-use bray_compilation::{Compilation, CompilationProfileReport, CompilationRequest};
+use bray_compilation::{BuildConfiguration, Compilation, CompilationProfileReport, CompilationRequest};
 use bray_diagnostics::{
     Diagnostic, DiagnosticArtifactKind, DiagnosticBag, DiagnosticKind, DiagnosticNote, DiagnosticNoteKind,
     DiagnosticProjectCommandFailure, SeverityKind,
@@ -257,7 +257,7 @@ fn run_invocation(invocation: DriverInvocation) -> DriverRunResult {
     let mir_source_annotations = command.mir_source_annotations();
     let interface_output = command.interface_output().map(Path::to_path_buf);
 
-    let request = match compilation_request(&options, command.into_files(), interface_output.is_some()) {
+    let request = match compilation_request(&options, command.into_files(), None, interface_output.is_some()) {
         Ok(request) => request,
         Err(diagnostics) => {
             let exit_code = exit_code_from_diagnostics(&diagnostics);
@@ -461,6 +461,7 @@ fn project_command_failure_result(
 pub(super) fn compilation_request(
     options: &DriverOptions,
     files: Vec<PathBuf>,
+    build: Option<BuildConfiguration>,
     export_interface: bool,
 ) -> Result<CompilationRequest, DiagnosticBag> {
     let configuration = options.compilation();
@@ -478,7 +479,13 @@ pub(super) fn compilation_request(
         configuration.platform_services().to_vec(),
     );
 
-    let mut request = inputs.compilation_request(sources, options.compilation_options());
+    let mut compilation_options = options.compilation_options();
+
+    if build == Some(BuildConfiguration::Development) && !export_interface {
+        compilation_options = compilation_options.for_development();
+    }
+
+    let mut request = inputs.compilation_request(sources, compilation_options);
 
     if options
         .expected_source_digest()
@@ -693,7 +700,7 @@ mod tests {
             PackageSourceAuthority::Ordinary,
         );
 
-        let request = compilation_request(&options, vec![file.path().to_path_buf()], false)
+        let request = compilation_request(&options, vec![file.path().to_path_buf()], None, false)
             .unwrap_or_else(|diagnostics| panic!("request must load: {diagnostics:?}"));
 
         assert_eq!(request.runtime_roles(), [binding]);

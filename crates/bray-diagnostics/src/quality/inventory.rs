@@ -103,9 +103,9 @@ impl DiagnosticKind {
             ArrayGeneratorCardinalityProblem, ArtifactKind, ArtifactOrdinal, ArtifactPath, ByteCount, CallableAbi,
             CallableOverloadProblem, CallbackStateProblem, CodegenBackendIdentity, CodegenBackendReport,
             ConflictingType, ConstantOperation, ContractObligation, CopyContractProblem, DeclarationName,
-            DocumentColumn, DocumentLine, DocumentParseKind, EmissionArtifactOperation, EmissionFailure,
-            ExpectedArtifactDigest, ExpectedByteCount, ExpectedCount, ExpectedNameKind, ExpectedPackageIdentity,
-            ExpectedProductIdentity, ExpectedRevision, ExpectedRuntimeAbi, ExpectedSyntaxKind, ExpectedTargetIdentity,
+            DocumentColumn, DocumentLine, DocumentParseKind, EmissionFailure, ExpectedArtifactDigest,
+            ExpectedByteCount, ExpectedCount, ExpectedNameKind, ExpectedPackageIdentity, ExpectedProductIdentity,
+            ExpectedRevision, ExpectedRuntimeAbi, ExpectedSyntaxKind, ExpectedTargetIdentity,
             ExpectedTargetPredicateValueKind, ExpectedTargetTriple, ExpectedTargetValue, ExpectedType,
             ExpressionCategory, ExternalToolExit, ExternalToolFailureKind, ExternalToolOperation, FilePath,
             FirstValueType, ImplementationOverloadProblem, InputIndex, InputNames, InterfaceLimit,
@@ -606,6 +606,8 @@ impl DiagnosticKind {
                         DiagnosticNoteKind::WriteNameBeforeType,
                         DiagnosticNoteKind::UseSelfWithoutParameter,
                         DiagnosticNoteKind::CallWithoutExclamationMark,
+                        DiagnosticNoteKind::PrintWithFunction,
+                        DiagnosticNoteKind::ReachBorrowedValue,
                         DiagnosticNoteKind::UnwrapNullable,
                         DiagnosticNoteKind::ConstructWithoutNew,
                         DiagnosticNoteKind::GuardPatternRange,
@@ -876,6 +878,21 @@ impl DiagnosticKind {
                     DiagnosticComponentContract::Suggestion {
                         kind: DiagnosticSuggestionKind::GroupCoveredOperation,
                         applicability: DiagnosticSuggestionApplicability::MaybeApplicable,
+                        args: &[],
+                    },
+                ],
+            ),
+            Self::BindingUnnecessaryParentheses => Self::quality_source(
+                &[],
+                &[
+                    DiagnosticComponentContract::PrimaryMessage { args: &[] },
+                    DiagnosticComponentContract::Note {
+                        kinds: &[DiagnosticNoteKind::RemoveUnnecessaryParentheses],
+                        args: &[],
+                    },
+                    DiagnosticComponentContract::Suggestion {
+                        kind: DiagnosticSuggestionKind::RemoveParentheses,
+                        applicability: DiagnosticSuggestionApplicability::MachineApplicable,
                         args: &[],
                     },
                 ],
@@ -1933,24 +1950,6 @@ impl DiagnosticKind {
             Self::EmissionProductMismatch => Self::quality_artifact(
                 &[ActualProductIdentity, ExpectedPackageIdentity],
                 primary_components!(&[ActualProductIdentity, ExpectedPackageIdentity]),
-            ),
-            Self::EmissionArtifactIoFailed => Self::quality_artifact(
-                &[
-                    ActualProductIdentity,
-                    TargetTriple,
-                    ArtifactKind,
-                    ArtifactOrdinal,
-                    EmissionArtifactOperation,
-                    IoErrorKind,
-                ],
-                primary_components!(&[
-                    ActualProductIdentity,
-                    TargetTriple,
-                    ArtifactKind,
-                    ArtifactOrdinal,
-                    EmissionArtifactOperation,
-                    IoErrorKind,
-                ]),
             ),
             Self::CodegenUnsupportedTarget | Self::CodegenTargetMachineUnavailable => Self::quality_artifact(
                 &[CodegenBackendIdentity, TargetTriple],

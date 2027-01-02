@@ -87,6 +87,8 @@ define_diagnostic_categories! {
     RemoveUnusedUsing,
     /// Remove an unread variable or state that the program does not need it.
     DiscardUnreadVariable,
+    /// Remove parentheses that change nothing.
+    RemoveUnnecessaryParentheses,
     /// Remove a store whose value nothing reads.
     RemoveUnreadStore,
     /// Supply type syntax to a generic type parameter.
@@ -388,6 +390,12 @@ define_diagnostic_categories! {
     WriteElseIf,
     /// Add or subtract one with an assignment, because there is no operator for it.
     WriteStepByOne,
+    /// A function prints, not a macro.
+    PrintWithFunction,
+    /// The value behind a borrow is written after it.
+    ReachBorrowedValue,
+    /// A present value of a nullable type stands alone.
+    WriteValueWithoutSome,
     /// A range ends before its second value.
     WriteRangeBeforeEnd,
     /// A conditional chooses between two values.

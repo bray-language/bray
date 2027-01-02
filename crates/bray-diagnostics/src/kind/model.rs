@@ -383,6 +383,8 @@ define_diagnostic_categories! {
     BindingLoopControlOutsideLoop,
     /// A unary operator before `trusted`, `try`, `await` or `catch` also applies to a binary operation after it.
     BindingUnaryOperatorCoversOperation,
+    /// Parentheses stand around a whole expression or a single value.
+    BindingUnnecessaryParentheses,
     /// An expression's established type is incompatible with its expected type.
     CheckingIncompatibleExpressionType,
     /// Values that need one type have different types.
@@ -862,7 +864,6 @@ define_diagnostic_categories! {
     /// Emission request selects a product outside the loaded compilation.
     EmissionProductMismatch,
     /// An I/O operation failed while staging one exact emission artifact.
-    EmissionArtifactIoFailed,
     /// The selected code generation backend does not list the target.
     CodegenUnsupportedTarget,
     /// The selected code generation backend was built without the target.
@@ -1134,6 +1135,7 @@ impl DiagnosticKind {
             Self::BindingLoopControlOutsideLoop => 6033,
             Self::BindingUnaryOperatorCoversOperation => 6034,
             Self::BindingUnreadVariable => 6035,
+            Self::BindingUnnecessaryParentheses => 6040,
             Self::BindingEnclosingValueInLambda => 6036,
             Self::CheckingIncompatibleExpressionType => 7001,
             Self::CheckingDifferentValueTypes => 7184,
@@ -1374,7 +1376,6 @@ impl DiagnosticKind {
             Self::EmissionFailed => 9014,
             Self::EmissionTargetMismatch => 9016,
             Self::EmissionProductMismatch => 9017,
-            Self::EmissionArtifactIoFailed => 9018,
             Self::CodegenUnsupportedTarget => 9051,
             Self::CodegenUnbuiltTarget => 9064,
             Self::CodegenTargetMachineUnavailable => 9063,
@@ -1622,6 +1623,7 @@ impl DiagnosticKind {
             Self::BindingYieldWithoutRegion => "binding_yield_without_region",
             Self::BindingLoopControlOutsideLoop => "binding_loop_control_outside_loop",
             Self::BindingUnaryOperatorCoversOperation => "binding_unary_operator_covers_operation",
+            Self::BindingUnnecessaryParentheses => "binding_unnecessary_parentheses",
             Self::CheckingIncompatibleExpressionType => "checking_incompatible_expression_type",
             Self::CheckingDifferentValueTypes => "checking_different_value_types",
             Self::CheckingMissingViewImplementation => "checking_missing_view_implementation",
@@ -1863,7 +1865,6 @@ impl DiagnosticKind {
             Self::EmissionFailed => "emission_failed",
             Self::EmissionTargetMismatch => "emission_target_mismatch",
             Self::EmissionProductMismatch => "emission_product_mismatch",
-            Self::EmissionArtifactIoFailed => "emission_artifact_io_failed",
             Self::CodegenUnsupportedTarget => "codegen_unsupported_target",
             Self::CodegenUnbuiltTarget => "codegen_unbuilt_target",
             Self::CodegenTargetMachineUnavailable => "codegen_target_machine_unavailable",
