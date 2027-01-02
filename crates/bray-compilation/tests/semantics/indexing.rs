@@ -1,4 +1,4 @@
-use crate::support::fixtures::{custom_index_storage_compilation, source_errors};
+use crate::support::fixtures::{assert_source_errors, custom_index_storage_compilation, source_errors};
 use crate::test_support::{compilation, source_callable_body_key, source_function_body_key};
 use bray_bound_tree::{
     BoundExpression, ConversionTarget, IndexTarget, SelectedOperation, SemanticSelection, StorageAccessRoot,
@@ -561,10 +561,10 @@ fn a_literal_index_that_no_contract_takes_is_an_error() {
             indexed(&[selector], &[])
         );
 
-        assert_eq!(
-            source_errors(&source),
-            [(DiagnosticKind::CheckingNoApplicableCandidate, format!("values[{index}]"))],
-            "{source}"
+        assert_source_errors(
+            &source,
+            &[(DiagnosticKind::CheckingIncompatibleExpressionType, index)],
+            "another type",
         );
     }
 }
@@ -673,4 +673,56 @@ fn an_index_of_a_value_without_elements_names_the_members_that_find_them() {
     };
 
     assert_eq!(note.kind(), DiagnosticNoteKind::FindElementByMember);
+}
+
+#[test]
+fn an_index_of_another_type_names_the_type_that_the_only_index_contract_takes() {
+    let source = "module app;
+        struct Values { first: i32; }
+        impl ValuesIndex = Values(ElementIndex<usize>)
+        {
+            type Output = i32;
+            func index(pos selector: &usize) -> &i32 { return &self.first; }
+        }
+        impl ValuesSlice = Values(SliceIndex<usize>)
+        {
+            type Output = i32;
+            func slice(pos start: usize?, pos end: usize?) -> &i32 { return &self.first; }
+        }
+        func element(pos values: &Values, pos place: i32) -> i32 { return values[place]; }
+        func range(pos values: &Values, pos from: i32, pos to: usize) -> i32 { return values[from..to]; }
+        func fits(pos values: &Values, pos place: usize) -> i32 { return values[place]; }";
+
+    assert_source_errors(
+        source,
+        &[
+            (DiagnosticKind::CheckingIncompatibleExpressionType, "place"),
+            (DiagnosticKind::CheckingIncompatibleExpressionType, "from"),
+        ],
+        "one contract",
+    );
+}
+
+#[test]
+fn an_index_that_fits_none_of_several_contracts_has_no_candidate() {
+    let source = "module app;
+        struct Values { first: i32; }
+        impl ByPlace = Values(ElementIndex<usize>)
+        {
+            type Output = i32;
+            func index(pos selector: &usize) -> &i32 { return &self.first; }
+        }
+        impl ByLetter = Values(ElementIndex<char>)
+        {
+            type Output = i32;
+            func index(pos selector: &char) -> &i32 { return &self.first; }
+        }
+        overload Values(ElementIndex) = { ByPlace, ByLetter }
+        func element(pos values: &Values, pos place: bool) -> i32 { return values[place]; }";
+
+    assert_source_errors(
+        source,
+        &[(DiagnosticKind::CheckingNoApplicableCandidate, "values[place]")],
+        "two contracts",
+    );
 }
