@@ -310,11 +310,7 @@ where
                 for diagnostic in selection_diagnostics {
                     let is_rejected = diagnostic.kind() == DiagnosticKind::CheckingNoApplicableCandidate;
 
-                    let is_mismatch = is_rejected
-                        || matches!(
-                            diagnostic.kind(),
-                            DiagnosticKind::CheckingIncompatibleCandidate | DiagnosticKind::CheckingUnnamedArgument
-                        );
+                    let is_mismatch = diagnostic.kind().rejects_every_candidate();
 
                     if (takes_unsized || can_take_reported) && is_mismatch {
                         continue;

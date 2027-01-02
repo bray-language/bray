@@ -113,6 +113,8 @@ const SELECTION_FAILURE: &[MessageTemplatePart] = &[MessageTemplatePart::Text("s
 const TRAIT_FULFILLMENT: &[MessageTemplatePart] = &[MessageTemplatePart::Text("trait fulfillment checked here")];
 
 const UNNAMED_ARGUMENT: &[MessageTemplatePart] = &[MessageTemplatePart::Text("this argument has no name")];
+const INCOMPLETE_INPUTS: &[MessageTemplatePart] = &[MessageTemplatePart::Text("this needs more values")];
+const UNKNOWN_INPUT: &[MessageTemplatePart] = &[MessageTemplatePart::Text("this value has an unknown name")];
 const UNCALLABLE_CALLEE: &[MessageTemplatePart] = &[MessageTemplatePart::Text("this can't be called")];
 
 const IGNORED_EXPRESSION_RESULT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -390,6 +392,8 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::TraitFulfillment => MessageTemplate::new(TRAIT_FULFILLMENT),
         DiagnosticLabelKind::IgnoredExpressionResult => MessageTemplate::new(IGNORED_EXPRESSION_RESULT),
         DiagnosticLabelKind::UnnamedArgument => MessageTemplate::new(UNNAMED_ARGUMENT),
+        DiagnosticLabelKind::IncompleteInputs => MessageTemplate::new(INCOMPLETE_INPUTS),
+        DiagnosticLabelKind::UnknownInput => MessageTemplate::new(UNKNOWN_INPUT),
         DiagnosticLabelKind::UncallableCallee => MessageTemplate::new(UNCALLABLE_CALLEE),
         DiagnosticLabelKind::UnconstrainedExpression => MessageTemplate::new(UNCONSTRAINED_EXPRESSION),
         DiagnosticLabelKind::RepeatedArrayElement => MessageTemplate::new(&[MessageTemplatePart::Text(

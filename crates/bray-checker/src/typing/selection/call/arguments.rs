@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use bray_bound_tree::{
     BoundArgument, CheckedExpressionTypes, ConversionTarget, ExpressionTypeResult, SelectedArgument, SelectedConversion,
 };
@@ -10,7 +12,7 @@ use crate::typing::inference::is_never;
 use crate::{CheckerQueryResult, CheckerRequestContext, CheckerUnitView};
 
 use super::super::input::{InputMatch, match_input};
-use super::super::{CallableCandidate, SelectionCallableArgumentRejection};
+use super::super::{CallableCandidate, SelectionCallableArgumentRejection, SelectionMissingInput};
 
 use super::applicability::CandidateInput;
 use super::select::CallableSelectionMode;
@@ -76,12 +78,19 @@ where
     }
 
     // The types of the arguments say nothing about a candidate that needs more of them.
-    if let Some(index) = (0..parameters.len()).find(|&index| !supplied[index] && default_of(index).is_none()) {
-        return Ok(ArgumentMapping::Rejected(SelectionCallableArgumentRejection::Missing {
-            name: DiagnosticName::of(parameters[index].name()),
+    let missing = parameters
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| !supplied[*index] && default_of(*index).is_none())
+        .map(|(index, parameter)| SelectionMissingInput {
+            name: DiagnosticName::of(parameter.name()),
             ordinal: super::super::capacity::selection_ordinal_u64(index),
-            expected: parameters[index].ty(),
-        }));
+            expected: parameter.ty(),
+        })
+        .collect::<Arc<[_]>>();
+
+    if !missing.is_empty() {
+        return Ok(ArgumentMapping::Rejected(SelectionCallableArgumentRejection::Missing(missing)));
     }
 
     let mut recovered = false;

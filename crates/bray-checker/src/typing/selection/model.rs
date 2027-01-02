@@ -16,5 +16,5 @@ pub use operation::{
 pub use result::{
     CandidateSelection, SelectionCallableArgumentRejection, SelectionCandidateKey, SelectionCandidateRejectionReason,
     SelectionCandidateSignature, SelectionConstructionInputRejection, SelectionFailure, SelectionFailureCandidate,
-    SelectionInaccessibility, SelectionRejectedCandidate,
+    SelectionInaccessibility, SelectionMissingInput, SelectionRejectedCandidate,
 };

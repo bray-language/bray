@@ -381,3 +381,93 @@ fn an_argument_that_needs_its_name_is_reported_with_the_name() {
         );
     }
 }
+
+#[test]
+fn a_missing_or_unknown_argument_is_reported_with_the_names() {
+    let declarations = "module app;
+        struct Point { x: i32; y: bool = true; z: string; }
+        impl Point { func moved(by: i32) -> i32 { return by; } }
+        union Token { Pair(pos first: i64, second: i64); }
+        func both(pos first: i32, second: u8) {}
+        func nothing() {}
+        func generic<T>(pos value: T, other: T) with(disposable<T>()) {}";
+
+    for (body, part, message, notes) in [
+        (
+            "let value = Point { x = 1 };",
+            "{ x = 1 }",
+            "no value is given for 'z'",
+            &["'z' has the type string"][..],
+        ),
+        (
+            "let value: Point = {};",
+            "{}",
+            "no value is given for 'x' and 'z'",
+            &["'x' has the type i32", "'z' has the type string"],
+        ),
+        (
+            "both(1);",
+            "both(1)",
+            "no value is given for 'second'",
+            &["'second' has the type u8"],
+        ),
+        (
+            "point.moved();",
+            "point.moved()",
+            "no value is given for 'by'",
+            &["'by' has the type i32"],
+        ),
+        (
+            "let value: Token = Pair(first = 1);",
+            "Pair(first = 1)",
+            "no value is given for 'second'",
+            &["'second' has the type i64"],
+        ),
+        (
+            "let value = Point { x = 1, w = 2, z = \"\" };",
+            "2",
+            "there is no parameter or field with the name 'w' here",
+            &["possible names: 'x', 'y' and 'z'"],
+        ),
+        (
+            "both(1, other = 3);",
+            "3",
+            "there is no parameter or field with the name 'other' here",
+            &["possible names: 'first' and 'second'"],
+        ),
+        (
+            "generic(1, another = 3);",
+            "3",
+            "there is no parameter or field with the name 'another' here",
+            &["possible names: 'value' and 'other'"],
+        ),
+        (
+            "nothing(other = 3);",
+            "3",
+            "there is no parameter or field with the name 'other' here",
+            &[],
+        ),
+    ] {
+        let source = format!("{declarations} func caller(pos point: &Point) {{ {body} }}");
+        let compilation = compilation(&source);
+
+        let error = compilation.check_diagnostics().errors().next().expect("the body has an error");
+
+        let rendered = DiagnosticRenderer::english().render(error);
+
+        assert_eq!(source_errors(&source), [(error.kind(), part.to_owned())], "{body}");
+        assert_eq!(rendered.message(), message, "{body}");
+
+        assert_eq!(
+            rendered.notes().iter().map(|note| note.message()).collect::<Vec<_>>(),
+            notes,
+            "{body}"
+        );
+
+        if message.starts_with("no value") {
+            assert_goal_state_diagnostic_kind(compilation.check_diagnostics(), DiagnosticKind::CheckingMissingInput);
+        } else {
+            assert_goal_state_diagnostic_kind(compilation.check_diagnostics(), DiagnosticKind::CheckingUnknownInput);
+        }
+    }
+}

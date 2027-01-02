@@ -298,6 +298,8 @@ pub enum DiagnosticArgName {
     PatternUnreachability,
     /// An argument written with the name that it needs.
     NamedArgument,
+    /// The names of parameters or fields.
+    InputNames,
     /// A number with the conversion that its place needs.
     ConvertedNumber,
     /// An expression with the borrow or the `.*` that its place needs.
@@ -458,6 +460,7 @@ impl DiagnosticArgName {
             Self::PatternCoverage => "pattern_coverage",
             Self::PatternUnreachability => "pattern_unreachability",
             Self::NamedArgument => "named_argument",
+            Self::InputNames => "input_names",
             Self::ConvertedNumber => "converted_number",
             Self::BorrowExpression => "borrow_expression",
             Self::SourceInputKind => "source_input_kind",
@@ -691,6 +694,8 @@ pub enum DiagnosticArgValue {
         /// The type of the place.
         target: crate::DiagnosticType,
     },
+    /// The names of parameters or fields.
+    InputNames(Box<[crate::DiagnosticName]>),
     /// An argument written with the name that it needs.
     NamedArgument {
         /// The parameter or field.

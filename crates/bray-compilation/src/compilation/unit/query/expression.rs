@@ -9,7 +9,7 @@ use bray_checker::{
     CheckerUnitView, DefaultExpressionSemanticChecker, ExpressionCheckInput, ExpressionSemanticChecker, KnownTypes,
     PatternSubjectType, TypeOrder, TypeSource,
 };
-use bray_diagnostics::{DiagnosticBag, DiagnosticKind, DiagnosticResult};
+use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{ConstantTermId, TypeId};
 
 use super::super::reference::is_member_callable_value;
@@ -211,12 +211,7 @@ impl ExpressionCheck<'_, '_> {
                 next.resolutions == selected.resolutions && next.iteration_sources == selected.iteration_sources;
 
             if applies_lengths && next == selected {
-                let lacks_candidate = [
-                    DiagnosticKind::CheckingNoApplicableCandidate,
-                    DiagnosticKind::CheckingIncompatibleCandidate,
-                ]
-                .into_iter()
-                .any(|kind| diagnostics.by_kind(kind).next().is_some());
+                let lacks_candidate = diagnostics.iter().any(|diagnostic| diagnostic.kind().rejects_every_candidate());
 
                 let diagnostics = if is_reported && lacks_candidate {
                     self.check(request, &input.with_unimported_names())?.into_parts().1
