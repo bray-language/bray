@@ -1,14 +1,11 @@
 use std::fs;
-use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
-use bray_target::NativeTarget;
-
-use super::check::{Check, Installation, TIMEOUT};
+use super::check::Check;
 use super::lesson::Lesson;
 use super::project::Project;
+use crate::installation::{Installation, TIMEOUT, run_checks};
 
 const USAGE: &str = "usage: cargo xtask guides [<page>]";
 
@@ -28,19 +25,19 @@ pub(crate) fn run(mut arguments: impl Iterator<Item = String>) -> ExitCode {
 fn execute(page: Option<&str>) -> Result<(), String> {
     let root = xtask::workspace::root()?;
     let directory = xtask::workspace::cargo_target(&root).join("guides");
-    let projects = directory.join("projects");
+    let templates = directory.join("new-projects");
 
-    if projects.exists() {
-        fs::remove_dir_all(&projects).map_err(|error| xtask::workspace::io_error("remove", &projects, error))?;
+    if templates.exists() {
+        fs::remove_dir_all(&templates).map_err(|error| xtask::workspace::io_error("remove", &templates, error))?;
     }
 
-    fs::create_dir_all(&projects).map_err(|error| xtask::workspace::io_error("create", &projects, error))?;
+    fs::create_dir_all(&templates).map_err(|error| xtask::workspace::io_error("create", &templates, error))?;
 
-    let installation = install(&root, directory.join("toolchain"))?;
+    let installation = Installation::create(&root)?;
 
     let mut guide = Guide {
         pages: root.join("docs/guides"),
-        projects: &projects,
+        projects: &templates,
         installation: &installation,
         checks: Vec::new(),
     };
@@ -59,7 +56,12 @@ fn execute(page: Option<&str>) -> Result<(), String> {
     }
 
     let failures = xtask::progress::run(&format!("Checking {} steps of the guides", checks.len()), || {
-        Ok::<_, String>(run_checks(&checks, &installation, &projects))
+        run_checks(
+            &checks,
+            &directory.join("projects"),
+            |check| &check.place,
+            |check, directory| check.run(&installation, directory),
+        )
     })?;
 
     if failures.is_empty() {
@@ -71,65 +73,6 @@ fn execute(page: Option<&str>) -> Result<(), String> {
             failures.len()
         ))
     }
-}
-
-fn install(root: &Path, toolchain: PathBuf) -> Result<Installation, String> {
-    let target = NativeTarget::current().ok_or("the programs of the guides need a supported native host")?;
-
-    crate::native_toolchain::build_compiler(root)?;
-
-    let (runtime, standard_library) = crate::native_toolchain::prepare_bundles(root, target)?;
-
-    crate::native_toolchain::assemble_from_bundles(target, &runtime.metadata, &standard_library, &toolchain)?;
-
-    Ok(Installation {
-        bray: crate::native_toolchain::compiler_executable("bray"),
-        toolchain,
-    })
-}
-
-/// Runs the checks in parallel, each in a directory of its own, and returns the failures in the order of the pages.
-fn run_checks(checks: &[Check], installation: &Installation, projects: &Path) -> Vec<String> {
-    let workers = std::thread::available_parallelism().map_or(1, NonZeroUsize::get);
-    let next = AtomicUsize::new(0);
-
-    let mut failures = std::thread::scope(|scope| {
-        let workers = (0..workers)
-            .map(|_| {
-                scope.spawn(|| {
-                    let mut failures = Vec::new();
-
-                    loop {
-                        let index = next.fetch_add(1, Ordering::Relaxed);
-
-                        let Some(check) = checks.get(index) else {
-                            return failures;
-                        };
-
-                        let directory = projects.join(index.to_string());
-
-                        match check.run(installation, &directory) {
-                            // The program of a failed check stays for the reader of the message.
-                            Ok(()) => drop(fs::remove_dir_all(&directory)),
-                            Err(error) => failures.push((
-                                index,
-                                format!("{}: {error}\n\nThe project is in {}", check.place, directory.display()),
-                            )),
-                        }
-                    }
-                })
-            })
-            .collect::<Vec<_>>();
-
-        workers
-            .into_iter()
-            .flat_map(|worker| worker.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
-            .collect::<Vec<_>>()
-    });
-
-    failures.sort_unstable();
-
-    failures.into_iter().map(|(_, failure)| failure).collect()
 }
 
 /// A guide that is being followed from page to page.
