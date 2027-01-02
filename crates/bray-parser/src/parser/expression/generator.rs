@@ -88,9 +88,9 @@ mod tests {
     #[test]
     fn parser_recovers_bad_generator_tail_tokens_before_closing_delimiters() {
         let cases = [
-            "{ each item in items { yield item; } === };",
-            "[each item in items { yield item; } ===];",
-            "T { each part in parts self { yield part; } === };",
+            "{ each item in items { yield item; } == };",
+            "[each item in items { yield item; } ==];",
+            "T { each part in parts self { yield part; } == };",
         ];
 
         for source_text in cases {
@@ -99,7 +99,7 @@ mod tests {
             let skipped = generator_skipped_texts(&expression);
 
             assert!(
-                skipped.iter().any(|skipped_syntax| skipped_syntax.contains("===")),
+                skipped.iter().any(|skipped_syntax| skipped_syntax.contains("==")),
                 "{source_text}: {skipped:?}"
             );
 

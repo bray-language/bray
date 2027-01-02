@@ -144,6 +144,10 @@ impl GivenLoans {
         loans: &Loans<'_>,
         inputs: impl Fn(&DenseSet<LoanId>) -> Vec<LoanId>,
     ) -> Box<[WrittenLoan]> {
+        if self.by_giver.is_empty() && !(self.passes_shared && self.outside) {
+            return Box::default();
+        }
+
         let changed_type = |loan| WrittenLoan::exclusive(loans, loan, None).place(loans).ty();
 
         let mut written = BTreeMap::new();

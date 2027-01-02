@@ -7,6 +7,7 @@ mod delimiter;
 mod directive;
 mod entry;
 mod expression;
+mod foreign;
 mod form_argument;
 mod fragment;
 mod function;

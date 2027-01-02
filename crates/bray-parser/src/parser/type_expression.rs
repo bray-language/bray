@@ -143,6 +143,9 @@ impl Parser {
                 SyntaxKind::QuestionToken => self.parse_nullable_type_operation(expression),
                 SyntaxKind::OpenParenToken => self.parse_qualified_type_member_operation(expression),
                 SyntaxKind::DotToken => self.parse_inherent_type_member_operation(expression),
+                SyntaxKind::OpenBracketToken if self.at_array_type_suffix() => {
+                    self.recover_array_type_suffix(expression)
+                }
                 _ => break,
             };
 

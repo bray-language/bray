@@ -1,4 +1,4 @@
-use hashbrown::HashMap;
+use hashbrown::{HashMap, HashSet};
 use std::cell::{OnceCell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -38,6 +38,8 @@ pub struct BodyTerms<'body> {
 struct SolvedTerms {
     /// Solved when the first obligation asks for a term, because most bodies have none.
     results: OnceCell<ForwardResults<TermState>>,
+    /// The terms of only some blocks, when something knew before the first term that it needs no others.
+    part: OnceCell<(HashSet<MirBlockId>, ForwardResults<TermState>)>,
     /// The states before each operation of a block and before its terminator, for the blocks that something asked about.
     /// Most checks of a body ask about all of its blocks, and states share what they have in common.
     blocks: RefCell<HashMap<MirBlockId, Rc<[TermState]>>>,
@@ -341,7 +343,7 @@ impl<'body> BodyTerms<'body> {
 
     fn find_met_values(&self, block: MirBlockId) -> Vec<MetEdge> {
         let analysis = &self.analysis;
-        let state = self.results().entry(block);
+        let state = self.results(block).entry(block);
 
         // The names that this block gives what its paths hold. A loop that changes only parts of a value names those parts
         // by the new name of the whole.
@@ -438,10 +440,27 @@ impl<'body> BodyTerms<'body> {
         found
     }
 
-    pub(super) fn results(&self) -> &ForwardResults<TermState> {
+    /// Solves the terms of some blocks, unless they are solved already. `blocks` has every block that leads to one of
+    /// them, in order. Much of a body only cleans up after a failure, and nothing there matters to the other blocks.
+    pub(in crate::flow) fn solve_blocks(&self, blocks: &[MirBlockId]) {
+        if self.solved.results.get().is_none() {
+            self.solved
+                .part
+                .get_or_init(|| (blocks.iter().copied().collect(), self.analysis.solve(blocks)));
+        }
+    }
+
+    /// Returns solved terms that have those of a block. A block has the same terms whether others are solved or not.
+    pub(super) fn results(&self, block: MirBlockId) -> &ForwardResults<TermState> {
+        if let Some((blocks, results)) = self.solved.part.get()
+            && blocks.contains(&block)
+        {
+            return results;
+        }
+
         let analysis = &self.analysis;
 
-        self.solved.results.get_or_init(|| analysis.solve())
+        self.solved.results.get_or_init(|| analysis.solve(analysis.facts.order()))
     }
 
     pub(super) fn state_at<T>(&self, location: BodyLocation, read: impl FnOnce(&TermState) -> T) -> T {
@@ -464,7 +483,7 @@ impl<'body> BodyTerms<'body> {
         let mut states = Vec::new();
 
         // Copies of a state share the terms that no operation between them changes.
-        self.results()
+        self.results(block)
             .replay(&self.analysis, self.analysis.unit, block, |_, state| states.push(state.clone()));
 
         let states = Rc::from(states);
@@ -627,6 +646,56 @@ mod tests {
 
         assert!(!before.contains_unknown());
         assert_ne!(terms.operand_at(BodyLocation::Terminator(written), &picked), before);
+    }
+
+    #[test]
+    fn a_block_has_the_same_terms_when_only_the_blocks_before_it_are_solved() {
+        let mut body = Body::new();
+        let condition = body.storage(MirStorageKind::Parameter(0));
+        let input = body.storage(MirStorageKind::Parameter(1));
+
+        let [changed, kept] = [(); 2].map(|()| body.storage(MirStorageKind::Local));
+
+        let [entry, start, round, failed, end] = [(); 5].map(|()| body.block());
+
+        let one = body.constant(1);
+
+        body.store(entry, &changed, MirOperand::Copy(input.clone()));
+        body.store(entry, &kept, MirOperand::Copy(input));
+        body.end(entry, goto(start));
+        body.end(start, branch(&condition, MirEdge::new(round, []), MirEdge::new(end, [])));
+        body.store(round, &changed, one.clone());
+        body.end(round, branch(&condition, MirEdge::new(start, []), MirEdge::new(failed, [])));
+        body.store(failed, &kept, one);
+        body.end(failed, goto(end));
+        body.end(end, RETURN);
+
+        let (unit, constants) = body.finish_with_constants(entry);
+
+        let facts = BodyFacts::new(&unit);
+        let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| false));
+
+        let [whole, part] = [(); 2].map(|()| BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS));
+
+        part.solve_blocks(&facts.leading_to([round]));
+
+        let same = |block| {
+            [&changed, &kept].into_iter().all(|place| {
+                let operand = MirOperand::Copy(place.clone());
+
+                let [whole, part] =
+                    [&whole, &part].map(|terms| terms.operand_at(BodyLocation::Terminator(block), &operand));
+
+                whole == part
+            })
+        };
+
+        assert!([entry, start, round].into_iter().all(same));
+        assert!(part.solved.results.get().is_none());
+
+        // The other blocks still get their terms when something asks for them.
+        assert!([failed, end].into_iter().all(same));
+        assert!(part.solved.results.get().is_some());
     }
 
     #[test]

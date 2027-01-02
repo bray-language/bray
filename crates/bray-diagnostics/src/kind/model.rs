@@ -216,6 +216,8 @@ define_diagnostic_categories! {
     SyntaxInvalidDirectiveTarget,
     /// A directive has a name that the language doesn't define.
     SyntaxUnknownDirective,
+    /// Source text has a form of another language that Bray writes in a different way.
+    SyntaxForeignForm,
     /// A declaration name is repeated in the same declaration domain.
     DeclarationDuplicateName,
     /// Split declarations of one module disagree on effective visibility.
@@ -1050,6 +1052,7 @@ impl DiagnosticKind {
             Self::SyntaxNestingLimitExceeded => 3006,
             Self::SyntaxInvalidDirectiveTarget => 3007,
             Self::SyntaxUnknownDirective => 3008,
+            Self::SyntaxForeignForm => 3009,
             Self::DeclarationDuplicateName => 4001,
             Self::DeclarationConflictingModuleVisibility => 4002,
             Self::DeclarationConflictingModuleTrust => 4003,
@@ -1536,6 +1539,7 @@ impl DiagnosticKind {
             Self::SyntaxNestingLimitExceeded => "syntax_nesting_limit_exceeded",
             Self::SyntaxInvalidDirectiveTarget => "syntax_invalid_directive_target",
             Self::SyntaxUnknownDirective => "syntax_unknown_directive",
+            Self::SyntaxForeignForm => "syntax_foreign_form",
             Self::DeclarationDuplicateName => "declaration_duplicate_name",
             Self::DeclarationConflictingModuleVisibility => DECLARATION_VISIBILITY_KEY,
             Self::DeclarationConflictingModuleTrust => "declaration_conflicting_module_trust",

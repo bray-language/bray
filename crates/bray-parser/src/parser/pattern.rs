@@ -1,3 +1,4 @@
+use bray_diagnostics::DiagnosticNoteKind;
 use bray_syntax::{
     CasePatternEntrySyntax, CasePatternEntrySyntaxBuilder, CasePatternSyntax, CasePatternSyntaxBuilder,
     IrrefutablePatternEntrySyntax, IrrefutablePatternEntrySyntaxBuilder, IrrefutablePatternSyntax,
@@ -361,6 +362,33 @@ impl Parser {
         }
 
         builder.push_close_paren_token(self.expect(SyntaxKind::CloseParenToken));
+
+        builder.build()
+    }
+
+    /// Parses the names of a loop such as `for i, x in items`, which Bray writes in parentheses.
+    pub(super) fn parse_loop_names_without_parentheses(
+        &mut self,
+        at_boundary: &mut dyn FnMut(&mut Parser) -> bool,
+    ) -> IrrefutablePatternSyntax {
+        let first = self.peek().clone();
+        let mut builder = IrrefutablePatternSyntax::builder(self.syntax_source(), first.full_range().start());
+
+        self.report_foreign_form(
+            first.range().cover(self.lookahead(1).range()),
+            DiagnosticNoteKind::WriteLoopPattern,
+        );
+
+        builder.push_open_paren_token(SyntaxToken::missing(SyntaxKind::OpenParenToken, first.start()));
+
+        builder.push_irrefutable_pattern(self.parse_irrefutable_pattern_until(at_boundary));
+
+        while self.at(SyntaxKind::CommaToken) {
+            builder.push_separator_token(self.consume());
+            builder.push_irrefutable_pattern(self.parse_irrefutable_pattern_until(at_boundary));
+        }
+
+        builder.push_close_paren_token(SyntaxToken::missing(SyntaxKind::CloseParenToken, self.peek().start()));
 
         builder.build()
     }

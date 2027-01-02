@@ -1,4 +1,5 @@
 mod diagnostic;
+mod foreign;
 mod literal;
 mod scanner;
 mod stream;

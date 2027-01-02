@@ -363,6 +363,58 @@ define_diagnostic_categories! {
     NameVariantByUnion,
     /// Shows how Bray writes something that other languages have under the written name.
     BraySpelling,
+    /// A new variable starts with `let`.
+    WriteLet,
+    /// An error is an ordinary result.
+    ReturnError,
+    /// A value ends at the end of its block.
+    EndWithScope,
+    /// A loop that checks at its end leaves with `break`.
+    LoopWithBreak,
+    /// A loop runs while its condition is true.
+    LoopWhileNot,
+    /// Each trusted call has its own `trusted`.
+    MarkTrustedCall,
+    /// An assertion has its condition in parentheses.
+    ParenthesizeAssertion,
+    /// A body always stands in braces.
+    WriteBodyInBraces,
+    /// A list is made from an array.
+    WriteListFromArray,
+    /// Another condition after an `if` follows `else if`.
+    WriteElseIf,
+    /// Add or subtract one with an assignment, because there is no operator for it.
+    WriteStepByOne,
+    /// A range ends before its second value.
+    WriteRangeBeforeEnd,
+    /// A conditional chooses between two values.
+    WriteConditionalValue,
+    /// A function without a name starts with `lambda`.
+    WriteLambda,
+    /// Each arm of a `match` has `case`, a pattern and a block.
+    WriteMatchArms,
+    /// A loop counts over a range.
+    WriteRangeLoop,
+    /// A loop with two names takes a tuple apart.
+    WriteLoopPattern,
+    /// A name comes before its type.
+    WriteNameBeforeType,
+    /// A name that is visible outside a body states its type.
+    WriteTypeOfName,
+    /// A method has `self` without naming it as a parameter.
+    UseSelfWithoutParameter,
+    /// There are no macros, so a call has no `!`.
+    CallWithoutExclamationMark,
+    /// A pattern takes the value out of a nullable.
+    UnwrapNullable,
+    /// A value is constructed without `new`.
+    ConstructWithoutNew,
+    /// A guard checks whether a value is in a range, because patterns have no ranges.
+    GuardPatternRange,
+    /// An array type has its element type and length in brackets.
+    WriteArrayType,
+    /// The trait of an implementation follows the type in parentheses.
+    WriteTraitInParentheses,
     /// Names the type of a value that has no member with the written name.
     TypeWithoutMember,
     /// Only what a `with(...)` clause says about a type parameter can be used.
