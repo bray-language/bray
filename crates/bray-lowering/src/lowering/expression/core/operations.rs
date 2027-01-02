@@ -163,11 +163,6 @@ impl Lowerer<'_> {
                     )
                 });
 
-                assert!(
-                    !matches!(identity, StorageIdentity::LocalOwned(_)) || self.input.lasting_constant(id).is_none(),
-                    "a local with a constant value has no storage of its own: {identity:?}"
-                );
-
                 let mut kind = storage_kind(&self.input, &identity, self.parameter_positions.get(&id).copied());
 
                 if (identity.borrows_input_storage(self.input.unit().key().kind())

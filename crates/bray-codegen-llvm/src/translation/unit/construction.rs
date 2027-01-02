@@ -56,6 +56,14 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 let value = self.result_place(operation, "aggregate.value")?;
 
+                if let Some(elements) = self.constant_array(aggregate, result)? {
+                    let elements = self.constant_global(result, elements);
+
+                    self.store_value(value, elements.into(), result)?;
+
+                    return Ok(value.into());
+                }
+
                 for (index, operand) in (0..length).zip(aggregate.operands()) {
                     let operand = self.operand(operand)?;
 

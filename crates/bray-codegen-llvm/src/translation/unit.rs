@@ -3,6 +3,7 @@ mod aggregate;
 mod call;
 mod callback;
 mod complex;
+mod constant_array;
 mod construction;
 mod control;
 mod core;

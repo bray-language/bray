@@ -118,7 +118,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     }
 
     /// Whether a type stores the address of a constant instead of its value. A borrow of a constant has such a type.
-    fn holds_address_of(&self, constant: &CodegenConstantMapping, ty: bray_symbols::TypeId) -> bool {
+    pub(super) fn holds_address_of(&self, constant: &CodegenConstantMapping, ty: bray_symbols::TypeId) -> bool {
         let Some(CodegenTypeKind::Pointer { target, .. }) = self.type_mapping(ty).map(CodegenTypeMapping::kind) else {
             return false;
         };
@@ -422,7 +422,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         self.place_value(global, ty, "constant.aggregate")
     }
 
-    fn constant_initializer(
+    /// Returns what read-only memory holds for a constant.
+    pub(super) fn constant_initializer(
         &mut self,
         value: ConstantValueId,
         ty: bray_symbols::TypeId,
@@ -438,7 +439,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     }
 
     /// Stores a constant in read-only memory and returns its address. Equal constants share their memory.
-    fn constant_global(
+    pub(super) fn constant_global(
         &mut self,
         ty: bray_symbols::TypeId,
         initializer: BasicValueEnum<'context>,
