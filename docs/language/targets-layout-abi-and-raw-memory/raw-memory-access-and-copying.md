@@ -107,11 +107,21 @@ struct Parcel
 }
 ```
 
-For `pointer: DataPointer<Parcel>`, the second read is rejected:
+The second read is rejected:
 
 ```bray
-let first = trusted core.memory.read<Parcel>(pointer);
-let second = trusted core.memory.read<Parcel>(pointer); // rejected
+trusted func read_twice(pos pointer: DataPointer<Parcel>)
+    requires(
+        trusted core.memory.valid_read<Parcel>(pointer = pointer, count = 1),
+        trusted core.memory.aligned_for<Parcel>(pointer = pointer),
+        trusted core.memory.initialized_as<Parcel>(pointer = pointer),
+    )
+    ensures(!trusted core.memory.initialized_as<Parcel>(pointer = pointer))
+    uses(raw_memory)
+{
+    let first = trusted core.memory.read<Parcel>(pointer);
+    let second = trusted core.memory.read<Parcel>(pointer); // rejected
+}
 ```
 
 The first read moves the `Parcel` and invalidates its source initialization condition. The second trust boundary

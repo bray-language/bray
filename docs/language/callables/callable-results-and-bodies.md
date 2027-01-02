@@ -83,13 +83,13 @@ A `return` or an expression with no normal continuation prevents fallthrough on 
 Example: this function is rejected because the false path reaches the end without returning an `i32`:
 
 ```bray
-func missing(pos condition: bool) -> i32 // rejected
+func missing(pos condition: bool) -> i32
 {
     if condition
     {
         return 1;
     }
-}
+} // rejected: the false path returns nothing
 ```
 
 Adding `return 2;` after the conditional makes both paths return and accepts the function. Adding a non-returning

@@ -322,6 +322,7 @@ their types, and a program can't name it. A template literal isn't a constant ex
 A template literal never becomes a `string` by itself. `to_string()` makes one:
 
 ```bray
+let count = 3;
 let label: string = f"{count} files"; // rejected
 let text: string = f"{count} files".to_string();
 ```

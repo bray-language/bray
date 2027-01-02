@@ -531,8 +531,8 @@ Here `T` is inferred from the `&Vec<T>` implementation subject.
 This is rejected:
 
 ```bray
-impl BadCloneBuffer = Buffer<i32>(Cloneable) // rejected
-    with(T: Cloneable)
+impl BadCloneBuffer = Buffer<i32>(Cloneable)
+    with(T: Cloneable) // rejected: T is not a parameter
 {
     ...
 }
@@ -1356,9 +1356,9 @@ The same constraint set must establish the exact trait application for the type-
 This is rejected:
 
 ```bray
-func first_token<I>(iter: I) -> Token?
+func first_number<I>(iter: I) -> i32?
     with(
-        I(Iterator).Element == Token, // rejected
+        I(Iterator).Element == i32, // rejected
     )
 {
     ...
@@ -1426,6 +1426,8 @@ trait Limited<const LIMIT: i32>
     func limit() -> i32;
 }
 
+struct Line {}
+
 impl Line(Limited<N>)
 {
     func limit() -> i32
@@ -1434,8 +1436,11 @@ impl Line(Limited<N>)
     }
 }
 
-_ = line.limit(); // rejected: nothing determines N
-_ = line(Limited<3>).limit(); // N is 3
+func read_limits(pos line: &Line)
+{
+    _ = line.limit(); // rejected: nothing determines N
+    _ = line(Limited<3>).limit(); // N is 3
+}
 ```
 
 Inside an implementation, a member that is selected on `Self` belongs to the trait application that the implementation
@@ -1652,6 +1657,11 @@ Traits are not value types.
 Using a trait name as a stored type is rejected.
 
 ```bray
+trait Sink
+{
+    func write(pos byte: u8);
+}
+
 struct Logger
 {
     sinks: [Sink; 4]; // rejected

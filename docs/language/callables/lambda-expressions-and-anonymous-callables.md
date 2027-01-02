@@ -86,7 +86,20 @@ let clear_buffer = lambda(pos target: &mut Buffer)
 Method paths do not implicitly produce bound-method values.
 
 ```bray
-let f = buffer.clear; // rejected
+struct Buffer
+{
+    mut length: usize;
+
+    mut func clear()
+    {
+        self.length = 0;
+    }
+}
+
+func clear_later(pos buffer: &mut Buffer)
+{
+    let f = buffer.clear; // rejected
+}
 ```
 
 Use a lambda with an explicit receiver parameter instead.

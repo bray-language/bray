@@ -422,8 +422,12 @@ Buffer(Reader<Lines>).Element
 The trait application is required outside the declaring trait and its implementation.
 
 ```bray
-I.Element             // rejected
-I(Iterator).Element   // valid
+struct Ends<I>
+    with(I: Iterator)
+{
+    first: I.Element; // rejected: the trait of Element is missing
+    last: I(Iterator).Element; // valid
+}
 ```
 
 The unqualified member name is available only inside the declaring trait and inside an implementation of that trait.

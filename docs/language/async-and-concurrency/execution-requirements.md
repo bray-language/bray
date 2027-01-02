@@ -98,14 +98,12 @@ async func show(pos message: string)
 }
 ```
 
-In a task that can run on any thread, constructing `pending` is valid, but the direct await is rejected:
+A task that can run on any thread can construct the computation, but it cannot await it directly:
 
 ```bray
 async func greet(pos message: string)
 {
-    let pending = show(message);
-
-    await pending; // rejected
+    await show(message); // rejected
 }
 ```
 

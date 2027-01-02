@@ -112,8 +112,8 @@ This function is rejected. The addition can panic while `span.start` is greater 
 ```bray
 func move_to(pos span: &mut Span, start: u32, length: u32)
 {
-    span.start = start;
-    span.end = start + length; // rejected
+    span.start = start; // rejected
+    span.end = start + length;
 }
 ```
 

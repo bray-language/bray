@@ -125,20 +125,23 @@ Two borrows of equal constant values can reach the same storage or different sto
 
 ## Disjoint and overlapping borrows example
 
-Example: assume `pair` has type `&mut Pair`, where `Pair` has distinct mutable `i32` fields `left` and `right`.
-The ordinary helper `use_both(pos first: &mut i32, second: &mut i32)` retains both borrows for its call.
-The following are alternative body fragments.
-
-This call is accepted because its borrows reach disjoint fields:
+Example: `use_both` keeps both borrows for its call. The first call is accepted because its borrows reach disjoint
+fields. The second call is rejected because both exclusive borrows reach the same field:
 
 ```bray
-use_both(&mut pair.left, second = &mut pair.right);
-```
+struct Pair
+{
+    mut left: i32;
+    mut right: i32;
+}
 
-This call is rejected because both exclusive borrows reach the same field and must be live during the call:
+func use_both(pos first: &mut i32, second: &mut i32) {}
 
-```bray
-use_both(&mut pair.left, second = &mut pair.left); // rejected
+func use_fields(pos pair: &mut Pair)
+{
+    use_both(&mut pair.left, second = &mut pair.right);
+    use_both(&mut pair.left, second = &mut pair.left); // rejected
+}
 ```
 
 Distinct argument positions do not make storage disjoint. The

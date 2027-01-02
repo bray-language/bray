@@ -89,7 +89,7 @@ func find_line(pos text: string) -> usize;
 
 overload find =
 {
-    find_word,
+    find_word, // rejected
     find_line, // rejected
 }
 ```

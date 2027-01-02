@@ -92,7 +92,7 @@ func bad() -> &u8
 {
     let value: u8 = 1;
 
-    return &value;
+    return &value; // rejected
 }
 ```
 
