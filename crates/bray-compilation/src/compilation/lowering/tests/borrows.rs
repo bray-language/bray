@@ -189,6 +189,65 @@ func generic<const N: usize>() -> &(usize, i32) { return &(N, 3); }
 }
 
 #[test]
+fn a_local_array_of_constants_needs_storage_only_when_something_changes_or_takes_it() {
+    let source = r#"module app;
+
+const LIMIT: i32 = 7;
+
+struct Plain { x: i32; }
+
+func length(pos text: &string) -> usize { return text.as_bytes().length(); }
+func take(pos values: [Plain; 2]) -> i32 { return values[0].x; }
+
+func reads(pos index: usize) -> i32 { let values: [i32; 3] = [1, LIMIT, 3]; return values[index]; }
+func lends(pos index: usize) -> usize { let values: [string; 2] = ["one", "two"]; return length(&values[index]); }
+func copies() -> string { let values: [(i32, string); 2] = [(1, "one"), (2, "two")]; return values[1].1; }
+func generic<const N: usize>() -> usize { let values: [usize; 2] = [N, 3]; return values[0]; }
+
+func changes() -> i32 { let mut values: [i32; 3] = [1, LIMIT, 3]; values[1] = 2; return values[1]; }
+func moves() -> i32 { let values: [Plain; 2] = [{ x = 1 }, { x = LIMIT }]; return take(values); }
+func calculates(pos first: i32) -> i32 { let values: [i32; 3] = [first, LIMIT, 3]; return values[1]; }
+func repeats(pos index: usize) -> i32 { let values: [i32; 3] = [LIMIT; 3]; return values[index]; }
+"#;
+
+    let compilation = compilation(source);
+
+    let values = compilation
+        .semantic_value_store()
+        .unwrap_or_else(|error| panic!("semantic values must be available: {error:?}"));
+
+    let expected = [
+        ("reads", false),
+        ("lends", false),
+        ("copies", false),
+        ("generic", false),
+        ("changes", true),
+        ("moves", true),
+        ("calculates", true),
+        ("repeats", true),
+    ];
+
+    let found = expected.map(|(name, _)| {
+        let lowered = compilation
+            .lowered_unit(source_function_body_key(&compilation, name))
+            .unwrap_or_else(|error| panic!("a local array must lower: {error:?}"));
+
+        assert!(lowered.diagnostics().is_empty(), "{name}: {:#?}", lowered.diagnostics());
+
+        let mir = lowered_mir(&lowered);
+
+        let has_array = mir.storages().iter().any(|storage| {
+            matches!(storage.kind(), bray_ir::MirStorageKind::Local)
+                && matches!(values.type_data(storage.ty()), TypeData::Array { .. })
+        });
+
+        (name, has_array)
+    });
+
+    assert_eq!(found, expected);
+}
+
+#[test]
 fn shared_nonliteral_borrows_continue_through_storage() {
     let compilation = compilation(concat!(
         "module app;\n",
