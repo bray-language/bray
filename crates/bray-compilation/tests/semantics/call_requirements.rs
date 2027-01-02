@@ -370,6 +370,58 @@ fn a_loop_keeps_how_its_integers_compare_to_their_first_values_and_to_each_other
 }
 
 #[test]
+fn a_loop_keeps_what_each_part_of_a_joined_requirement_needs() {
+    assert_unproven(
+        r#"
+            struct Delivery
+                requires(self.sacks >= 1)
+            {
+                sacks: i32;
+            }
+
+            struct Cart
+                requires(self.loaded >= 0, self.loaded <= 10)
+            {
+                mut loaded: i32 = 0;
+
+                func room() -> i32 ensures(result == 10 - self.loaded) { return 10 - self.loaded; }
+
+                mut func load(pos sacks: i32) requires(sacks >= 0 && sacks <= 10 - self.loaded) {}
+            }
+
+            func plan(pos deliveries: &[Delivery])
+            {
+                let mut cart: Cart = {};
+
+                for delivery in deliveries.*
+                {
+                    let mut waiting: i32 = delivery.sacks;
+
+                    while waiting > cart.room()
+                    {
+                        waiting -= cart.room();
+                        cart = {};
+                    }
+
+                    cart.load(waiting);
+                }
+            }
+
+            func overfills(pos sacks: i32) requires(sacks >= 1)
+            {
+                let mut cart: Cart = {};
+                let mut left: i32 = sacks;
+
+                while left > 20 { left -= 1; }
+
+                cart.load(left);
+            }
+        "#,
+        &["cart.load(left)"],
+    );
+}
+
+#[test]
 fn a_loop_keeps_what_its_calls_promise_about_the_fields_that_they_change() {
     assert_unproven(
         r#"
