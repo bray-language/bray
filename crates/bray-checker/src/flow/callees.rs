@@ -41,6 +41,8 @@ pub struct KnownCallees {
     defaults: BTreeMap<MirOperationId, CallFacts>,
     /// What the initializer says about the static in each of these storages.
     statics: BTreeMap<MirStorageId, CallFacts>,
+    /// What the defaults and the statics say, with a name for each input.
+    values: Vec<ExecutionCondition>,
     viewed: ViewedTypes,
 }
 
@@ -119,6 +121,8 @@ fn referent(values: &SemanticValueStore, ty: TypeId) -> TypeId {
 struct KnownCallee {
     body: ReadBody,
     facts: CallFacts,
+    /// What the facts say, with a name for each input.
+    conditions: Vec<ExecutionCondition>,
     /// The functions that it calls and that call it again. Nothing about their bodies is available in this one.
     recursive: BTreeSet<ConstantCallee>,
 }
@@ -292,31 +296,29 @@ pub(super) fn promised_facts(
 }
 
 /// Returns the `const` functions and the constants that the conditions name.
-fn called_by(
-    facts: &CallFacts,
-    values: &SemanticValueStore,
-) -> Result<BTreeSet<ConstantCallee>, SemanticValueStoreError> {
+fn called_by(conditions: &[ExecutionCondition], values: &SemanticValueStore) -> BTreeSet<ConstantCallee> {
     let mut callees = BTreeSet::new();
 
-    for condition in over_inputs(facts, values) {
-        visit_calls(values, &condition?, &mut |_, callee| {
+    for condition in conditions {
+        visit_calls(values, condition, &mut |_, callee| {
             callees.insert(callee);
         });
     }
 
-    Ok(callees)
+    callees
 }
 
 /// Returns the conditions with a name for each input.
-pub(super) fn over_inputs(
+fn over_inputs(
     facts: &CallFacts,
     values: &SemanticValueStore,
-) -> impl Iterator<Item = Result<ExecutionCondition, SemanticValueStoreError>> {
-    let mut conditions = decode_over_inputs(facts, facts.conditions(), values);
+) -> Result<Vec<ExecutionCondition>, SemanticValueStoreError> {
+    let conditions = decode_over_inputs(facts, facts.conditions(), values);
 
-    conditions.extend(decode_over_inputs(facts, facts.evidence(), values));
-
-    conditions.into_iter()
+    conditions
+        .into_iter()
+        .chain(decode_over_inputs(facts, facts.evidence(), values))
+        .collect()
 }
 
 fn decode_over_inputs(
@@ -346,9 +348,13 @@ impl KnownCallees {
         own: Option<AnySymbolId>,
         mut find: impl FnMut(&ConstantCallee) -> Result<Option<CalledBody>, E>,
     ) -> Result<Self, E> {
+        let mut conditions = Vec::new();
+
         for facts in defaults.values().chain(statics.values()) {
-            called.extend(called_by(facts, values)?);
+            conditions.extend(over_inputs(facts, values)?);
         }
+
+        called.extend(called_by(&conditions, values));
 
         let own = own.map(|declaration| ReadBody { declaration, predicate: None });
         let start = own.map(|body| Rc::new(Chain { body, from: None }));
@@ -379,7 +385,8 @@ impl KnownCallees {
                 let body = ReadBody { declaration: body, predicate };
 
                 if !chain.as_deref().is_some_and(|chain| chain.leads_to(body, values)) {
-                    let callees = called_by(&facts, values)?;
+                    let conditions = over_inputs(&facts, values)?;
+                    let callees = called_by(&conditions, values);
 
                     let chain = if is_selection {
                         chain.clone()
@@ -396,7 +403,7 @@ impl KnownCallees {
                         callees
                     };
 
-                    found.insert(callee, Some(KnownCallee { body, facts, recursive }));
+                    found.insert(callee, Some(KnownCallee { body, facts, conditions, recursive }));
                 }
 
                 Some(body)
@@ -430,7 +437,14 @@ impl KnownCallees {
                 .retain(|callee| bodies.get(callee).is_some_and(|callee| reaches(&calls, *callee, body)));
         }
 
-        Ok(Self { callees, constants, defaults, statics, viewed })
+        Ok(Self {
+            callees,
+            constants,
+            defaults,
+            statics,
+            values: conditions,
+            viewed,
+        })
     }
 
     pub(super) fn is_empty(&self) -> bool {
@@ -496,6 +510,11 @@ impl KnownCallees {
     /// Returns the types of the constants that the proofs speak of.
     pub(super) const fn constant_types(&self) -> &BTreeMap<ValueName, TypeId> {
         &self.constants
+    }
+
+    /// Returns everything that is known, with a name for each input.
+    pub(super) fn conditions(&self) -> impl Iterator<Item = &ExecutionCondition> {
+        self.callees.values().flat_map(|known| &known.conditions).chain(&self.values)
     }
 
     pub(super) fn all_facts(&self) -> impl Iterator<Item = &CallFacts> {
