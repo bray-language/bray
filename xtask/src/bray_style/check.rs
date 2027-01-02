@@ -14,7 +14,11 @@ use crate::workspace;
 const LINE_LIMIT: usize = 800;
 
 /// The types of a field that code can change, or reach into, through a shared borrow of the value around it.
-const SHARED_STATE_TYPES: [&str; 2] = ["core.atomic.Atomic<", "core.memory.Guarded<"];
+const SHARED_STATE_TYPES: [&str; 3] = [
+    "core.atomic.Atomic<",
+    "core.memory.Guarded<",
+    "std.atomic.Atomic<",
+];
 
 /// One source file, with what other files need to know about it.
 struct SourceFile {

@@ -306,8 +306,8 @@ internal storage or implementation mechanics unless they materially affect calle
 ## Fields
 
 Mark a field `internal` unless users of the type should read it. Code can change an atomic value and reach a guarded
-value through a shared borrow, so a public field of such a type would let every program break what the functions of the
-type rely on. The check reports these fields of public types outside of tests.
+value through a shared borrow, so a program could change a public field of such a type by accident and break what the
+functions of the type rely on. The check reports these fields of public types outside of tests.
 
 ## Construction APIs
 
