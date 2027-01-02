@@ -268,20 +268,29 @@ impl Compilation {
         }
     }
 
-    /// Returns the parameters of a marked implementation for the whole type and for a part of it.
-    pub(in crate::compilation) fn whole_and_part(
+    /// Returns the type whose parts a type stands for, when it is the parameter for a part of a marked implementation of
+    /// this package.
+    pub(in crate::compilation) fn whole_of_part(
         &self,
-        owner: AnySymbolId,
+        ty: TypeId,
         cancellation: &CancellationToken,
-    ) -> Result<Option<(TypeId, TypeId)>, FactQueryError> {
-        let parts = match ImplementationSymbolId::try_from_any(owner) {
+    ) -> Result<Option<TypeId>, FactQueryError> {
+        let values = self.semantic_value_store()?;
+
+        let TypeData::TypeParameter(parameter) = *values.type_data(ty) else {
+            return Ok(None);
+        };
+
+        let owner = self.symbol_graph()?.containing_symbol(parameter.into());
+
+        let parts = match owner.and_then(ImplementationSymbolId::try_from_any) {
             Some(implementation) => self.as_parts_implementation(implementation, cancellation)?,
             None => None,
         };
 
-        let values = self.semantic_value_store()?;
-
-        Ok(parts.map(|parts| (parts.whole_type(values, parts.identity), parts.part_type(values))))
+        Ok(parts
+            .filter(|parts| parts.has_own_part() && parts.part_type(values) == ty)
+            .map(|parts| parts.whole_type(values, parts.identity)))
     }
 
     /// Returns what an implementation for types that get its trait from their parts says, or nothing for another one.

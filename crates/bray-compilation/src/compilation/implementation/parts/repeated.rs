@@ -93,11 +93,13 @@ impl Compilation {
             let header = self.evaluated_implementation_header(header, cancellation)?;
 
             // The marked implementation can have more parameters, and only some of their arguments overlap.
-            let Some([substitution, _]) = implementation_headers_overlap(&header, &marked, values)? else {
+            let Some(substitutions) = implementation_headers_overlap(&header, &marked, values)? else {
                 continue;
             };
 
-            if self.generic_declaration_excluded(header.generic(), substitution, cancellation)? {
+            if self.generic_declaration_excluded(header.generic(), substitutions[0], cancellation)?
+                || self.generic_declaration_excluded(marked.generic(), substitutions[1], cancellation)?
+            {
                 continue;
             }
 

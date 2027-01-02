@@ -4633,7 +4633,7 @@ const fn array_generator_note_template(kind: DiagnosticNoteKind) -> MessageTempl
             "Remove the `break` and yield a value for each remaining element. To stop early, use a generator that doesn't fill an array.",
         )]),
         DiagnosticNoteKind::YieldOncePerPart => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "Yield one value on every path through the body of `each`, except on a path that leaves the function.",
+            "Yield one value on every path through the body of `each`. A path that leaves the function can also yield none.",
         )]),
         DiagnosticNoteKind::PartsConstructionMustNotBreak => MessageTemplate::new(&[MessageTemplatePart::Text(
             "Remove the `break`. Every part needs a value.",

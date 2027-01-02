@@ -963,6 +963,36 @@ fn a_construction_can_end_early_where_its_parts_can_end() {
     // A value ends its parts, so they can end where it can.
     assert_eq!(source_errors(&source("with(disposable<T>())")), []);
     assert_eq!(source_errors(&source("with(T: Copyable)")), []);
+    assert_eq!(source_errors(&source("with(disposable<Self>())")), []);
+}
+
+#[test]
+fn a_part_can_end_where_its_whole_value_can() {
+    let source = |condition: &str| {
+        format!(
+            "
+            module app;
+
+            func end<X>(pos value: X) with(disposable<X>()) {{ _ = value; }}
+
+            trait Twin {{ func twin() -> Self; func drop_twin(); }}
+
+            @parts
+            impl TwinParts = T(Twin) {condition}
+            {{
+                func twin() -> T {{ return T {{ each part in parts self {{ yield part.twin(); }} }}; }}
+                func drop_twin() {{ for part in parts self {{ end(part.twin()); }} }}
+            }}
+            "
+        )
+    };
+
+    assert_eq!(source_errors(&source("with(disposable<T>())")), []);
+    assert_eq!(source_errors(&source("with(disposable<Self>())")), []);
+
+    let errors = source_errors(&source(""));
+
+    assert!(!errors.is_empty(), "nothing says that a part can end");
 }
 
 #[test]
@@ -1017,6 +1047,11 @@ fn a_type_cannot_ask_for_a_trait_that_it_has_for_some_arguments() {
             "
         )
     };
+
+    // The marked implementation is never for an argument that can't be copied.
+    let limited = source("box u32").replace("T(Turned<X>)\n", "T(Turned<X>) with(X: Copyable)\n");
+
+    assert_eq!(source_errors(&limited), []);
 
     for arguments in ["u32", "Y"] {
         assert_eq!(
