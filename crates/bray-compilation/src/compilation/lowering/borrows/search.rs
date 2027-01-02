@@ -2,8 +2,8 @@ use hashbrown::HashSet;
 
 use bray_compiler_known::RepresentationRole;
 use bray_symbols::{
-    BorrowKind, CallableAbi, GenericSubstitutionId, NamedTypeSymbolId, SelfTypeContext, SemanticReference,
-    SemanticValueStore, TypeCondition, TypeData, TypeId,
+    BorrowKind, CallableAbi, GenericArgument, GenericSubstitutionId, NamedTypeSymbolId, SelfTypeContext,
+    SemanticReference, SemanticValueStore, TraitApplicationId, TypeCondition, TypeData, TypeId,
 };
 
 use super::super::elaboration::is_plain;
@@ -239,8 +239,11 @@ impl Compilation {
                 self.may_contain(ty, targets)?
             }
             TypeData::TypeParameter(_) => known.content.may_be_in_unknown_type(true),
-            TypeData::ContextualSelf(SelfTypeContext::Trait(_)) | TypeData::TypeValuedMemberProjection { .. } => {
+            TypeData::ContextualSelf(SelfTypeContext::Trait(_)) => known.content.may_be_in_unknown_type(false),
+            // An implementation can build its type member from the types that it is for.
+            TypeData::TypeValuedMemberProjection { subject, application, .. } => {
                 known.content.may_be_in_unknown_type(false)
+                    || self.member_may_contain(*subject, *application, visiting, known)?
             }
             // Code that gets a trait view can only call the trait, whose declarations have no place for a borrow that
             // the body lends.
@@ -332,6 +335,44 @@ impl Compilation {
         };
 
         Ok(contains)
+    }
+
+    /// Returns whether a type member that the body doesn't know can contain what a search looks for, because the type or
+    /// the trait arguments that its implementation is for do.
+    fn member_may_contain(
+        &self,
+        subject: TypeId,
+        application: TraitApplicationId,
+        visiting: &mut Visiting,
+        known: &mut TypeContents,
+    ) -> Result<bool, FactQueryError> {
+        let values = self.semantic_value_store()?;
+        let application = values.trait_application_data(application);
+        let substitution = values.generic_substitution_data(application.substitution());
+
+        let sources = substitution
+            .bindings()
+            .iter()
+            .filter_map(|binding| match binding.argument() {
+                GenericArgument::Type(ty) => Some(ty),
+                GenericArgument::Constant(_) => None,
+            })
+            .chain([subject]);
+
+        // The member can borrow another type than the ones that it is made from.
+        if matches!(known.content, Content::Place { .. } | Content::PartPlace { .. }) {
+            let mut places = TypeContents::places();
+
+            for ty in sources {
+                if self.may_contain(ty, &mut places)? {
+                    return Ok(true);
+                }
+            }
+
+            return Ok(false);
+        }
+
+        self.any_may_contain(sources, visiting, known)
     }
 
     /// Returns whether a borrow or a raw pointer of a type leads to what a search behind them looks for.
