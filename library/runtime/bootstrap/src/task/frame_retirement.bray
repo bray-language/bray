@@ -6,12 +6,14 @@ using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.activation;
 using internal bray.runtime.bootstrap.activation.run;
 using internal bray.runtime.bootstrap.activation.execution;
+using internal bray.runtime.bootstrap.storage;
 
 // The address is the frame of a finished task, taken out of its cell.
 trusted internal predicate finished_frame(address: usize);
 
-// Releases the frame of a finished task. Nothing in it runs or is reached anymore, so any thread can do this.
-trusted internal func release_frame(pos address: usize)
+// Releases the frame of a finished task. Nothing in it runs or is reached anymore, so any thread can do this. In the
+// turn of another task, the next frame of that turn can have the storage.
+trusted internal func release_frame(pos address: usize, kept: (&mut bray.runtime.bootstrap.storage.Kept)?)
     requires(
         address != 0,
         trusted finished_frame(address = address),
@@ -36,5 +38,10 @@ trusted internal func release_frame(pos address: usize)
         executes(pure, total) {};
 
     trusted permit(address, &mut selected);
-    trusted bray.runtime.bootstrap.activation.execution.destroy(&mut selected);
+
+    match kept
+    {
+        case ?storage { trusted bray.runtime.bootstrap.activation.execution.recycle(&mut selected, kept = storage); }
+        case none { trusted bray.runtime.bootstrap.activation.execution.destroy(&mut selected); }
+    }
 }

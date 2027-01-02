@@ -253,7 +253,15 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let layout = self.run_result_layout(result, variants)?;
 
         let status = self
-            .invoke_native_runtime(runtime, &[task.into(), storage.into(), layout.into()])?
+            .invoke_native_runtime(
+                runtime,
+                &[
+                    task.into(),
+                    self.running_progress().into(),
+                    storage.into(),
+                    layout.into(),
+                ],
+            )?
             .expect("checked MIR effect translation requires an established mapping or value");
 
         crate::translation::require_runtime_success(

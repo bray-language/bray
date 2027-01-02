@@ -4,15 +4,21 @@ trusted internal module bray.runtime.bootstrap.execution;
 using core.atomic;
 using core.memory;
 using internal bray.runtime.bootstrap;
+using internal bray.runtime.bootstrap.activation;
+using internal bray.runtime.bootstrap.activation.callback;
 
+// Moves the outcome of a task to its destination and ends the task. The body of a frame passes its progress, any other
+// caller null.
 @abi(c)
 trusted internal func task_resolution(
     pos handle: u64,
+    pos progress: DataPointer<bray.runtime.bootstrap.activation.Progress>,
     destination: DataPointer<u8>,
     layout: DataPointer<bray.runtime.bootstrap.task.result.Layout>
 ) -> u32
     requires(
         trusted resolution_input(owner = &handle),
+        trusted bray.runtime.bootstrap.activation.callback.lent(progress = progress),
         trusted bray.runtime.bootstrap.task.result.lent(destination = destination, layout = layout),
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.host.product.native_host(),
@@ -31,7 +37,11 @@ trusted internal func task_resolution(
         // The value is in the frame of the task.
         trusted bray.runtime.bootstrap.task.result.write_completed(&output, value);
 
-        trusted bray.runtime.bootstrap.task.release_remains(owner, remains);
+        trusted bray.runtime.bootstrap.task.release_remains(
+            owner,
+            remains,
+            kept = trusted bray.runtime.bootstrap.activation.callback.kept_storage(progress)
+        );
 
         return bray.runtime.bootstrap.STATUS_SUCCESS;
     }

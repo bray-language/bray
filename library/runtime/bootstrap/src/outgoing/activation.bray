@@ -40,6 +40,7 @@ trusted internal func frame_admission(
 )
     requires(
         trusted bray.runtime.bootstrap.pool.protocol_access(),
+        trusted bray.runtime.bootstrap.activation.callback.lent(progress = progress),
         trusted core.memory.valid_read<bray.runtime.bootstrap.storage.Descriptor>(pointer = descriptor, count = 1),
         trusted core.memory.initialized_as<bray.runtime.bootstrap.storage.Descriptor>(pointer = descriptor),
         trusted core.memory.aligned_for<bray.runtime.bootstrap.storage.Descriptor>(pointer = descriptor),
@@ -48,22 +49,16 @@ trusted internal func frame_admission(
         trusted core.memory.valid_write<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome, count = 1),
         trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome)
     )
-    ensures(trusted core.memory.initialized_as<bray.runtime.bootstrap.storage.Descriptor>(pointer = descriptor))
-    uses(raw_memory, unchecked_init, unchecked_alias)
+    ensures(
+        trusted core.memory.initialized_as<bray.runtime.bootstrap.storage.Descriptor>(pointer = descriptor),
+        !trusted bray.runtime.bootstrap.activation.callback.lent(progress = progress)
+    )
+    uses(raw_memory, unchecked_init)
 {
     let layout = trusted core.memory.read<bray.runtime.bootstrap.storage.Descriptor>(descriptor);
 
-    if !core.memory.is_null<bray.runtime.bootstrap.activation.Progress>(progress)
+    if let ?kept = trusted bray.runtime.bootstrap.activation.callback.kept_storage(progress)
     {
-        let permit = trusted lambda(pos progress: DataPointer<bray.runtime.bootstrap.activation.Progress>)
-            ensures(trusted bray.runtime.bootstrap.activation.callback.running(progress = progress))
-            executes(pure, total) {};
-
-        permit(progress);
-
-        let invocation = trusted bray.runtime.bootstrap.activation.callback.invocation(progress);
-        let kept = &mut(trusted &mut invocation.*).kept;
-
         if let ?claim = bray.runtime.bootstrap.storage.take_kept(kept, &layout)
         {
             trusted core.memory.write<bray.runtime.bootstrap.storage.Claim>(destination, claim);
