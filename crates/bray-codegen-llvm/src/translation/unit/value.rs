@@ -641,7 +641,7 @@ mod tests {
         DebugInformationMode, TargetAddressSpaceKind,
     };
     use bray_ir::{
-        MirBlockKind, MirImmediateValue, MirNullableQuery, MirNullableQueryKind, MirOperand, MirOperationKind,
+        MirAggregate, MirAggregateKind, MirBlockKind, MirImmediateValue, MirNullableQuery, MirNullableQueryKind, MirOperand, MirOperationKind,
         MirPlace, MirSourceAnchor, MirStorageKind, MirStoreKind, MirTargetContract, MirTerminatorKind, MirUnitBuilder,
         MirUnitKind, reconstruct_reachable,
     };
@@ -670,6 +670,7 @@ mod tests {
         nullable_borrow: TypeId,
         tuple: TypeId,
         union: TypeId,
+        array: TypeId,
     }
 
     #[test]
@@ -798,6 +799,23 @@ mod tests {
 
         assert!(ir.contains("ptr null, i64 13"), "{ir}");
         assert!(ir.contains(&format!("store ptr @{name}.value")), "{ir}");
+    }
+
+    #[test]
+    fn an_array_of_constants_is_copied_from_read_only_memory() {
+        let ir = array_ir(|constants, _| constants.to_vec());
+
+        assert!(ir.contains("constant.value = private unnamed_addr constant"), "{ir}");
+        assert!(ir.contains("ptr align 1 @constant.value, i64 3"), "{ir}");
+        assert!(!ir.contains("store i8"), "{ir}");
+    }
+
+    #[test]
+    fn an_array_with_a_calculated_element_gets_a_store_for_each_element() {
+        let ir = array_ir(|constants, calculated| vec![constants[0].clone(), calculated, constants[2].clone()]);
+
+        assert!(!ir.contains("@constant.value"), "{ir}");
+        assert_eq!(ir.matches("store i8").count(), 3, "{ir}");
     }
 
     #[test]
@@ -948,6 +966,111 @@ mod tests {
             backend.identity().clone(),
             DebugInformationMode::LineTables,
         )
+    }
+
+    /// Returns the LLVM code for a local array of three bytes. `elements` picks them from three constants and a byte that
+    /// the function reads from a local.
+    fn array_ir(elements: impl FnOnce(&[MirOperand], MirOperand) -> Vec<MirOperand>) -> String {
+        let backend =
+            LlvmCodeGenerator::try_new().unwrap_or_else(|error| panic!("LLVM backend must initialize: {error:?}"));
+
+        let store =
+            SemanticValueStore::try_new().unwrap_or_else(|error| panic!("semantic store must initialize: {error:?}"));
+
+        let target = codegen_target();
+        let types = composite_types_in(&store);
+        let bound = bray_testing::test_bound_unit(397);
+        let source = MirSourceAnchor::from(bound.key().source());
+
+        let constants = [3, 5, 8].map(|number| {
+            let data = ConstantValueData::new(
+                types.byte,
+                ConstantValueKind::Integer(IntegerConstant::from_u64(number)),
+            );
+
+            let value = store.intern_constant_value(data.clone()).expect("a byte must intern");
+
+            CodegenConstantMapping::new(value, data)
+        });
+
+        let operands = constants
+            .iter()
+            .map(|constant| MirOperand::Constant { value: constant.value(), ty: types.byte })
+            .collect::<Vec<_>>();
+
+        let mut builder = MirUnitBuilder::for_bound(
+            bray_mir_construction::MirConstructionCapability::obtain(),
+            bound.identity(),
+            MirUnitKind::Synchronous,
+            MirTargetContract::new(target.profile().clone(), RuntimeAbiVersion::new(1, 0)),
+        );
+
+        let entry = builder
+            .push_block(source.clone(), MirBlockKind::Ordinary)
+            .expect("array test block must build");
+
+        let mut local = |ty| {
+            let storage = builder
+                .push_storage(source.clone(), MirStorageKind::Local, ty)
+                .expect("array test storage must build");
+
+            MirPlace::new(storage, [], ty)
+        };
+
+        let byte = local(types.byte);
+        let array = local(types.array);
+
+        let value = builder
+            .push_operation(
+                entry,
+                source.clone(),
+                MirOperationKind::Aggregate(MirAggregate::new(
+                    MirAggregateKind::Array,
+                    elements(&operands, MirOperand::Copy(byte)),
+                )),
+                Some(types.array),
+            )
+            .expect("array must build")
+            .result()
+            .expect("an array is a value");
+
+        builder
+            .push_operation(
+                entry,
+                source.clone(),
+                MirOperationKind::Store {
+                    kind: MirStoreKind::Initialize,
+                    destination: array,
+                    value: MirOperand::Value(value),
+                },
+                None,
+            )
+            .expect("array store must build");
+
+        builder.set_terminator(entry, source.clone(), MirTerminatorKind::Return { value: None });
+
+        let unit = CodegenUnit::try_new(
+            bray_codegen::CodegenPartitionPolicy::NATIVE_BALANCED,
+            bray_codegen::test_support::codegen_partition_compatibility(),
+            [builder.finish(entry)],
+            bray_testing::test_mir_content_identity,
+        )
+        .unwrap_or_else(|error| panic!("array test codegen unit must validate: {error:?}"));
+
+        let mappings = composite_mappings(&unit, &target, types, source, constants.to_vec());
+        let fixture = codegen_request_for_unit(unit, target, mappings, backend.identity().clone());
+        let context = Context::create();
+
+        let (_, module) = backend
+            .prepare_module(fixture.request(), &context)
+            .unwrap_or_else(|error| panic!("an array must generate: {error:?}"))
+            .expect("array generation must not be cancelled");
+
+        let ir = module.print_to_string().to_string();
+
+        assert!(module.verify().is_ok(), "{ir}");
+
+        ir
     }
 
     fn copied_composite_fixture(
@@ -1158,6 +1281,7 @@ mod tests {
 
         let tuple = intern_type(store, TypeData::tuple([string, string]));
         let union = intern_type(store, TypeData::tuple([nullable, tuple]));
+        let array = intern_type(store, TypeData::tuple([byte, byte, byte]));
 
         CompositeTypes {
             byte,
@@ -1171,6 +1295,7 @@ mod tests {
             nullable_borrow,
             tuple,
             union,
+            array,
         }
     }
 
@@ -1260,6 +1385,11 @@ mod tests {
                         CodegenUnionVariantLayout::new(absent, IntegerConstant::from_u64(1), []),
                     ],
                 ),
+            ),
+            CodegenTypeMapping::new(
+                types.array,
+                layout(3, align1),
+                CodegenTypeKind::Array { element: types.byte, length: 3 },
             ),
         ];
 

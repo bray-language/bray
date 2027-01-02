@@ -70,7 +70,12 @@ impl<'context> UnitTranslator<'context, '_, '_, '_> {
                 self.constant_value(value, constant.representation())
             }
             MirOperand::Value(value) => self.constant_composite(*value),
-            MirOperand::Immediate { .. } | MirOperand::Copy(_) | MirOperand::Move(_) => Ok(None),
+            // An element with a cleanup rests in a storage of its own until the array takes it.
+            MirOperand::Move(place) => match self.placed_values.carried(place).cloned() {
+                Some(stored) => self.constant_operand(&stored),
+                None => Ok(None),
+            },
+            MirOperand::Immediate { .. } | MirOperand::Copy(_) => Ok(None),
         }
     }
 
