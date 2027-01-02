@@ -377,6 +377,21 @@ define_bare_directive_syntax! {
     }
 }
 
+define_bare_directive_syntax! {
+    /// `@track_caller` directive.
+    TrackCallerDirectiveSyntax {
+        builder: TrackCallerDirectiveSyntaxBuilder,
+        kind: SyntaxKind::TrackCallerDirective,
+        source_slot: "track_caller_directive.source",
+        node_name: "track-caller directive",
+        range_description: "track-caller-directive",
+        debug_name: "TrackCallerDirectiveSyntax",
+        builder_debug_name: "TrackCallerDirectiveSyntaxBuilder",
+        marker_slot: "track_caller_directive.directive_marker_token",
+        name_slot: "track_caller_directive.name_token",
+    }
+}
+
 define_argument_list_directive_syntax! {
     /// `@tag(...)` directive.
     TagDirectiveSyntax {

@@ -207,6 +207,15 @@
       }
     },
     {
+      "name": "PlacePanic",
+      "disposition": "translated",
+      "production": {
+        "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
+        "item": "UnitTranslator::translate_operation",
+        "handles": "MirOperationKind::PlacePanic"
+      }
+    },
+    {
       "name": "SuppressReport",
       "disposition": "translated",
       "production": {

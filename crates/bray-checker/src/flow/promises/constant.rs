@@ -94,7 +94,7 @@ impl PromiseScan<'_> {
 
                 matches!(
                     self.unit.operation(operation).map(MirOperation::kind),
-                    Some(MirOperationKind::PanicReport(MirPanicCause::Assertion(_)))
+                    Some(MirOperationKind::PanicReport { cause: MirPanicCause::Assertion(_), .. })
                 )
             }
             // The report waits there while the panic releases what the body still owns.

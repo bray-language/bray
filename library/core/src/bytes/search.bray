@@ -62,12 +62,14 @@ impl SliceByteSearch = [u8](ByteSearch)
         return internal finishes_with(&self, part.into_pattern().as_slice());
     }
 
+    @track_caller
     func split<Separator>(pos separator: Separator) -> Split
         with(Separator: BytePattern)
     {
         return internal split_bytes(&self, separator.into_pattern());
     }
 
+    @track_caller
     func split_first<Separator>(pos separator: Separator) -> (&[u8], &[u8])?
         with(Separator: BytePattern)
         borrows(&self)

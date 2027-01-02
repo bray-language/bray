@@ -127,6 +127,7 @@ impl MirOperationKind {
             Self::Borrow { kind, place } => visit_place(place, MirPlaceEffect::Borrow(*kind), &mut visit),
             Self::SliceLength(place) => visit_place(place, MirPlaceEffect::Measure, &mut visit),
             Self::ReportPanic { report: place, .. }
+            | Self::PlacePanic { report: place, .. }
             | Self::ReleaseBuffer { place, .. }
             | Self::Cleanup {
                 phase: MirCleanupPhase::TaskCancellation, place, ..
@@ -161,7 +162,7 @@ impl MirOperationKind {
             | Self::PatternProjection { .. }
             | Self::Call(_)
             | Self::Text(_)
-            | Self::PanicReport(_)
+            | Self::PanicReport { .. }
             | Self::AdmitOutgoing { .. }
             | Self::DischargeOutgoing { .. }
             | Self::Host(_) => {}

@@ -121,6 +121,7 @@ fn collect_operation_types(operation: &MirOperationKind, types: &mut BTreeSet<Ty
         MirOperationKind::Borrow { place, .. }
         | MirOperationKind::SliceLength(place)
         | MirOperationKind::ReportPanic { report: place, .. }
+        | MirOperationKind::PlacePanic { report: place, .. }
         | MirOperationKind::ReleaseBuffer { place, .. }
         | MirOperationKind::ReleaseOwnedStorage { place, .. }
         | MirOperationKind::Destroy { place, .. }
@@ -174,7 +175,7 @@ fn collect_operation_types(operation: &MirOperationKind, types: &mut BTreeSet<Ty
             types.extend(text.operand_types());
             types.extend(text.result_type());
         }
-        MirOperationKind::PanicReport(cause) => collect_panic_types(cause, types),
+        MirOperationKind::PanicReport { cause, .. } => collect_panic_types(cause, types),
         MirOperationKind::Async(operation) => collect_async_types(operation, types),
         MirOperationKind::Host(operation) => collect_host_types(operation, types),
     }

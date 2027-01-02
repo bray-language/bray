@@ -94,6 +94,7 @@ fn collect_operation_values(operation: &MirOperationKind, demands: &mut Constant
         MirOperationKind::Borrow { place, .. }
         | MirOperationKind::SliceLength(place)
         | MirOperationKind::ReportPanic { report: place, .. }
+        | MirOperationKind::PlacePanic { report: place, .. }
         | MirOperationKind::ReleaseBuffer { place, .. }
         | MirOperationKind::ReleaseOwnedStorage { place, .. }
         | MirOperationKind::Cleanup { place, .. } => collect_place_values(place, demands),
@@ -132,7 +133,7 @@ fn collect_operation_values(operation: &MirOperationKind, demands: &mut Constant
         }
         MirOperationKind::Destroy { place, .. } => collect_place_values(place, demands),
         MirOperationKind::Text(text) => collect_operands(text.operands(), demands),
-        MirOperationKind::PanicReport(cause) => collect_panic_values(cause, demands),
+        MirOperationKind::PanicReport { cause, .. } => collect_panic_values(cause, demands),
         MirOperationKind::Async(operation) => collect_async_values(operation, demands),
         MirOperationKind::Host(operation) => collect_host_values(operation, demands),
     }

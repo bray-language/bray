@@ -10,6 +10,7 @@ struct Split
     internal separator: PatternBytes;
 }
 
+@track_caller
 internal func split_bytes(pos source: &[u8], pos separator: PatternBytes) -> Split
     borrows(source, separator)
 {

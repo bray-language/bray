@@ -24,6 +24,7 @@ mod lifecycle;
 mod matrix;
 mod numeric;
 mod owned_transfers;
+mod panic_places;
 mod parts;
 mod platform;
 mod requirements;

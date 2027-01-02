@@ -266,8 +266,12 @@ fn check_fails(ty: &str, left: &str, operator: &str, right: &str) -> bool {
         )
     });
 
-    let panics = operations()
-        .any(|operation| matches!(operation.kind(), MirOperationKind::PanicReport(MirPanicCause::Assertion(_))));
+    let panics = operations().any(|operation| {
+        matches!(
+            operation.kind(),
+            MirOperationKind::PanicReport { cause: MirPanicCause::Assertion(_), .. }
+        )
+    });
 
     assert_ne!(operated, panics, "{source}");
 

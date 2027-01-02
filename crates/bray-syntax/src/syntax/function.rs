@@ -62,6 +62,14 @@ define_source_syntax_node! {
                 push_test_directive;
                 ty: TestDirectiveSyntax;
                 kind: SyntaxKind::TestDirective;
+            },
+            {
+                /// Returns `@track_caller` directives in source order.
+                track_caller_directives;
+                /// Appends a `@track_caller` directive.
+                push_track_caller_directive;
+                ty: crate::TrackCallerDirectiveSyntax;
+                kind: SyntaxKind::TrackCallerDirective;
             }
         ],
     }

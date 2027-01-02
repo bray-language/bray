@@ -278,7 +278,8 @@ fn operation_runtime_references(
         | MirOperationKind::NullableQuery(_)
         | MirOperationKind::PatternProjection { .. }
         | MirOperationKind::Text(_)
-        | MirOperationKind::PanicReport(_)
+        | MirOperationKind::PanicReport { .. }
+        | MirOperationKind::PlacePanic { .. }
         | MirOperationKind::ReleaseBuffer { .. }
         | MirOperationKind::ReleaseOwnedStorage { .. }
         | MirOperationKind::Destroy { .. }

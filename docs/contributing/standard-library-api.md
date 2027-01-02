@@ -12,6 +12,10 @@ A state that can't occur in a correct program is a bug, so it is a panic. An ind
 Running out of memory is a panic too, and so is a size that no allocation can have. Calls that grow a collection
 therefore return no error.
 
+When a function panics because of what its caller gave it, the caller has to read where that happened. State the
+condition with `requires(assert(...))`. Where a contract can't say it, give the function `@track_caller`, and also the
+functions between it and the caller.
+
 What can go wrong in a correct program is part of the result:
 
 - Return a nullable when there is only one obvious reason. A checked addition returns `none` when the sum doesn't fit.

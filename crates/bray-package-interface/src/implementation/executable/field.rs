@@ -76,6 +76,7 @@ define_executable_template_fields! {
     TextResultType => "Text operation result-type presence.";
     TextOperation => "Text operation category.";
     PanicCause => "Panic cause category.";
+    PanicPlace => "Place that a panic report names.";
     PanicSource => "Panic source presence.";
     PanicSourceDocument => "Name of the source file that panics name.";
     PanicSourcePosition => "Line or column of a panic.";

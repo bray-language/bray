@@ -51,6 +51,8 @@ pub enum SyntaxKind {
     StaticDirectives,
     /// `@thread_local` static directive.
     ThreadLocalDirective,
+    /// `@track_caller` callable directive.
+    TrackCallerDirective,
     /// Optional static declaration modifiers in source order.
     StaticDeclarationModifiers,
     /// Module-level function declaration.
@@ -516,6 +518,7 @@ const DIRECTIVE_NAMES: &[(SyntaxKind, &str)] = &[
     (SyntaxKind::SymbolDirective, "symbol"),
     (SyntaxKind::EntrypointDirective, "entrypoint"),
     (SyntaxKind::ThreadLocalDirective, "thread_local"),
+    (SyntaxKind::TrackCallerDirective, "track_caller"),
 ];
 
 impl SyntaxKind {
@@ -551,6 +554,7 @@ impl SyntaxKind {
                 | Self::AbiDirective
                 | Self::SymbolDirective
                 | Self::EntrypointDirective
+                | Self::TrackCallerDirective
                 | Self::DirectiveArgumentList
                 | Self::DirectiveArgument
                 | Self::ModuleModifiers
@@ -939,6 +943,7 @@ impl SyntaxKind {
             Self::StaticDeclaration => "static_declaration",
             Self::StaticDirectives => "static_directives",
             Self::ThreadLocalDirective => "thread_local_directive",
+            Self::TrackCallerDirective => "track_caller_directive",
             Self::StaticDeclarationModifiers => "static_declaration_modifiers",
             Self::FunctionDeclaration => "function_declaration",
             Self::FunctionDirectives => "function_directives",

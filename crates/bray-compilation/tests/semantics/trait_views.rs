@@ -734,7 +734,7 @@ fn borrowed_trait_view_preserves_parameter_preconditions() {
         if matches!(call.target(), bray_ir::MirCallTarget::Indirect { .. })))
     );
 
-    assert!(operations().any(|operation| matches!(operation, bray_ir::MirOperationKind::PanicReport(_))));
+    assert!(operations().any(|operation| matches!(operation, bray_ir::MirOperationKind::PanicReport { .. })));
 }
 
 #[test]

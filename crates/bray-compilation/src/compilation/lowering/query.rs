@@ -1,14 +1,16 @@
 use std::sync::Arc;
 
+use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_ir::MirUnit;
 use bray_lowering::{CompileTimeUnit, LoweredUnit, LoweringError, LoweringInput, executable_unit_kind, lower_unit};
-use bray_symbols::StaticInstanceTemplateId;
+use bray_symbols::{CallableSignatureQuery, StaticInstanceTemplateId, SymbolQueryRequest};
 
 use super::super::Compilation;
 use super::elaboration::{BodyAnalysis, CheckedBody, PlannedCleanup};
 use super::proofs::BodyProofs;
+use crate::compilation::binder::binding_query_error;
 use crate::compilation::generic_constraint::KnownConditions;
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, QueryPriority};
 
@@ -320,6 +322,7 @@ impl Compilation {
             .with_runtime_calls(&runtime_calls)
             .with_present_results(&present_result_calls, presents_result)
             .with_foreign_abi(self.has_foreign_abi(key, cancellation)?)
+            .with_caller_tracking(self.tracks_caller(key, cancellation)?)
             .with_restated_members(&invoked_declarations.value().1)
             .with_body_checks(body_checks.value().as_ref())
             .with_operator_checks(&operator_checks)
@@ -367,6 +370,22 @@ impl Compilation {
         };
 
         Ok(abi != bray_symbols::CallableAbi::Bray)
+    }
+
+    /// Whether a unit is the body of a callable with the `@track_caller` directive.
+    fn tracks_caller(&self, key: &BoundUnitKey, cancellation: &CancellationToken) -> Result<bool, FactQueryError> {
+        if key.kind() != BoundUnitKind::CallableBody {
+            return Ok(false);
+        }
+
+        let callable = self.body_callable(key)?.expect("a callable body belongs to a callable");
+
+        let signature = self
+            .binding_context(cancellation)?
+            .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(callable))
+            .map_err(binding_query_error)?;
+
+        Ok(signature.value().tracks_caller())
     }
 
     /// Whether a body has to prove even the asserted requirements of its calls, because it runs at compile time. The

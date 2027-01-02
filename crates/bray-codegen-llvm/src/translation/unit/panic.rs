@@ -1,5 +1,5 @@
 use bray_codegen::{CodegenCallableSignature, CodegenFailure, CodegenResultMapping};
-use bray_ir::{MirCallReportEdge, MirEdge, MirOperand, MirOperation, MirSourceAnchor};
+use bray_ir::{MirCallReportEdge, MirEdge, MirOperand, MirOperation, MirPanicPlace, MirSourceAnchor};
 use bray_source::DocumentPosition;
 use inkwell::basic_block::BasicBlock;
 use inkwell::module::Linkage;
@@ -12,6 +12,9 @@ use super::support::{
 use crate::translation::clear_storage;
 
 use bray_runtime_abi::NativeRunState;
+use bray_runtime_interface::{
+    NATIVE_PANIC_NAMES_CALLER, NATIVE_PANIC_REPORT_SOURCE_FILE, NATIVE_PANIC_REPORT_SOURCE_POSITION,
+};
 
 pub(super) fn incoming_panic_report_context<'context>(
     function: FunctionValue<'context>,
@@ -31,10 +34,12 @@ pub(super) fn incoming_panic_report_context<'context>(
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
     /// Returns the constant that describes the source file of an operation, and where in it the operation is.
     ///
-    /// The lower half of the position is the line and the upper half the column, so that both fit into one register.
+    /// The lower half of the position is the line and the upper half the column, so that both fit into one register. The
+    /// highest bit says that a caller replaces the place.
     pub(in crate::translation::unit) fn panic_source(
         &self,
         operation: bray_ir::MirOperationId,
+        place: MirPanicPlace,
     ) -> (PointerValue<'context>, IntValue<'context>) {
         let source = self
             .unit
@@ -61,6 +66,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             u64::from(source.position().line()) | u64::from(source.position().column()) << 32
         });
 
+        let position = match place {
+            MirPanicPlace::Own => position,
+            MirPanicPlace::Caller => position | NATIVE_PANIC_NAMES_CALLER,
+        };
+
         let file = crate::native::publish_panic_source(
             self.types.context(),
             self.module,
@@ -70,6 +80,58 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         );
 
         (file, self.types.context().i64_type().const_int(position, false))
+    }
+
+    /// Decides which place the report of a failed call names. The report stays where it is.
+    pub(in crate::translation::unit) fn place_panic(
+        &mut self,
+        operation: bray_ir::MirOperationId,
+        report: &bray_ir::MirPlace,
+        call: Option<MirPanicPlace>,
+    ) -> Result<(), CodegenFailure> {
+        let report = self.place(report)?;
+        let context = self.types.context();
+        let ty = crate::native::panic_report_type(context);
+        let integer = context.i64_type();
+
+        let field = |index, name| llvm(self.builder.build_struct_gep(ty, report, index, name));
+
+        let position_slot = field(NATIVE_PANIC_REPORT_SOURCE_POSITION, "panic.position")?;
+        let position = llvm(self.builder.build_load(integer, position_slot, "panic.position"))?.into_int_value();
+
+        let Some(call) = call else {
+            let mask = integer.const_int(!NATIVE_PANIC_NAMES_CALLER, false);
+            let kept = llvm(self.builder.build_and(position, mask, "panic.position.kept"))?;
+
+            llvm(self.builder.build_store(position_slot, kept))?;
+
+            return Ok(());
+        };
+
+        let file_slot = field(NATIVE_PANIC_REPORT_SOURCE_FILE, "panic.file")?;
+        let file = llvm(self.builder.build_load(integer, file_slot, "panic.file"))?.into_int_value();
+
+        let names_caller = llvm(self.builder.build_int_compare(
+            inkwell::IntPredicate::SLT,
+            position,
+            integer.const_zero(),
+            "panic.names.caller",
+        ))?;
+
+        let (call_file, call_position) = self.panic_source(operation, call);
+
+        let call_file = llvm(self.builder.build_ptr_to_int(call_file, integer, "panic.file.call"))?;
+        let file = llvm(self.builder.build_select(names_caller, call_file, file, "panic.file.named"))?;
+
+        let position = llvm(
+            self.builder
+                .build_select(names_caller, call_position, position, "panic.position.named"),
+        )?;
+
+        llvm(self.builder.build_store(file_slot, file))?;
+        llvm(self.builder.build_store(position_slot, position))?;
+
+        Ok(())
     }
 
     /// Reports a cleanup failure that no code receives. The runtime reads the failure in its place, which keeps it.

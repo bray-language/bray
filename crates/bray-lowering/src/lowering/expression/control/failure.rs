@@ -1,7 +1,10 @@
-use bray_bound_tree::{BoundExpressionId, BoundStructuredExpression, ConstructionInputId, ConstructionTarget};
+use bray_bound_tree::{
+    BoundCallableTarget, BoundExpressionId, BoundStructuredExpression, ConstructionInputId, ConstructionTarget,
+    SemanticSelection,
+};
 use bray_ir::{
-    MirBlockId, MirBlockKind, MirCall, MirCallReportEdge, MirConstruction, MirConstructionInput, MirEdge, MirOperand,
-    MirOperationKind, MirPanicCause, MirTerminatorKind,
+    MirBlockId, MirBlockKind, MirCall, MirCallReportEdge, MirCallTarget, MirConstruction, MirConstructionInput,
+    MirEdge, MirOperand, MirOperationKind, MirPanicCause, MirPanicPlace, MirTerminatorKind,
 };
 use bray_symbols::TypeId;
 
@@ -14,6 +17,8 @@ use super::super::super::lowerer::{CatchTarget, Lowerer};
 pub(in crate::lowering) enum CallOutcome {
     /// The selected source invocation owns its report and cancellation semantics.
     Selected,
+    /// The awaited future, which this expression makes, owns its report and cancellation semantics.
+    Awaited(BoundExpressionId),
     /// Independent runtime work can report panic without entering current-run cancellation.
     Runtime,
 }
@@ -331,7 +336,7 @@ impl Lowerer<'_> {
         let commit = self.builder.push_operation(
             current,
             Self::retained_source(source),
-            MirOperationKind::PanicReport(cause),
+            MirOperationKind::PanicReport { cause, place: self.input.panic_place() },
             Some(report_type),
         )?;
 
@@ -407,7 +412,16 @@ impl Lowerer<'_> {
             _ => None,
         };
 
-        let selected = matches!(outcome_kind, CallOutcome::Selected);
+        let selected = !matches!(outcome_kind, CallOutcome::Runtime);
+
+        let tracked = match outcome_kind {
+            CallOutcome::Selected => call
+                .filter(|call| self.tracks_caller(call.target()))
+                .map(|_| Self::retained_source(source)),
+            CallOutcome::Awaited(future) => self.tracked_call(future),
+            CallOutcome::Runtime => None,
+        };
+
         let unwinds = !call.is_some_and(MirCall::has_non_unwinding_invocation);
 
         // A runtime protocol panics on its own and never enters the cancellation of this run.
@@ -456,6 +470,20 @@ impl Lowerer<'_> {
             },
         );
 
+        // A body whose own panics name its caller must not let the panics of the other callees do so too.
+        let keeps_place = selected && self.input.panic_place() == MirPanicPlace::Caller;
+
+        if tracked.is_some() || keeps_place {
+            let call = tracked.as_ref().map(|_| self.input.panic_place());
+
+            self.builder.push_operation(
+                panicked,
+                tracked.unwrap_or_else(|| Self::retained_source(source)),
+                MirOperationKind::PlacePanic { report: Self::retained_place(&report), call },
+                None,
+            )?;
+        }
+
         for owner in admitted {
             self.discharge_outgoing(panicked, source, owner.clone())?;
 
@@ -479,6 +507,31 @@ impl Lowerer<'_> {
         }
 
         Ok((completed, MirOperand::Value(result)))
+    }
+
+    /// Returns whether the panics that the called declaration raises name the call.
+    fn tracks_caller(&self, target: &MirCallTarget) -> bool {
+        matches!(target, MirCallTarget::Direct(callee) if self.declares_caller_tracking(callee.instance()))
+    }
+
+    fn declares_caller_tracking(&self, callee: bray_symbols::CallableInstanceData) -> bool {
+        self.input
+            .invoked_declaration(callee)
+            .is_some_and(crate::InvokedDeclaration::tracks_caller)
+    }
+
+    /// Returns the place of an expression that calls a declaration whose panics name the call.
+    fn tracked_call(&self, expression: BoundExpressionId) -> Option<bray_ir::MirSourceAnchor> {
+        let Some(SemanticSelection::Call(call)) = self.input.semantic_selections().expression(expression) else {
+            return None;
+        };
+
+        match call.target() {
+            BoundCallableTarget::Declaration(callee) if self.declares_caller_tracking(callee) => {
+                Some(self.expression_source(expression))
+            }
+            _ => None,
+        }
     }
 
     pub(in crate::lowering) fn construct_result(
