@@ -451,6 +451,7 @@ fn build_scopes(
             path,
             origin: SymbolOrigin::CompilerKnown,
             visibility: MemberVisibility::Public,
+            is_trusted: false,
             declarations: Box::new([]),
             module_parts: Box::new([]),
             is_recovered: false,

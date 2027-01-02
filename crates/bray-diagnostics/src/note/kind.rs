@@ -183,8 +183,10 @@ define_diagnostic_categories! {
     MoveConditionToType,
     /// Declare a module trusted that contains trusted declarations.
     AddTrustedToModule,
-    /// Remove the promise of a module that contains no trusted declaration.
+    /// Remove the promise of a module that has no reason to be trusted.
     RemoveTrustedFromModule,
+    /// Use a public declaration, or declare the module trusted that uses an internal one.
+    AddTrustedForInternalUse,
     /// Accept the trusted code of a package in the build.
     AcceptTrustedCode,
     /// Accept a standard library and a runtime that are not official.

@@ -1,5 +1,5 @@
 @target(target.platform.native_threads)
-module bray.standard_library_tests.failure_text;
+trusted module bray.standard_library_tests.failure_text;
 
 using std.collection;
 using std.testing;

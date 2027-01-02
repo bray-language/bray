@@ -99,6 +99,7 @@ impl DiagnosticNoteKind {
             Self::ReplaceConstantRecursion => "replace_constant_recursion",
             Self::MoveConditionToType => "move_condition_to_type",
             Self::AddTrustedToModule => "add_trusted_to_module",
+            Self::AddTrustedForInternalUse => "add_trusted_for_internal_use",
             Self::RemoveTrustedFromModule => "remove_trusted_from_module",
             Self::AcceptTrustedCode => "accept_trusted_code",
             Self::AcceptUnofficialToolchain => "accept_unofficial_toolchain",

@@ -1,5 +1,5 @@
 @target(target.identity.SYSTEM == "windows")
-module bray.standard_library_tests.os_windows;
+trusted module bray.standard_library_tests.os_windows;
 
 using std.os.windows;
 using std.testing;

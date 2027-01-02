@@ -51,7 +51,8 @@ impl<'syntax> SyntaxNodeView<'syntax> {
         self.node.is_recovered()
     }
 
-    /// Returns whether this node or a node inside it is a contract clause or has a `trusted` modifier.
+    /// Returns whether this node or a node inside it is a contract clause, has a `trusted` modifier, or
+    /// acknowledges internal access with `internal`.
     pub fn has_contract_syntax(&self) -> bool {
         self.node.has_contract_syntax()
     }

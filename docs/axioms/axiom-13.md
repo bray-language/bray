@@ -18,5 +18,9 @@ pass on to the users of the code that makes it.
 A public API does not expose internal declarations. It offers a public wrapper that its users can call without an
 acknowledgement.
 
-Acknowledgement gives access and nothing more. The rules for ownership, borrowing, mutation, contracts and trusted
-capabilities apply to internal declarations as they do to public ones.
+Trusted code relies on what its module keeps internal. Changing that from outside is as powerful as trusted code, so
+only a trusted module can use an internal declaration of a trusted module in another package. Everything stays within
+reach. The module that reaches for it says `trusted`, and the build has to accept the trusted code of its package.
+
+Apart from that, acknowledgement gives access and nothing more. The rules for ownership, borrowing, mutation, contracts
+and trusted capabilities apply to internal declarations as they do to public ones.

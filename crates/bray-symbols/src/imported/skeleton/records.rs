@@ -92,6 +92,7 @@ impl ImportedRecord {
                         path: path.clone(),
                         origin: SymbolOrigin::Imported,
                         visibility: identity.visibility(),
+                        is_trusted: identity.is_trusted(),
                         declarations: Box::new([]),
                         module_parts: Box::new([]),
                         is_recovered: false,

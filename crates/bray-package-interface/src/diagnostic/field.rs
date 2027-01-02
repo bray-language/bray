@@ -157,6 +157,8 @@ pub enum InterfaceValidationField {
     ExecutionLaneRequirement,
     /// Place of a symbol among the members of its container.
     Place,
+    /// Trust flag of a module.
+    ModuleTrust,
     /// Mutation flag of a field.
     Mutation,
     /// Kind tag of a product.

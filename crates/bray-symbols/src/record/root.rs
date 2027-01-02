@@ -173,6 +173,7 @@ pub struct ModuleSymbol {
     path: ModulePathKey,
     origin: SymbolOrigin,
     visibility: MemberVisibility,
+    is_trusted: bool,
     declarations: Box<[DeclarationId]>,
     module_parts: Box<[ModulePartId]>,
     is_recovered: bool,
@@ -188,6 +189,7 @@ impl ModuleSymbol {
             path: input.path,
             origin: input.origin,
             visibility: input.visibility,
+            is_trusted: input.is_trusted,
             declarations: input.declarations,
             module_parts: input.module_parts,
             is_recovered: input.is_recovered,
@@ -207,7 +209,16 @@ impl ModuleSymbol {
 
     /// Returns whether two records are the same apart from the members of the module.
     pub(crate) fn has_same_head(&self, other: &Self) -> bool {
-        let head = |module: &Self| (module.id, module.owner, module.origin, module.visibility, module.is_recovered);
+        let head = |module: &Self| {
+            (
+                module.id,
+                module.owner,
+                module.origin,
+                module.visibility,
+                module.is_trusted,
+                module.is_recovered,
+            )
+        };
 
         head(self) == head(other)
             && self.key == other.key
@@ -244,6 +255,11 @@ impl ModuleSymbol {
     /// Returns this module's effective declaration-level visibility.
     pub const fn visibility(&self) -> MemberVisibility {
         self.visibility
+    }
+
+    /// Returns whether this is a trusted module.
+    pub const fn is_trusted(&self) -> bool {
+        self.is_trusted
     }
 
     /// Returns every module declaration contributing to this logical module.
@@ -339,6 +355,7 @@ pub(crate) struct ModuleSymbolInput {
     pub(crate) path: ModulePathKey,
     pub(crate) origin: SymbolOrigin,
     pub(crate) visibility: MemberVisibility,
+    pub(crate) is_trusted: bool,
     pub(crate) declarations: Box<[DeclarationId]>,
     pub(crate) module_parts: Box<[ModulePartId]>,
     pub(crate) is_recovered: bool,

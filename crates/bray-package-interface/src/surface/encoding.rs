@@ -164,6 +164,10 @@ fn encode_symbols(surface: &PackageInterfaceSurface, strings: &StringEncoder) ->
             encoder.write_number(symbol.place());
         }
 
+        if symbol.kind() == SymbolKind::Module {
+            encoder.write_number(u32::from(symbol.is_trusted()));
+        }
+
         if symbol.kind().is_field() {
             encoder.write_number(u32::from(symbol.allows_mutation()));
         }
@@ -464,6 +468,8 @@ mod tests {
                     symbol.with_mutation()
                 } else if key.kind().is_generic_parameter() {
                     symbol.with_parameter_name(symbol_name("T"))
+                } else if key.kind() == SymbolKind::Module {
+                    symbol.with_trust()
                 } else {
                     symbol
                 }

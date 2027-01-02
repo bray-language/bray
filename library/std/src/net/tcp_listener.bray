@@ -1,4 +1,4 @@
-module std.net;
+trusted module std.net;
 
 using std.io;
 using internal std.net.system;

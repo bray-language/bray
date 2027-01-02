@@ -224,10 +224,12 @@ define_diagnostic_categories! {
     DeclarationConflictingModuleTrust,
     /// A module that is not declared trusted contains a trusted declaration.
     DeclarationTrustedOutsideTrustedModule,
-    /// A trusted module contains no trusted declaration.
+    /// A trusted module has no reason to be trusted.
     DeclarationTrustedModuleWithoutTrusted,
     /// A trusted module belongs to a package whose trusted code the build doesn't accept.
     DeclarationTrustedModuleNotAccepted,
+    /// A module that isn't trusted uses an internal declaration of a trusted module of another package.
+    DeclarationInternalUseOutsideTrustedModule,
     /// A declaration repeats one modifier.
     DeclarationDuplicateModifier,
     /// A declaration combines modifiers that cannot apply together.
@@ -1054,6 +1056,7 @@ impl DiagnosticKind {
             Self::DeclarationTrustedOutsideTrustedModule => 7201,
             Self::DeclarationTrustedModuleWithoutTrusted => 7202,
             Self::DeclarationTrustedModuleNotAccepted => 7204,
+            Self::DeclarationInternalUseOutsideTrustedModule => 7205,
             Self::DeclarationDuplicateModifier => 4004,
             Self::DeclarationIncompatibleModifiers => 4005,
             Self::DeclarationBodyRequired => 4006,
@@ -1539,6 +1542,7 @@ impl DiagnosticKind {
             Self::DeclarationTrustedOutsideTrustedModule => "declaration_trusted_outside_trusted_module",
             Self::DeclarationTrustedModuleWithoutTrusted => "declaration_trusted_module_without_trusted",
             Self::DeclarationTrustedModuleNotAccepted => "declaration_trusted_module_not_accepted",
+            Self::DeclarationInternalUseOutsideTrustedModule => "declaration_internal_use_outside_trusted_module",
             Self::DeclarationDuplicateModifier => "declaration_duplicate_modifier",
             Self::DeclarationIncompatibleModifiers => "declaration_incompatible_modifiers",
             Self::DeclarationBodyRequired => "declaration_body_required",

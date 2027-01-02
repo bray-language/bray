@@ -144,10 +144,9 @@ impl Compilation {
         })?;
 
         let package = package.into_iter().collect::<Result<Vec<_>, _>>()?;
-        let trusted_modules = self.trusted_module_diagnostics()?;
         let surfaces = self.module_surface_diagnostics(cancellation)?;
 
-        let mut bags = [source_graph.diagnostics(), &trusted_modules]
+        let mut bags = [source_graph.diagnostics()]
             .into_iter()
             .chain(&surfaces)
             .chain(sources.iter())
@@ -155,9 +154,15 @@ impl Compilation {
             .chain(package)
             .collect::<Vec<_>>();
 
-        // Incomplete binding must not turn absent reference data into warnings about unused imports.
         let has_errors =
             self.syntax_tree_result().diagnostics().has_errors() || bags.iter().any(|bag| bag.has_errors());
+
+        let trusted_modules = self.trusted_module_diagnostics(has_errors, cancellation)?;
+
+        bags.push(&trusted_modules);
+
+        // Incomplete binding must not turn absent reference data into warnings about unused imports.
+        let has_errors = has_errors || trusted_modules.has_errors();
 
         let unused_usings = if has_errors {
             DiagnosticBag::new()

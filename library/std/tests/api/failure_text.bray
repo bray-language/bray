@@ -1,4 +1,4 @@
-module bray.standard_library_tests.failure_text;
+trusted module bray.standard_library_tests.failure_text;
 
 using core.bytes;
 using core.format;

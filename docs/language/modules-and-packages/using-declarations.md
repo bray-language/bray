@@ -106,6 +106,9 @@ declarations. The current package itself contributes no additional ordinary decl
 Dependency availability and internal acknowledgement are separate obligations. `using internal` declares the
 dependency and acknowledges the specified internal path. Ordinary `using` declares the dependency without that
 acknowledgement. Local `internal` can acknowledge access at a reference after its dependency has been declared.
+An internal declaration of a trusted module that belongs to another package also needs a [trusted
+module](../declarations/visibility-and-reachability.md#internal-declarations-of-trusted-modules) at the use.
+
 Neither local `internal` nor `trusted` supplies a missing dependency declaration. Package-wide internal
 acknowledgement does not grant access to internal declarations.
 

@@ -19,6 +19,7 @@ pub struct ImportedSymbolIdentityInput {
     container: Option<InterfaceSymbolId>,
     place: u32,
     visibility: MemberVisibility,
+    is_trusted: bool,
     position: CallablePosition,
     allows_mutation: bool,
     parameter_name: Option<SymbolName>,
@@ -39,6 +40,7 @@ impl ImportedSymbolIdentityInput {
             container,
             place,
             visibility,
+            is_trusted: false,
             position: CallablePosition::NamedOnly,
             allows_mutation: false,
             parameter_name: None,
@@ -53,6 +55,15 @@ impl ImportedSymbolIdentityInput {
         );
 
         self.parameter_name = Some(name);
+
+        self
+    }
+
+    /// Marks a module as trusted.
+    pub fn with_trust(mut self) -> Self {
+        assert!(self.kind() == SymbolKind::Module, "only a module is trusted: {self:?}");
+
+        self.is_trusted = true;
 
         self
     }
@@ -135,6 +146,11 @@ impl ImportedSymbolIdentity {
     /// Returns whether a field permits mutation after initialization.
     pub const fn allows_mutation(&self) -> bool {
         self.input.allows_mutation
+    }
+
+    /// Returns whether this is a trusted module.
+    pub const fn is_trusted(&self) -> bool {
+        self.input.is_trusted
     }
 
     /// Returns the declaration's accessibility at its own boundary.

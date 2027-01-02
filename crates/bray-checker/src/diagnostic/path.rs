@@ -1,7 +1,7 @@
 use bray_diagnostics::DiagnosticName;
 use bray_symbols::{
-    AnySymbolId, ExternalSymbolIdentity, ExternalSymbolKey, NamedTypeSymbolId, SelfTypeContext, SymbolKey,
-    SymbolKeyData, SymbolName, TypeData,
+    AnySymbolId, ExternalSymbolIdentity, ExternalSymbolKey, ModulePathKey, NamedTypeSymbolId, PackageIdentity,
+    SelfTypeContext, SymbolKey, SymbolKeyData, SymbolName, TypeData,
 };
 use bray_syntax::SyntaxKind;
 
@@ -111,29 +111,39 @@ pub fn declaration_path<C: CheckerRequestContext + ?Sized>(
 }
 
 fn diagnostic_symbol_path(key: &SymbolKey, name: &SymbolName) -> Vec<DiagnosticName> {
-    let mut path = Vec::new();
-    let module = symbol_module_path(key);
+    let package = match key.data() {
+        SymbolKeyData::External(key) => Some(key.package_identity()),
+        _ => None,
+    };
 
-    // The modules of the standard library already begin with the name of their package.
-    if let SymbolKeyData::External(key) = key.data()
-        && !module.is_some_and(|module| begins_with_package(module, key.package_identity()))
-    {
-        path.push(DiagnosticName::of(&key.package_identity()));
+    let mut path = Vec::new();
+
+    match (package, symbol_module_path(key)) {
+        (Some(package), Some(module)) => path = imported_module_path(package, module),
+        (Some(package), None) => path.push(DiagnosticName::of(&package)),
+        (None, module) => path.extend(module.map(DiagnosticName::of)),
     }
 
-    path.extend(module.map(DiagnosticName::of));
     path.push(DiagnosticName::of(name));
 
     path
 }
 
-fn begins_with_package(module: &bray_symbols::ModulePathKey, package: &bray_symbols::PackageIdentity) -> bool {
+/// The path that names a module of another package in a message.
+pub fn imported_module_path(package: &PackageIdentity, module: &ModulePathKey) -> Vec<DiagnosticName> {
+    // The modules of the standard library already begin with the name of their package.
+    let package = (!begins_with_package(module, package)).then(|| DiagnosticName::of(package));
+
+    package.into_iter().chain([DiagnosticName::of(module)]).collect()
+}
+
+fn begins_with_package(module: &ModulePathKey, package: &PackageIdentity) -> bool {
     let mut segments = module.segments();
 
     package.as_str().split('.').all(|component| segments.next() == Some(component))
 }
 
-fn symbol_module_path(key: &SymbolKey) -> Option<&bray_symbols::ModulePathKey> {
+fn symbol_module_path(key: &SymbolKey) -> Option<&ModulePathKey> {
     match key.data() {
         SymbolKeyData::Module { path, .. } => Some(path),
         SymbolKeyData::SourceDeclaration { owner, .. } => symbol_module_path(owner),
@@ -143,7 +153,7 @@ fn symbol_module_path(key: &SymbolKey) -> Option<&bray_symbols::ModulePathKey> {
     }
 }
 
-fn external_symbol_module_path(key: &ExternalSymbolKey) -> Option<&bray_symbols::ModulePathKey> {
+fn external_symbol_module_path(key: &ExternalSymbolKey) -> Option<&ModulePathKey> {
     key.ancestors().find_map(|key| match key.identity() {
         ExternalSymbolIdentity::Module(path) => Some(path),
         _ => None,

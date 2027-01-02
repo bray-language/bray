@@ -20,8 +20,9 @@ The runtime ABI separates generated calls from runtime ownership. Trusted source
 validated binary roles, while public package interfaces retain ordinary declared contracts. The ABI is not a source
 scope, and no executor, waker, channel, or scheduler type becomes compiler-known.
 
-Internal access is an accessibility rule, not an ownership or trust boundary. Valid owners, witness conditions and scoped
-capabilities establish runtime authority. Safe internal-use acknowledgement cannot bypass those contracts.
+The internal declarations of trusted modules are a trust boundary between packages, because only trusted modules cross it.
+Valid owners, witness conditions and scoped capabilities establish runtime authority. An acknowledgement of internal use
+grants none of them.
 
 ## Checking and frame identity
 

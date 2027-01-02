@@ -1,4 +1,4 @@
-module bray.standard_library_tests.io_async;
+trusted module bray.standard_library_tests.io_async;
 
 using core.bytes;
 using std.io;

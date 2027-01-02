@@ -21,6 +21,13 @@ What can go wrong in a correct program is part of the result:
 A function named `try_*` does something only if it works right now, and returns `none` otherwise. It never returns an
 error. Give a function that can return an error or panic a name without `try_`, even if it is internal.
 
+## Trusted code
+
+Declare whatever trusted code relies on in a trusted module, and make it `internal`. That covers the fields that it reads
+and the functions that it calls. An ordinary module of another package can change the internal fields of an ordinary
+module, but only a [trusted module](../language/declarations/visibility-and-reachability.md#internal-declarations-of-trusted-modules)
+can change those of a trusted one.
+
 ## Collections
 
 The same operation has the same name and result on every collection. A type leaves out operations that don't suit it. A

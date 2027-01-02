@@ -1,4 +1,4 @@
-module bray.standard_library_tests.process;
+trusted module bray.standard_library_tests.process;
 
 using core.bytes;
 using core.format;

@@ -654,6 +654,9 @@ Resolution fails when:
 - a path component does not exist on the resolved left-hand entity,
 - the component exists but is not visible,
 - the component is internal and lacks required acknowledgement,
+- the component is [internal to a trusted
+  module](../declarations/visibility-and-reachability.md#internal-declarations-of-trusted-modules) of another package and
+  the path is not in a trusted module,
 - the component is ambiguous,
 - the selected operation requires capabilities that are unavailable,
 - the selected operation requires conditions that are absent,
