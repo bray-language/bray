@@ -16,6 +16,7 @@ pub struct ExportSymbolInput {
     key: ExternalSymbolKey,
     pub(super) place: u32,
     pub(super) visibility: MemberVisibility,
+    pub(super) is_trusted: bool,
     pub(super) position: CallablePosition,
     pub(super) allows_mutation: bool,
     pub(super) parameter_name: Option<SymbolName>,
@@ -28,10 +29,18 @@ impl ExportSymbolInput {
             key,
             place,
             visibility,
+            is_trusted: false,
             position: CallablePosition::NamedOnly,
             allows_mutation: false,
             parameter_name: None,
         }
+    }
+
+    /// Marks a module as trusted.
+    pub const fn with_trust(mut self) -> Self {
+        self.is_trusted = true;
+
+        self
     }
 
     /// Permits the mutation of a field after initialization.

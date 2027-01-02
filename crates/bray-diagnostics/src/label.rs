@@ -370,7 +370,7 @@ define_diagnostic_categories! {
     RedundantTrustBoundary,
     /// Label for a split module declaration with a conflicting surface.
     ConflictingModuleDeclaration,
-    /// Label for a trusted declaration of a module that is not declared trusted.
+    /// Label for what only a trusted module can have, in a module that is not declared trusted.
     TrustedDeclaration,
     /// Label for the header of a trusted module.
     TrustedModule,

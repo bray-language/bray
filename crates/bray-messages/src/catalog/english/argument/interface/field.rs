@@ -85,6 +85,7 @@ pub(super) const fn format_english_interface_field(field: DiagnosticInterfaceVal
         Field::RuntimeCapability => "runtime capability",
         Field::ExecutionLaneRequirement => "execution lane requirement",
         Field::Place => "place among the members of the container",
+        Field::ModuleTrust => "trust flag of a module",
         Field::Mutation => "mutation flag of a field",
         Field::ProductKind => "product kind",
         Field::CompilerKnownReference => "compiler-known reference",

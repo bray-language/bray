@@ -4,107 +4,110 @@ use super::fixtures::{compilation, compilation_from_sources, execution_consumer}
 use crate::SelectedTarget;
 use crate::test_support::{compilation_with_dependencies, core_library_dependency};
 
-#[test]
-fn imported_internal_declarations_require_lexical_acknowledgement() {
-    for (declaration, parameters, expression, path) in [
-        (
-            r#"
-            internal func hidden() -> i32
+/// Declarations with an internal part, each with the parameters and the expression of a use, and the path to acknowledge.
+pub(super) const INTERNAL_DECLARATIONS: [(&str, &str, &str, &str); 7] = [
+    (
+        r#"
+        internal func hidden() -> i32
+        {
+            return 1;
+        }
+        "#,
+        "",
+        "example.package.api.hidden()",
+        "example.package.api.hidden",
+    ),
+    (
+        r#"
+        internal static number: i32 = 1;
+        "#,
+        "",
+        "example.package.api.number",
+        "example.package.api.number",
+    ),
+    (
+        r#"
+        struct Value
+        {
+            internal data: i32;
+        }
+        "#,
+        "pos value: &example.package.api.Value",
+        "value.data",
+        "example.package.api.Value.data",
+    ),
+    (
+        r#"
+        struct Value
+        {
+            internal func read<T>(pos input: T) -> i32
+                with(disposable<T>())
             {
                 return 1;
             }
-            "#,
-            "",
-            "example.package.api.hidden()",
-            "example.package.api.hidden",
-        ),
-        (
-            r#"
-            internal static number: i32 = 1;
-            "#,
-            "",
-            "example.package.api.number",
-            "example.package.api.number",
-        ),
-        (
-            r#"
-            struct Value
+        }
+        "#,
+        "pos value: &example.package.api.Value",
+        "value.read<bool>(true)",
+        "example.package.api.Value.read",
+    ),
+    (
+        r#"
+        struct Value
+        {
+            internal static func read() -> i32
             {
-                internal data: i32;
+                return 1;
             }
-            "#,
-            "pos value: &example.package.api.Value",
-            "value.data",
-            "example.package.api.Value.data",
-        ),
-        (
-            r#"
-            struct Value
-            {
-                internal func read<T>(pos input: T) -> i32
-                    with(disposable<T>())
-                {
-                    return 1;
-                }
-            }
-            "#,
-            "pos value: &example.package.api.Value",
-            "value.read<bool>(true)",
-            "example.package.api.Value.read",
-        ),
-        (
-            r#"
-            struct Value
-            {
-                internal static func read() -> i32
-                {
-                    return 1;
-                }
-            }
-            "#,
-            "",
-            "example.package.api.Value.read()",
-            "example.package.api.Value.read",
-        ),
-        (
-            r#"
-            struct Value
-            {
-                marker: i32;
+        }
+        "#,
+        "",
+        "example.package.api.Value.read()",
+        "example.package.api.Value.read",
+    ),
+    (
+        r#"
+        struct Value
+        {
+            marker: i32;
 
-                internal construct() -> Self
-                {
-                    return
-                    {
-                        marker = 0
-                    };
-                }
-            }
-            "#,
-            "",
-            "example.package.api.Value()",
-            "example.package.api.Value",
-        ),
-        (
-            r#"
-            struct Value
+            internal construct() -> Self
             {
-                marker: i32;
-
-                internal construct make() -> Self
+                return
                 {
-                    return
-                    {
-                        marker = 0
-                    };
-                }
+                    marker = 0
+                };
             }
-            "#,
-            "",
-            "example.package.api.Value.make()",
-            "example.package.api.Value.make",
-        ),
-    ] {
+        }
+        "#,
+        "",
+        "example.package.api.Value()",
+        "example.package.api.Value",
+    ),
+    (
+        r#"
+        struct Value
+        {
+            marker: i32;
+
+            internal construct make() -> Self
+            {
+                return
+                {
+                    marker = 0
+                };
+            }
+        }
+        "#,
+        "",
+        "example.package.api.Value.make()",
+        "example.package.api.Value.make",
+    ),
+];
+
+#[test]
+fn imported_internal_declarations_require_lexical_acknowledgement() {
+    for (declaration, parameters, expression, path) in INTERNAL_DECLARATIONS {
         let provider = compilation(&format!("module api;\n\n{declaration}"));
 
         assert!(

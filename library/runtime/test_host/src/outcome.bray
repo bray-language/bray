@@ -1,4 +1,4 @@
-internal module bray.runtime.test_host.outcome;
+trusted internal module bray.runtime.test_host.outcome;
 
 using internal bray.runtime.test_host.command;
 using internal bray_runtime_bootstrap.bray.runtime.bootstrap;

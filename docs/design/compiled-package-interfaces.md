@@ -43,6 +43,7 @@ without becoming ordinary lookup candidates.
 The declaration graph retains public and internal accessibility on declarations, modules, and re-export edges. Both
 remain ordinary declarations. Owning name analysis applies lexical acknowledgement and the declaration's owner and
 module caps equally to source and imported identities. An exporting module's acknowledgement is not a consumer grant.
+The record of a module says whether it is trusted, because a consumer's use of its internal declarations depends on it.
 
 The graph includes the relationships needed for lookup, overloads, implementations, coherence, and contract use.
 

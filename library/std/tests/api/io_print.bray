@@ -1,4 +1,4 @@
-module bray.standard_library_tests.io_print;
+trusted module bray.standard_library_tests.io_print;
 
 using std.io;
 using std.testing;

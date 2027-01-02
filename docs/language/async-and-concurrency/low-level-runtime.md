@@ -13,9 +13,10 @@ binding whose role, declaration shape, ABI, selected target, or semantic contrac
 module path, declaration name, native symbol, or implementation language grants no role by itself. Ordinary source can
 spell the same declaration and receives no extra authority.
 
-Declarations and fields are public by default. Explicit internal-use acknowledgement changes accessibility only. It
-does not establish ownership, synchronization, witness validity or runtime-role authority. Runtime operations must
-preserve their contracts even when safe source acknowledges internal access.
+Declarations and fields are public by default. What the runtime relies on is internal to its trusted modules, so only a
+[trusted module](../declarations/visibility-and-reachability.md#internal-declarations-of-trusted-modules) of another
+package can use it. Explicit internal-use acknowledgement does not establish ownership, synchronization, witness
+validity or runtime-role authority.
 
 Attachment and cleanup services must be established without using operations that already require the service being
 formed. Any cleanup needed while establishing a service must already be backed. Entry cannot require itself in order

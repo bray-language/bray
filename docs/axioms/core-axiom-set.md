@@ -79,4 +79,5 @@
 
     Encapsulation in Bray tells what a package promises. It does not lock anything away. A declaration is either public
     or internal, and other packages can reach both. Code that uses an internal declaration of another package
-    acknowledges it in source.
+    acknowledges it in source. If the declaration belongs to a trusted module, the code that uses it has to be in a
+    trusted module too.

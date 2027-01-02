@@ -1,4 +1,4 @@
-module std.net;
+trusted module std.net;
 
 using core.format;
 using std.hash;

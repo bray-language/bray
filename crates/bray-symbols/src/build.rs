@@ -106,7 +106,7 @@ fn build_roots_and_modules(
         let owner = ModuleOwnerId::from(package_id);
 
         let declaration_ids = module_declaration_ids(declarations, container.id())?;
-        let visibility = module_visibility(declarations, container.id())?;
+        let surface = module_surface(declarations, container.id())?;
         let is_recovered = module_is_recovered(declarations, container.id())?;
 
         module_ids.push(id);
@@ -120,7 +120,8 @@ fn build_roots_and_modules(
             owner,
             path,
             origin: SymbolOrigin::Source,
-            visibility,
+            visibility: surface_visibility(surface),
+            is_trusted: surface.modifiers().contains(&SyntaxKind::TrustedKeyword),
             declarations: declaration_ids,
             module_parts: container.module_parts().into(),
             is_recovered,
@@ -491,10 +492,11 @@ fn module_is_recovered(table: &DeclarationTable, container_id: ContainerId) -> R
     Ok(false)
 }
 
-fn module_visibility(
+/// Returns the surface of the first part of a module. All parts agree about the visibility and the trust.
+fn module_surface(
     table: &DeclarationTable,
     container_id: ContainerId,
-) -> Result<MemberVisibility, SymbolGraphBuildError> {
+) -> Result<&DeclarationSurface, SymbolGraphBuildError> {
     let Some(container) = table.container(container_id) else {
         return Err(SymbolGraphBuildError::MissingModulePath { container: container_id });
     };
@@ -510,7 +512,7 @@ fn module_visibility(
         });
     };
 
-    Ok(surface_visibility(module_part.surface()))
+    Ok(module_part.surface())
 }
 
 fn surface_visibility(surface: &DeclarationSurface) -> MemberVisibility {
