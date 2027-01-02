@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::process::ExitCode;
 
 use bray_diagnostics::{
@@ -5,7 +6,7 @@ use bray_diagnostics::{
     DiagnosticProjectOperation,
 };
 use bray_symbols::ProductIdentity;
-use bray_tooling::OutputFormat;
+use bray_tooling::{OutputFormat, text_diagnostics};
 
 use crate::tack::error::operation_diagnostics;
 use crate::tack::result::TackRunResult;
@@ -29,18 +30,18 @@ pub(super) fn result_from_outputs(outputs: Vec<ToolOutput>, output_format: Outpu
     let success = outputs.iter().all(ToolOutput::success);
     let mut stdout = String::new();
     let mut stderr = String::new();
+    let mut reported = HashSet::new();
 
     for output in outputs {
         let (child_success, code, subject, child_stdout, child_stderr) = output.into_parts();
 
         stdout.push_str(&child_stdout);
 
-        // Each compiler separates only its own text diagnostics.
-        if output_format == OutputFormat::Text && !stderr.is_empty() && !child_stderr.is_empty() {
-            stderr.push('\n');
+        if output_format == OutputFormat::Text {
+            append_new_diagnostics(&mut stderr, &child_stderr, &mut reported);
+        } else {
+            stderr.push_str(&child_stderr);
         }
-
-        stderr.push_str(&child_stderr);
 
         if compiler_output_missing(child_success, output_format, &child_stdout, &child_stderr) {
             return missing_compiler_output(subject, code, output_format, stdout, stderr);
@@ -48,6 +49,24 @@ pub(super) fn result_from_outputs(outputs: Vec<ToolOutput>, output_format: Outpu
     }
 
     TackRunResult::with_output(exit_code(success), DiagnosticBag::new(), output_format, stdout, stderr)
+}
+
+/// Appends the text diagnostics of one compiler that no earlier compiler reported.
+///
+/// Products of a package can share source files, and then each compiler reports the errors of these files.
+fn append_new_diagnostics(stderr: &mut String, compiler_stderr: &str, reported: &mut HashSet<String>) {
+    let diagnostics = text_diagnostics(compiler_stderr);
+
+    for diagnostic in diagnostics.iter().filter(|diagnostic| !reported.contains(**diagnostic)) {
+        if !stderr.is_empty() {
+            stderr.push('\n');
+        }
+
+        stderr.push_str(diagnostic);
+        stderr.push('\n');
+    }
+
+    reported.extend(diagnostics.into_iter().map(str::to_owned));
 }
 
 pub(super) fn result_from_output(output: ToolOutput, output_format: OutputFormat) -> TackRunResult {
@@ -95,6 +114,7 @@ impl CompilerJsonReports {
         let mut diagnostics = Vec::new();
         let mut artifacts = Vec::new();
         let mut stderr = String::new();
+        let mut reported = HashSet::new();
 
         for output in outputs {
             let (child_success, exit_code, subject, stdout, child_stderr) = output.into_parts();
@@ -140,7 +160,23 @@ impl CompilerJsonReports {
                 return Err(invalid(DiagnosticDocumentParseKind::Schema, None, stderr));
             };
 
-            diagnostics.append(entries);
+            // Products of a package can share source files, and then each compiler reports the errors of these files.
+            let identities = entries.iter().map(shared_identity).collect::<Vec<_>>();
+
+            for (mut entry, identity) in std::mem::take(entries).into_iter().zip(&identities) {
+                if reported.contains(identity) {
+                    continue;
+                }
+
+                // Each compiler numbers its own diagnostics.
+                if let Some(entry) = entry.as_object_mut() {
+                    entry.insert("id".to_owned(), diagnostics.len().into());
+                }
+
+                diagnostics.push(entry);
+            }
+
+            reported.extend(identities);
 
             if let Some(entries) = report.get_mut("artifacts").and_then(serde_json::Value::as_array_mut) {
                 artifacts.append(entries);
@@ -185,6 +221,30 @@ impl CompilerJsonReports {
 
         (result, self.diagnostics)
     }
+}
+
+/// Returns a reported diagnostic as text that is the same in every compilation of its files.
+fn shared_identity(diagnostic: &serde_json::Value) -> String {
+    fn remove_numbers(value: &mut serde_json::Value) {
+        match value {
+            serde_json::Value::Object(members) => {
+                members.remove("source_id");
+                members.values_mut().for_each(remove_numbers);
+            }
+            serde_json::Value::Array(elements) => elements.iter_mut().for_each(remove_numbers),
+            _ => {}
+        }
+    }
+
+    let mut diagnostic = diagnostic.clone();
+
+    if let Some(members) = diagnostic.as_object_mut() {
+        members.remove("id");
+    }
+
+    remove_numbers(&mut diagnostic);
+
+    diagnostic.to_string()
 }
 
 fn compiler_output_missing(success: bool, output_format: OutputFormat, stdout: &str, stderr: &str) -> bool {
@@ -276,7 +336,7 @@ mod tests {
 
     #[test]
     fn single_product_test_builds_return_their_json_warnings() {
-        let warning = serde_json::json!({ "kind": "binding_unused_using", "severity": "warning" });
+        let warning = serde_json::json!({ "id": 0, "kind": "binding_unused_using", "severity": "warning" });
 
         let output = ToolOutput::new(
             true,
@@ -433,6 +493,52 @@ mod tests {
         let result = result_from_outputs(vec![library, silent, tests], OutputFormat::Text);
 
         assert_eq!(result.stderr(), "library warning\n\nlibrary warning\n\ntests warning\n");
+    }
+
+    #[test]
+    fn products_that_share_a_file_report_its_text_diagnostics_once() {
+        let error = "\x1b[31merror E7001\x1b[0m: shared\n\nat src/shared.bray:3:5\n";
+        let warning = "\x1b[33mwarning E6035\x1b[0m: only in the tests\n";
+
+        let application = ToolOutput::from_process(false, Some(1), String::new(), error.to_owned())
+            .with_subject(product("example", "application"));
+
+        let tests = ToolOutput::from_process(false, Some(1), String::new(), format!("{error}\n{warning}"))
+            .with_subject(product("example", "tests"));
+
+        let result = result_from_outputs(vec![application, tests], OutputFormat::Text);
+
+        assert_eq!(result.stderr(), format!("{error}\n{warning}"));
+    }
+
+    #[test]
+    fn products_that_share_a_file_report_its_json_diagnostics_once() {
+        let diagnostic = |id: u32, source: u32, start: u32| {
+            serde_json::json!({
+                "id": id,
+                "kind": "checking_incompatible_expression_type",
+                "primary_span": { "source_id": source, "source_origin": "src/shared.bray", "start": start },
+            })
+        };
+
+        let output = |name: &str, diagnostics: &[serde_json::Value]| {
+            let report = serde_json::json!({ "has_errors": true, "diagnostics": diagnostics });
+
+            ToolOutput::from_process(false, Some(1), report.to_string(), String::new())
+                .with_subject(product("example", name))
+        };
+
+        let application = output("application", &[diagnostic(0, 1, 30)]);
+        let tests = output("tests", &[diagnostic(0, 2, 30), diagnostic(1, 2, 70)]);
+
+        let result = result_from_outputs(vec![application, tests], OutputFormat::Json);
+
+        let report: serde_json::Value = serde_json::from_str(result.stdout()).expect("the report must be JSON");
+
+        assert_eq!(
+            report["diagnostics"],
+            serde_json::json!([diagnostic(0, 1, 30), diagnostic(1, 2, 70)])
+        );
     }
 
     #[test]

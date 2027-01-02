@@ -21,6 +21,11 @@ pub(crate) fn color_severity_label(severity: SeverityKind, label: &str) -> Strin
     color_text(severity_style(severity), label)
 }
 
+/// Returns the escape sequence that starts text in the color of a severity.
+pub(crate) fn severity_color(severity: SeverityKind) -> String {
+    severity_style(severity).to_string()
+}
+
 pub(crate) fn color_bright_text(text: &str) -> String {
     color_text(bright_text_style(), text)
 }
