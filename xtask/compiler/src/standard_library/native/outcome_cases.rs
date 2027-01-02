@@ -26,6 +26,34 @@ pub(super) const OUTCOME_CASES: &[OutcomeCase] = &[
         },
     ),
     OutcomeCase::new(
+        "list-index-out-of-range",
+        "list_index_out_of_range",
+        OutcomeExpectation::Assertion {
+            message: "index out of range: the index is not less than the length",
+        },
+    ),
+    OutcomeCase::new(
+        "list-range-out-of-range",
+        "list_range_out_of_range",
+        OutcomeExpectation::Assertion {
+            message: "slice out of range: the end is greater than the length",
+        },
+    ),
+    OutcomeCase::new(
+        "text-range-out-of-range",
+        "text_range_out_of_range",
+        OutcomeExpectation::Assertion {
+            message: "slice out of range: the start is after the end",
+        },
+    ),
+    OutcomeCase::new(
+        "deque-insertion-out-of-range",
+        "deque_insertion_out_of_range",
+        OutcomeExpectation::Assertion {
+            message: "index out of range: the index is greater than the length",
+        },
+    ),
+    OutcomeCase::new(
         "asserted-requirement-failure",
         "asserted_requirement_failure",
         OutcomeExpectation::Assertion { message: "expected asserted requirement failure" },

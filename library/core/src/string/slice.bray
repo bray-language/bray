@@ -55,10 +55,9 @@ struct TextSlice
     /// Views the characters from `start` up to `end`, without the one at `end`. Panics when the range is
     /// reversed or ends after the text.
     func slice(start: usize, end: usize) -> TextSlice
+        requires(assert(start <= end, "slice out of range: the start is after the end"))
         borrows(self.bytes)
     {
-        assert(start <= end, "a text slice can't end before it starts");
-
         if let ?first = internal core.runtime.text.scalar_offset(self.bytes, from = 0, count = start)
         {
             if let ?last = internal core.runtime.text.scalar_offset(self.bytes, from = first, count = end - start)

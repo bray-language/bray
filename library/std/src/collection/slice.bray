@@ -106,11 +106,16 @@ impl SliceElementAccess = [T](SliceElements)
     }
 
     mut func replace(pos index: usize, pos value: T) -> T
+        requires(assert(index < self.length(), "index out of range: the index is not less than the length"))
     {
         return core.memory.replace<T>(&mut self[index], value);
     }
 
     mut func swap(pos left: usize, pos right: usize)
+        requires(
+            assert(left < self.length(), "index out of range: the index is not less than the length"),
+            assert(right < self.length(), "index out of range: the index is not less than the length"),
+        )
     {
         internal core.memory.swap_elements<T>(&mut self, left = left, right = right);
     }

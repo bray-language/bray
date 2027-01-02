@@ -333,14 +333,8 @@ impl SimdElementIndex = Simd<T, N>(ElementIndex<usize>)
     type Output = T;
 
     func index(pos selector: &usize) -> &T
+        requires(assert(selector.* < N, "index out of range: the index is not less than the length"))
     {
-        return &self.elements[selected_index(selector)];
+        return &self.elements[selector.*];
     }
-}
-
-/// Copies an index out of a borrow.
-internal const func selected_index(pos selector: &usize) -> usize
-    executes(pure, total)
-{
-    return elements_splat<usize, 2>(selector)[0];
 }
