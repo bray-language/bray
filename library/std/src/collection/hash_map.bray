@@ -38,8 +38,8 @@ struct HashMap<Key, Value>
 
     /// Creates an empty map whose hashes are the same in every run.
     ///
-    /// Whoever chooses the keys of such a map can make it slow, so it is only for keys that the program trusts. Short
-    /// keys are found faster, and the same operations give the same order in every run.
+    /// Whoever chooses the keys of such a map can make it slow, so it is only for keys that the program trusts. The
+    /// same operations give the same order in every run.
     const construct reproducible() -> Self
     {
         return

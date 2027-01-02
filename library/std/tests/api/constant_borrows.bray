@@ -214,3 +214,86 @@ func borrowed_constants_of_generic_code_keep_their_values()
     assert(pointer.* matches none);
     assert(numbers[0] matches none && numbers[1] matches none);
 }
+
+func weight(pos index: usize) -> u32
+{
+    let people: [Person; 3] = [
+        {
+            name = "Ada",
+            age = 36
+        },
+        {
+            name = "Grace",
+            age = 45
+        },
+        {
+            name = "Linus",
+            age = 21
+        },
+    ];
+
+    let person = &people[index];
+
+    return person.age as u32 + person.name.as_bytes().length().truncate_to<u32>();
+}
+
+func grid_row(pos index: usize) -> [u32; 2]
+{
+    let grid: [[u32; 2]; 3] = [[1, 2], [3, 4], [5, 6]];
+
+    return grid[index];
+}
+
+func name_of(pos index: usize) -> string
+{
+    let names: [string; 3] = ["one", "two", "three"];
+    let name = names[index];
+
+    return name;
+}
+
+@test
+func a_local_array_of_constants_keeps_its_values()
+{
+    for round in 0 as u32..3
+    {
+        let row = grid_row(round as usize);
+
+        assert(row[0] == 2 * round + 1 && row[1] == 2 * round + 2);
+        assert(weight(1) == 50);
+        std.testing.assert_equal(&name_of(2), &"three");
+    }
+}
+
+@test
+func a_copy_of_a_local_array_of_constants_changes_alone()
+{
+    let values: [u32; 4] = [1, 2, 3, 4];
+    let mut changed = values;
+
+    changed[0] = 50;
+
+    assert(values[0] == 1 && values[3] == 4);
+    assert(changed[0] == 50 && changed[3] == 4);
+}
+
+async func later(pos value: u32) -> u32
+{
+    return value + 1;
+}
+
+@test
+async func a_local_array_of_constants_lasts_over_an_await()
+{
+    let values: [u32; 4] = [11, 22, 33, 44];
+    let mut index: usize = 0;
+
+    while index < 3
+    {
+        let next = await later(values[index]);
+
+        assert(next + values[index + 1] == 11 * (2 * index.truncate_to<u32>() + 3) + 1);
+
+        index += 1;
+    }
+}

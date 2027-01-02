@@ -555,7 +555,8 @@ fn real_constant<'context>(
         .into())
 }
 
-fn physical_aggregate<'context>(
+/// Returns the constant with the given parts, each with its offset and size in bytes. Zeros fill the space between them.
+pub(crate) fn physical_aggregate<'context>(
     types: &LlvmTypeMappings<'context, '_>,
     total: u64,
     values: impl IntoIterator<Item = (u64, u64, BasicValueEnum<'context>)>,

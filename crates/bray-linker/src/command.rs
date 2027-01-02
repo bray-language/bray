@@ -1603,7 +1603,7 @@ mod tests {
     fn the_linker_optimizes_with_the_options_of_bray() {
         let jobs = NonZeroUsize::MIN;
         let thin = LinkTimeOptimizationPolicy::ThinLto { jobs, report: false };
-        let unrolling = "-unroll-threshold-default=275";
+        let unrolling = "-unroll-threshold-default=285";
         let importing = "-import-instr-limit=150";
         let alignment = "-x86-experimental-pref-innermost-loop-alignment=5";
 

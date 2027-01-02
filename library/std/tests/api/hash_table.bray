@@ -88,6 +88,28 @@ trusted func a_map_keeps_its_contents_while_clusters_grow_and_shrink()
 }
 
 @test
+func a_map_has_the_fewest_buckets_that_hold_its_capacity()
+{
+    for (wanted, held) in [
+        (0 as usize, 0 as usize),
+        (1, 6),
+        (6, 6),
+        (7, 12),
+        (12, 12),
+        (13, 24),
+        (96, 96),
+        (97, 192),
+        (3072, 3072),
+        (3073, 6144),
+    ]
+    {
+        let map: std.collection.HashMap<u32, u32> = std.collection.HashMap<u32, u32>.with_capacity(wanted);
+
+        std.testing.assert_equal(&map.capacity(), &held);
+    }
+}
+
+@test
 func keys_that_differ_in_high_bits_use_many_groups()
 {
     let patterns: u64 = 7;
@@ -101,7 +123,12 @@ func keys_that_differ_in_high_bits_use_many_groups()
         for value in 0..key_count
         {
             let key: u64 = value << pattern * 9;
-            let hash: usize = internal std.collection.spread_stable_hash(std.hash.stable_hash<u64>(&key));
+
+            let hash: usize = internal std.collection.hash_key<u64>(
+                &key,
+                secret = internal std.collection.HASH_SECRET_REPRODUCIBLE,
+            );
+
             let group: usize = internal std.collection.hash_table_group(hash, group_count = 512);
 
             if !used[group]

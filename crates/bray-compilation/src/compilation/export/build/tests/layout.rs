@@ -29,11 +29,11 @@ const func size<T>() -> usize
     return core.memory.size_of<T>();
 }
 
-const func trailing(pos count: usize) -> bool
+const func trailing(pos count: usize, bytes: usize) -> bool
 {
     match core.memory.trailing_layout_of<Trailing>(count = count)
     {
-        case Ok(layout) { return layout.bytes == 8 + count * 8 && layout.align == 8; }
+        case Ok(layout) { return layout.bytes == bytes && layout.align == 8; }
         case Error(_) { return false; }
     }
 }
@@ -45,7 +45,7 @@ using std.layout_fixture;
 using core.memory;
 const IMPORTED_SIZE: bool = std.layout_fixture.SIZE == 16;
 const GENERIC: bool = std.layout_fixture.size<[u16; 3]>() == 6;
-const TRAILING: bool = std.layout_fixture.trailing(3);
+const TRAILING: bool = std.layout_fixture.trailing(3, bytes = 32);
 
 const func correct_layout() -> bool
 {

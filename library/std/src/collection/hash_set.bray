@@ -38,7 +38,7 @@ struct HashSet<Value>
     /// Creates an empty set whose hashes are the same in every run.
     ///
     /// Whoever chooses the values of such a set can make it slow, so it is only for values that the program trusts.
-    /// Short values are found faster, and the same operations give the same order in every run.
+    /// The same operations give the same order in every run.
     const construct reproducible() -> Self
     {
         return

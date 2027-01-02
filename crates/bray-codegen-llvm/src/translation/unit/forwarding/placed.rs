@@ -15,6 +15,8 @@ use super::returned::{creates_in_place, names_storage, storage_references, value
 pub(in crate::translation::unit) struct PlacedValues {
     values: BTreeMap<MirValueId, MirStorageId>,
     passed: BTreeSet<MirStorageId>,
+    /// What the unit puts into each storage that it only fills once and then moves once.
+    carried: BTreeMap<MirStorageId, MirOperand>,
 }
 
 impl PlacedValues {
@@ -27,6 +29,15 @@ impl PlacedValues {
     /// take the storage itself.
     pub(in crate::translation::unit) fn passed_storage(&self, argument: &MirCallArgument) -> Option<MirStorageId> {
         moved_storage(argument).filter(|storage| self.passed.contains(storage))
+    }
+
+    /// Returns what a moved place got before, when its storage only carries that from one operation to another.
+    pub(in crate::translation::unit) fn carried(&self, moved: &MirPlace) -> Option<&MirOperand> {
+        moved
+            .projections()
+            .is_empty()
+            .then(|| self.carried.get(&moved.storage()))
+            .flatten()
     }
 }
 
@@ -50,9 +61,17 @@ pub(in crate::translation::unit) fn placed_values(unit: &MirUnit) -> PlacedValue
         })
     };
 
+    let references = storage_references(unit);
+    let fills = fills(unit);
+
     let mut placed = PlacedValues {
         values: BTreeMap::new(),
-        passed: passed_storages(unit),
+        passed: passed_storages(unit, &fills, &references),
+        carried: fills
+            .into_iter()
+            .filter(|(storage, fills)| fills.len() == 1 && references.get(storage) == Some(&2))
+            .map(|(storage, fills)| (storage, fills[0].clone()))
+            .collect(),
     };
 
     for block in unit.blocks() {
@@ -173,28 +192,36 @@ fn incoming_values(unit: &MirUnit) -> BTreeMap<MirValueId, Vec<(MirBlockId, &Mir
     incoming
 }
 
-/// Finds the storages that the unit only fills and then moves into one call.
-fn passed_storages(unit: &MirUnit) -> BTreeSet<MirStorageId> {
-    let mut fills = BTreeMap::<MirStorageId, usize>::new();
-    let mut moves = BTreeMap::<MirStorageId, usize>::new();
+/// Collects what the unit puts into each storage as a whole.
+fn fills(unit: &MirUnit) -> BTreeMap<MirStorageId, Vec<&MirOperand>> {
+    let mut fills = BTreeMap::<_, Vec<_>>::new();
 
     for operation in unit.blocks().iter().flat_map(|block| operations(unit, block)) {
-        match operation.kind() {
-            MirOperationKind::Store { kind: MirStoreKind::Initialize, destination, .. }
-                if destination.projections().is_empty() =>
-            {
-                *fills.entry(destination.storage()).or_default() += 1;
-            }
-            MirOperationKind::Call(call) => {
-                for storage in call.arguments().iter().filter_map(moved_storage) {
-                    *moves.entry(storage).or_default() += 1;
-                }
-            }
-            _ => {}
+        if let MirOperationKind::Store { kind: MirStoreKind::Initialize, destination, value } = operation.kind()
+            && destination.projections().is_empty()
+        {
+            fills.entry(destination.storage()).or_default().push(value);
         }
     }
 
-    let references = storage_references(unit);
+    fills
+}
+
+/// Finds the storages that the unit only fills and then moves into one call.
+fn passed_storages(
+    unit: &MirUnit,
+    fills: &BTreeMap<MirStorageId, Vec<&MirOperand>>,
+    references: &BTreeMap<MirStorageId, usize>,
+) -> BTreeSet<MirStorageId> {
+    let mut moves = BTreeMap::<MirStorageId, usize>::new();
+
+    for operation in unit.blocks().iter().flat_map(|block| operations(unit, block)) {
+        if let MirOperationKind::Call(call) = operation.kind() {
+            for storage in call.arguments().iter().filter_map(moved_storage) {
+                *moves.entry(storage).or_default() += 1;
+            }
+        }
+    }
 
     moves
         .into_iter()
@@ -204,7 +231,7 @@ fn passed_storages(unit: &MirUnit) -> BTreeSet<MirStorageId> {
                     unit.storage(*storage).expect("a place names a storage of its unit").kind(),
                     MirStorageKind::Local | MirStorageKind::Temporary
                 )
-                && references.get(storage).copied() == fills.get(storage).map(|fills| fills + moves)
+                && references.get(storage).copied() == fills.get(storage).map(|fills| fills.len() + moves)
         })
         .map(|(storage, _)| storage)
         .collect()
@@ -301,6 +328,25 @@ mod tests {
             results.into_iter().filter(|result| placed.storage(*result).is_some()).count(),
             1
         );
+    }
+
+    #[test]
+    fn a_storage_that_is_filled_and_moved_once_carries_its_value() {
+        let mut fixture = fixture();
+        let block = fixture.block();
+        let result = fixture.call(block, []);
+
+        let [carrier, local] = std::array::from_fn(|_| fixture.temporary());
+
+        fixture.store(block, &carrier, MirOperand::Value(result));
+        fixture.store(block, &local, MirOperand::Move(carrier.clone()));
+        fixture.borrow(block, &local);
+        fixture.returning(block, MirOperand::Move(local.clone()));
+
+        let placed = placed_values(&fixture.finish());
+
+        assert_eq!(placed.carried(&carrier), Some(&MirOperand::Value(result)));
+        assert_eq!(placed.carried(&local), None);
     }
 
     #[test]

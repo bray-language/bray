@@ -37,8 +37,8 @@ pub(crate) fn attach_any(
     attach_with_selection(module, value, name, selection);
 }
 
-/// Places one defined COFF function in its own section. The linker can then fold it with identical functions and discard
-/// it independently, while a second definition stays an error.
+/// Places one definition in its own section, so that the linker can discard it independently. COFF linkers also fold it
+/// with identical ones. A second definition stays an error.
 pub(crate) fn attach_unique(module: &Module<'_>, value: GlobalValue<'_>, name: &str) {
     attach_with_selection(module, value, name, Some(ComdatSelectionKind::NoDuplicates));
 }
