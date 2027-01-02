@@ -50,6 +50,12 @@ impl Compilation {
         linker: Option<(&Linker, bray_linker::LinkedProductKind)>,
         cancellation: &CancellationToken,
     ) -> Result<Arc<NativeProductPlan>, Arc<NativeProductPlanningError>> {
+        assert!(
+            configuration == crate::BuildConfiguration::Development || !self.is_for_development(),
+            "a compilation for development builds can't make a {} build",
+            configuration.as_str()
+        );
+
         let mut required_capabilities: Vec<_> = required_capabilities.into_iter().collect();
 
         if matches!(

@@ -27,18 +27,24 @@ individual decisions so disabling wrapping does not disable a list rule's spacin
 explicit precedence within a stage, independent of declaration or configuration order. Shared ownership without a
 recorded conflict is an internal invariant failure.
 
-Recovery preservation takes precedence over formatting. Optional syntax rewrites precede layout. Comment ownership and
+Recovery preservation takes precedence over formatting. Syntax rewrites precede layout. Comment ownership and
 structural breaks constrain groups, spacing operates within those groups, and wrapping chooses among legal breaks.
 Output encoding and newline policy serialize the result.
 
 Workspace configuration discovery belongs to Bray Tack. `brayfmt` decodes explicit formatter configuration and invokes
 the reusable formatter. The formatter library does not search for project files.
 
-## Optional rewrites and recovery
+## Syntax rewrites and recovery
 
-Syntax-changing rewrites are separate, explicitly enabled operations. They require a syntax-local proof that evaluation,
-scope, lifecycle, control flow, and comment ownership are preserved. An unproven rewrite leaves the original form
-intact, without invoking semantic analysis to justify a formatting change.
+Syntax-changing rewrites are separate rules. They require a syntax-local proof that evaluation, scope, lifecycle,
+control flow, and comment ownership are preserved. An unproven rewrite leaves the original form intact, without invoking
+semantic analysis to justify a formatting change.
+
+A rewrite is on by default only when its result is what the style guide asks for and the removed form tells a reader
+nothing. Rewrites that trade one clear form for another require an explicit opt-in.
+
+The decision which parentheses a program needs belongs to the parser, because it owns the strength of the operators. The
+formatter and the compiler's warning both use it, so they never disagree.
 
 Recovered source remains lossless. The formatter leaves a recovered source unit unformatted rather than letting
 whitespace edits change its recovery boundaries. It reports that source as a typed failure that carries the parser's

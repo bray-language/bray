@@ -310,7 +310,7 @@ mod tests {
     fn discard_fixes_cover_whole_expressions_and_required_terminators() {
         for statement in [
             "1;",
-            "(1 + 2);",
+            "(1 + 2) * 2;",
             "value() + value();",
             "value() /* acknowledgement */;",
             "{ yield 1; } // acknowledgement\n",

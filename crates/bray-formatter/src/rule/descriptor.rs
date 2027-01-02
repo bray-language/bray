@@ -7,7 +7,7 @@ use super::FormatterRule;
 pub enum FormatterStage {
     /// Preserve recovered source before applying any configurable rule.
     RecoveryPreservation,
-    /// Apply explicitly enabled, syntax-local rewrites.
+    /// Apply syntax-local rewrites that keep the meaning of the source.
     SyntaxRewrites,
     /// Preserve comment ownership before choosing structural layout.
     CommentOwnership,
@@ -79,13 +79,15 @@ pub enum FormatterDecision {
     FinalNewline,
     /// Syntax-local nested conditional simplification.
     ConditionalRewrite,
+    /// Removal of parentheses that the program means the same without.
+    ParenthesesRemoval,
 }
 
 impl FormatterDecision {
     /// Returns the stage that owns this decision.
     pub const fn stage(self) -> FormatterStage {
         match self {
-            Self::ConditionalRewrite => FormatterStage::SyntaxRewrites,
+            Self::ConditionalRewrite | Self::ParenthesesRemoval => FormatterStage::SyntaxRewrites,
             Self::CommentAttachment => FormatterStage::CommentOwnership,
             Self::TokenSpacing => FormatterStage::TokenSpacing,
             Self::LineBreakSelection => FormatterStage::Wrapping,

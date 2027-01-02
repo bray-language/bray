@@ -1015,9 +1015,10 @@ async func main()
 }
 "#;
 
-    let output = formatted(source);
+    let configuration = FormatterConfiguration::default().with_rule(FormatterRule::RemoveUnnecessaryParentheses, false);
+    let output = formatted_with_configuration(source, &configuration);
 
-    assert_valid_and_idempotent(&output);
+    assert!(!formatted_with_configuration(output.text(), &configuration).changed());
 
     for expected in [
         "if (true)",
@@ -1949,7 +1950,7 @@ fn formats_half_open_ranges_and_slices_without_spaces() {
     let source = concat!(
         "module app;",
         "func main(){",
-        "let range=(0 .. 4);",
+        "let range=&(0 .. 4);",
         "let descending=2 .. -2;",
         "let values:[i32;4]=[0,1,2,3];",
         "let slice=values[0 .. 4];",
@@ -1958,7 +1959,7 @@ fn formats_half_open_ranges_and_slices_without_spaces() {
 
     let output = formatted(source);
 
-    assert!(output.text().contains("let range = (0..4);"), "{}", output.text());
+    assert!(output.text().contains("let range = &(0..4);"), "{}", output.text());
 
     assert!(output.text().contains("let slice = values[0..4];"), "{}", output.text());
 
@@ -2196,6 +2197,55 @@ func build()
             }
         }
     }
+}
+
+#[test]
+fn unnecessary_parentheses_are_removed_by_default() {
+    let source = concat!(
+        "module app;",
+        "func main(){if ((a&&b)||c){return(value);}let total=(left+right)*(count);print((/* kept */name));}",
+    );
+
+    let output = formatted(source);
+
+    for expected in [
+        "if (a && b) || c\n",
+        "return value;",
+        "let total = (left + right) * count;",
+        "/* kept */name);",
+    ] {
+        assert!(output.text().contains(expected), "{}", output.text());
+    }
+
+    assert!(!formatted(output.text()).changed());
+
+    let configuration = FormatterConfiguration::default().with_rule(FormatterRule::RemoveUnnecessaryParentheses, false);
+    let output = formatted_with_configuration(source, &configuration);
+
+    assert!(output.text().contains("return (value);"), "{}", output.text());
+    assert!(output.text().contains("* (count);"), "{}", output.text());
+}
+
+#[test]
+fn parentheses_for_readability_are_removed_only_on_request() {
+    let source = "module app;func main(){return (a&&b)||c&&(d||e)||(f==g);}";
+
+    assert!(
+        formatted(source)
+            .text()
+            .contains("return (a && b) || c && (d || e) || (f == g);")
+    );
+
+    let configuration = FormatterConfiguration::default().with_rule(FormatterRule::RemoveReadabilityParentheses, true);
+    let output = formatted_with_configuration(source, &configuration);
+
+    assert!(
+        output.text().contains("return a && b || c && (d || e) || f == g;"),
+        "{}",
+        output.text()
+    );
+
+    assert!(!formatted_with_configuration(output.text(), &configuration).changed());
 }
 
 #[test]

@@ -94,7 +94,7 @@ Some of these enable LLVM optimizations. Others must happen earlier so unnecessa
 | #  | Optimization                                                                                                                                                             | Level   | Status    |
 |----|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------|-----------|
 | 24 | **Carry more established conditions into concrete MIR simplification.** Preserve useful postconditions and refinements through specialization and inlining.              | `Basic` | Extend    |
-| 25 | **Use loop invariants to eliminate repeated bounds and requirement checks.** Relate induction variables, lengths, slices, and mutation validity.                         | `Full`  | Candidate |
+| 25 | **Use loop invariants to eliminate repeated bounds and requirement checks.** Relate induction variables, lengths, slices, and mutation validity.                         | `Full`  | Extend    |
 | 26 | **Simplify exact contract arithmetic before runtime lowering.** Avoid unnecessarily expensive overflow-aware implementations when an equivalent cheaper check is proved. | `Basic` | Candidate |
 | 27 | **Expose proven arithmetic ranges to LLVM.** Supply valid facts about overflow, division, shifts, conversions, and alignment.                                            | `Basic` | Extend    |
 | 28 | **Expose scalar validity facts.** Communicate proven non-nullness, valid discriminants, and restricted value ranges.                                                     | `None`  | Extend    |
