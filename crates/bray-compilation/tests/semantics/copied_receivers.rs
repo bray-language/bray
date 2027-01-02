@@ -114,3 +114,94 @@ fn a_copied_receiver_must_still_hold_a_value() {
         [DiagnosticKind::CheckingConflictingBorrow]
     );
 }
+
+#[test]
+fn a_constant_uses_a_copy_of_the_receiver() {
+    const POINT: &str = r"
+        module app;
+
+        @parts(Copyable)
+        struct Point
+        {
+            mut x: i32;
+            y: i32;
+
+            const consume func first() -> i32 { return self.x; }
+
+            const consume mut func moved() -> i32 { self.x = 100; return self.x ^ self.y; }
+        }
+
+        trait Flipped { const consume func flipped() -> i32; }
+
+        impl i32(Flipped) { const consume func flipped() -> i32 { return self ^ 1; } }
+    ";
+
+    for (parameter, argument) in [
+        ("Point", "point"),
+        ("&Point", "&point"),
+        ("& &Point", "& &point"),
+        ("&mut Point", "&mut point"),
+    ] {
+        // `moved` changes only its copy, so `first` still gives 4: (100 ^ 2) ^ 4 == 98.
+        let source = |expected: i32| {
+            format!(
+                r"{POINT}
+                    const func through(pos point: {parameter}) -> i32
+                    {{
+                        return point.moved() ^ point.first();
+                    }}
+
+                    const func run() -> i32
+                    {{
+                        let mut point = Point {{ x = 4, y = 2 }};
+
+                        return through({argument});
+                    }}
+
+                    const VALUE: i32 = run();
+
+                    func check() -> i32 ensures(result == {expected}) {{ return VALUE; }}
+                "
+            )
+        };
+
+        assert_eq!(source_errors(&source(98)), [], "{parameter}");
+
+        assert_eq!(
+            source_errors(&source(99)).into_iter().map(|(kind, _)| kind).collect::<Vec<_>>(),
+            [DiagnosticKind::CheckingPostconditionNotProven],
+            "{parameter}"
+        );
+    }
+
+    // The change behind the mutable borrow comes after the first copy and before the second one.
+    assert_eq!(
+        source_errors(&format!(
+            r"{POINT}
+                const func through(pos point: &mut Point) -> i32
+                {{
+                    let before = point.moved();
+
+                    point.x = 7;
+
+                    return before ^ point.first();
+                }}
+
+                const func number(pos value: &mut i32) -> i32 {{ return value.flipped(); }}
+
+                const func run() -> i32
+                {{
+                    let mut point = Point {{ x = 4, y = 2 }};
+                    let mut other = 8;
+
+                    return through(&mut point) ^ number(&mut other);
+                }}
+
+                const VALUE: i32 = run();
+
+                func check() -> i32 ensures(result == 104) {{ return VALUE; }}
+            "
+        )),
+        []
+    );
+}

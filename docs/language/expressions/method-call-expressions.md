@@ -82,9 +82,8 @@ conflicting borrows, or otherwise usable. After selection, the call checks those
 [storage and access paths](../ownership-and-borrowing/storage-and-access-paths.md) and
 [borrow rules](../ownership-and-borrowing/borrow-rules.md).
 
-A call of a consuming method passes its receiver like an argument for a parameter of that type. It copies a copyable
-value, and the old value stays usable. Any other value moves, and its old access path is unavailable until
-reinitialized.
+A call of a consuming method copies a copyable receiver, and the old value stays usable. Any other receiver moves, and
+its old access path is unavailable until reinitialized.
 
 ## Method selection and call checking
 

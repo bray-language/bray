@@ -197,7 +197,11 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         let kind = match receiver.mode() {
             ReceiverMode::Shared => BorrowKind::Shared,
             ReceiverMode::Mutable => BorrowKind::Mutable,
-            ReceiverMode::Consuming | ReceiverMode::ConsumingMutable => return self.expression(receiver.expression()),
+            ReceiverMode::Consuming | ReceiverMode::ConsumingMutable => {
+                let value = self.expression(receiver.expression())?;
+
+                return self.owned_value(value, receiver.target_type());
+            }
         };
 
         let ty = receiver.input_type(self.context.semantic_values())?;
