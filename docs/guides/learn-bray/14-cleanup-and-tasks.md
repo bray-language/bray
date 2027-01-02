@@ -96,7 +96,7 @@ internal func write_lines(pos path: &std.path.Path, lines: &std.collection.List<
 }
 ```
 
-`with` gives you the file for the length of the block. When the block is done, it closes the file, and its value is the `Result` from closing it. If you know `with` from Python or `using` from C#, it's the same idea, except that you get to hear about the error.
+`with` gives you the file for the length of the block. When the block is done, it closes the file, and its value is the `Result` from closing it. If you know `with` from Python or `using` from C#, it's the same idea. There, an error from closing the file arrives as an exception. Here, it's the value of the `with`, so you can see that it's possible.
 
 Now use it. In `src/main.bray`, replace the loop over the customers in `print_report`:
 
@@ -135,6 +135,8 @@ Ada: 7
 Bo: 12
 Cleo: 1
 ```
+
+If you give the program several files, each of them overwrites the report of the one before. We'll leave that to the exercises.
 
 > **Note:** If all you want is to write some bytes into a file, `std.fs.write(&path, bytes)` does all of that in a single call. It's the counterpart of `std.fs.read` from part 11.
 
@@ -185,6 +187,8 @@ On the road for 4 seconds
 ```
 
 An `async func` is a function that can pause. `await` is the place where it does that. It says "I can't go on before this is done, so do something else in the meantime". Here, we wait for a clock, because we don't have a real donkey at hand. In a real program, it would be a website, a database, or another program.
+
+`sleep_async` returns a `Result`, because even reading a clock can fail. We don't have a plan for a broken clock, so we throw that error away with `_ =`.
 
 There's nothing else to do in the meantime, though. We wait for Ada, and then we wait for Bo, and that takes four seconds. We could have done without all those new words.
 
@@ -405,7 +409,7 @@ func explain(pos error: FileError) -> string
     {
         case BadName { yield "That's not a file name"; }
         case NotText { yield "That's not a text file"; }
-        case Refused(reason) { yield f"I can't open the file: {reason}".to_string(); }
+        case Refused(reason) { yield f"I can't use the file: {reason}".to_string(); }
     };
 }
 
@@ -520,6 +524,7 @@ func print_bill(pos delivery: &log.Delivery)
 1. Write a struct `Barn` with a `destruct` that prints `The door is closed`. Create one at the beginning of `main` in `errands`. When is the door closed, and what happens if a task panics?
 2. Put the names of five customers into a list, start a task for each of them, and put the tasks into a second list. Then wait for all of them.
 3. In `write_lines`, replace `try` in front of the first `write_all` with `_ =`. What does that mean, and why is it a bad idea?
+4. Give every file that the program reads a report of its own, such as `report-1.txt` and `report-2.txt`.
 
 <details>
 <summary>Solutions</summary>
@@ -567,6 +572,25 @@ for trip in move trips
 It needs `using std.collection;`. All five deliveries together take one second. The order of the lines can change each time, because all of them are done at the same moment.
 
 **Exercise 3.** It means that you know that writing can fail, and that you don't care. The program would go on and write the next line, and the report would have a hole in it. Nobody would notice until Ada calls.
+
+**Exercise 4.** Count the files in `main`, and hand the name of the report to `print_report`:
+
+```bray
+let mut number: i32 = 0;
+
+for name in names.*
+{
+    number += 1;
+
+    match files.read_text(name)
+    {
+        case Ok(text) { print_report(text, file_name = f"report-{number}.txt".to_string()); }
+        case Error(error) { std.io.print_line(files.explain(error)); }
+    }
+}
+```
+
+`print_report` gets a second parameter, `file_name: string`, and passes `&file_name` to `save_lines`. Don't forget the sentence that it prints.
 
 </details>
 

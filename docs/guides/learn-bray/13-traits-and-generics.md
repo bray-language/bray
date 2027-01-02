@@ -78,7 +78,7 @@ impl Passenger(Weighable)
 
 `impl` is short for implementation. If you leave out the method, or if it returns something else than an `i32`, the compiler complains. Whoever claims to be weighable has to be weighed.
 
-A delivery already has a method with the right name. But having a method called `weight` doesn't make it weighable. In some languages, it would. In Bray, nothing important happens by accident. Somebody might have a method `weight` that returns pounds, or the importance of an argument.
+A delivery already has a method with the right name. But having a method called `weight` doesn't make it weighable. In Go and TypeScript, it would. In Bray, nothing important happens by accident. Somebody might have a method `weight` that returns pounds, or the importance of an argument.
 
 In `src/log.bray`, move the method out of the struct and into an implementation below it:
 
@@ -94,7 +94,7 @@ impl Delivery(weight.Weighable)
 
 The trait comes from another module, so add `using weight;` below `using std.collection;`.
 
-If you know interfaces from Java, C#, or TypeScript, a trait does the same job. The difference is where you say it. An interface is part of the type, so only its author can add one. An `impl` stands on its own, and you can write one for your own trait and a type that somebody else has made.
+If you know interfaces from Java or C#, a trait does the same job. The difference is where you say it. An interface is part of the type, so only its author can add one. An `impl` stands on its own, and you can write one for your own trait and a type that somebody else has made.
 
 ## Write a function for many types
 
@@ -193,7 +193,7 @@ at src/main.bray:49:26..49:62
 
 Problems can weigh on you, but not on the donkey. Change it back.
 
-You might wonder what it costs to write a function for types that aren't known. Nothing. When the program is compiled, Bray makes a separate version of the function for each type that you use it with. Each of them is as fast as if you had written it by hand.
+You might wonder what it costs to write a function for types that aren't known. Nothing, while the program runs. When the program is compiled, Bray makes a separate version of the function for each type that you use it with. Each of them is as fast as if you had written it by hand.
 
 ## Recognize what you've been using
 
@@ -223,7 +223,7 @@ These are the traits that you'll meet most often:
 | `std.clone.Cloneable` | be copied with `clone()` |
 | `Iterable` | be used in a `for` loop |
 
-You can put the first six into `@parts(...)` if all the parts of your type have the trait. `TotalOrder` includes `Comparable`, so you only name one of those two. The error message for a missing trait names it, so you don't have to learn the list by heart.
+You can put the first six into `@parts(...)` if all the parts of your type have the trait. `TotalOrder` includes `Comparable`, so you only name one of those two. The same goes for `Copyable` and `Cloneable`, because what can be copied doesn't need `clone()`. The error message for a missing trait names it, so you don't have to learn the list by heart.
 
 ## Mix different types
 
@@ -566,6 +566,18 @@ impl Passenger(Describable)
     func describe() -> string
     {
         return f"{self.name} wants a ride".to_string();
+    }
+}
+```
+
+The one for `Delivery` belongs in `src/log.bray`:
+
+```bray
+impl Delivery(weight.Describable)
+{
+    func describe() -> string
+    {
+        return f"{self.sacks} sacks of {self.goods.name()} for {self.customer}".to_string();
     }
 }
 ```

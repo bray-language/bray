@@ -221,7 +221,7 @@ func read_line(pos line: string) -> Result<Delivery, LineError>
 
 There's one new word in there, and it's `try`. `read_sacks` returns a `Result`, but the field wants a number. `try` opens the `Result`. If there's an `Ok` inside, you get its value, and the program goes on. If there's an `Error`, the function stops and returns that error to its own caller. So `try` does for errors what `?` does for missing values.
 
-It has to be written down, every time. That looks a bit noisy at first. But when you read a function, you can see each place where it may end early, and nothing else can end it behind your back.
+It has to be written down, every time. That looks a bit noisy at first. But when you read a function, you can see each place where an error may end it early.
 
 ## Report what's wrong
 

@@ -37,44 +37,6 @@ at src/main.bray:32:32..32:39
    |
 32 | func print_bill(pos delivery: &Delivery)
    |                                ^^^^^^^^ name reference
-
-error E6001: could not resolve 'Delivery'
-
-at src/main.bray:19:41..19:48
-   |
-19 |     let deliveries: std.collection.List<Delivery> = read_log(LOG);
-   |                                         ^^^^^^^^ name reference
-
-error E6001: could not resolve 'count_sacks'
-
-at src/main.bray:26:30..26:40
-   |
-26 |     for (customer, sacks) in count_sacks(&deliveries)
-   |                              ^^^^^^^^^^^ selection fails here
-
-error E7002: cannot infer the type of this call
-
-at src/main.bray:34:11..34:26
-   |
-34 |     match delivery.total()
-   |           ^^^^^^^^^^^^^^^^ this expression has no determined type
-   > help: provide a type annotation or use the expression where an expected type is known
-
-error E7002: cannot infer the type of this borrow
-
-at src/main.bray:36:44..36:60
-   |
-36 |         case ?total { std.io.print_line(f"{delivery.customer} pays {total}"); }
-   |                                            ^^^^^^^^^^^^^^^^^ this expression has no determined type
-   > help: provide a type annotation or use the expression where an expected type is known
-
-error E7002: cannot infer the type of this borrow
-
-at src/main.bray:37:77..37:93
-   |
-37 | ...e none { std.io.print_line(f"We have to ask about the price for {delivery.customer}"); }
-   |                                                                     ^^^^^^^^^^^^^^^^^ this expression has no determined type
-   > help: provide a type annotation or use the expression where an expected type is known
 ```
 
 Bray doesn't know what a `Delivery` is, because it lives in another module now. Just like with `std.io`, we have to say that we use the module, and then write its name in front of everything that comes from it. Replace the `using` lines at the top of `main.bray`:
@@ -176,7 +138,7 @@ func explain(pos error: FileError) -> string
     {
         case BadName { yield "That's not a file name"; }
         case NotText { yield "That's not a text file"; }
-        case Refused(reason) { yield f"I can't open the file: {reason}".to_string(); }
+        case Refused(reason) { yield f"I can't use the file: {reason}".to_string(); }
     };
 }
 ```
@@ -266,7 +228,7 @@ bray run -- nope.txt
 ```
 
 ```text
-I can't open the file: not found (error 2)
+I can't use the file: not found (error 2)
 ```
 
 The number comes from your operating system and can be a different one on yours. And without a file, a plain `bray run` prints:

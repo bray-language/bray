@@ -171,7 +171,7 @@ at src/main.bray:30:15..30:18
 
 Bray doesn't let it come to that. `best` still looks at the oats, because the last line needs it, so nobody may change them in the meantime. In most languages, this program compiles and tells you that the heavier sack weighs 10 kg, right next to one with 18.
 
-The compiler also noticed something that we never told it. The result of `heavier` may be either of the two sacks, so both are lent out while `best` is in use. Rust makes you describe such a connection in the signature in cases like this. Bray works it out from the function.
+The apples are lent out as well, by the way. The first line of `heavier` says that it returns a borrowed sack, but not which one, and Bray doesn't look any further than that line. So it assumes that the result can be either of the two, and nobody may change them while `best` is in use. Rust makes you write down such a connection in cases like this. In Bray, you only have to write something if the result borrows less than that.
 
 The fix is to use `best` before the change. Swap the last two lines:
 
@@ -315,7 +315,7 @@ When you write a function, you have to decide how it gets its values. Here's a s
 | change it | `&mut Sack` | `feed(&mut oats, kilograms = 5)` |
 | keep it, or use it up | `Sack` | `eat(oats)` |
 
-Start at the top and go down only if you have to. For numbers, `bool`, and short texts, use the plain type. They're copied anyway.
+Start at the top and go down only if you have to. For numbers, `bool`, and `string`, use the plain type. They're copied anyway, and copying a `string` is cheap, no matter how long the text is.
 
 ## Check the finished program
 

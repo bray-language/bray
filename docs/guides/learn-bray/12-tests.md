@@ -265,7 +265,7 @@ func explains_what_is_missing()
 }
 ```
 
-`assert` takes any condition, and panics if it's false. But it can only tell you that something was false. `assert_equal` shows you both values, so use that one when you can.
+`assert` takes any condition, and panics if it's false. But it can only tell you that something was false. `assert_equal` shows you both values, so use that one when you can. For values that can be missing, there's `assert_present`. It gives you the value, and the test fails if there is none.
 
 If you have a lot of tests and only want to run some of them, write a part of their name:
 
@@ -529,14 +529,7 @@ func adds_up_the_sacks_of_a_customer()
     let report: log.Log = log.read_log("Ada, oats, 3\nBo, hay, 2\nAda, hay, 4");
     let totals: std.collection.OrderedMap<string, i32> = log.count_sacks(&report.deliveries);
 
-    if let ?sacks = totals.get(&"Ada")
-    {
-        std.testing.assert_equal(sacks, &7);
-    }
-    else
-    {
-        panic("Ada is missing");
-    }
+    std.testing.assert_equal(std.testing.assert_present(totals.get(&"Ada")), &7);
 }
 ```
 

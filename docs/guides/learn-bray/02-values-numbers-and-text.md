@@ -92,7 +92,7 @@ They weigh 125 kg
 Barn: 3 full carts and 7 more sacks
 ```
 
-`+`, `-`, and `*` do what you'd expect. `/` may not. When you divide two whole numbers, you get a whole number, and the rest is dropped. 37 divided by 10 is 3. To get the rest, use `%`. The remainder is 7. C, Java, and Go do the same. In Python, you'd write `//`, and in JavaScript, you'd have to round.
+`+`, `-`, and `*` do what you'd expect. `/` may not. When you divide two whole numbers, you get a whole number, and the rest is dropped. 37 divided by 10 is 3. To get the rest, use `%`. The remainder is 7. C, Java, and Go do the same. In Python, you'd write `//`, and in JavaScript, you'd get 3.7 and would have to cut off the rest yourself.
 
 There's also `**` for powers, so `2 ** 10` is 1024. `*` and `/` come before `+` and `-`, as you learned in school, and parentheses change the order. There's no `++` to add one. Write `+= 1`.
 

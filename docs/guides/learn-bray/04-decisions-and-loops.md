@@ -446,7 +446,7 @@ func add_up() -> i32
 }
 ```
 
-You need the `mut`, because `total` has to survive from one round to the next, and a name inside the loop ends with each round.
+With a loop, you need the `mut`, because `total` has to survive from one round to the next, and a name inside the loop ends with each round. If you remembered that `100 * 101 / 2` gives the same result, you need neither a loop nor a `mut`. Your math teacher would be proud.
 
 **Exercise 3.** `load(CART_SIZE)` still compiles, because a full cart is fine. But with 7 sacks left, the program loads 10, and `waiting` ends up at -3. Bray says nothing, and that's the point of this exercise. The contract of `load` is about the cart, and no cart was overloaded. Nobody wrote down that you can't load more sacks than there are. A contract only catches the mistakes that it knows about.
 
