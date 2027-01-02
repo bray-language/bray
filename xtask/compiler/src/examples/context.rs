@@ -13,7 +13,7 @@ pub(super) struct Program {
     pub(super) source: String,
     /// Whether the program has the lines of the example as they are, so that their format counts.
     pub(super) is_verbatim: bool,
-    /// Whether the example lists declarations without their bodies.
+    /// Whether the example lists declarations without their bodies, and each of them got an empty one.
     pub(super) lacks_bodies: bool,
 }
 
@@ -25,7 +25,7 @@ const PLACES: [(&str, &str, usize); 10] = [
     ("func example()\n{\n    let result =\n    {\n", "    };\n}\n", 8),
     ("trait Example\n{\n", "}\n", 4),
     ("struct Example\n{\n", "}\n", 4),
-    ("impl Example\n{\n", "}\n", 4),
+    ("struct Example {}\n\nimpl Example\n{\n", "}\n", 4),
     ("union Example\n{\n", "}\n", 4),
     ("func example()\n{\n    match subject\n    {\n", "    }\n}\n", 8),
     ("func example()\n", "{\n    // ...\n}\n", 4),
@@ -36,12 +36,12 @@ const PARTS: [(&str, &str); 5] = [
     ("func example()\n{\n    _ = ", ";\n}\n"),
     ("struct Example\n{\n    value: ", ";\n}\n"),
     ("impl ", "\n{\n}\n"),
-    ("impl Example(", ")\n{\n}\n"),
+    ("struct Example {}\n\nimpl Example(", ")\n{\n}\n"),
     ("func example<T>()\n    with(", ")\n{\n}\n"),
 ];
 
-/// How each line of an example, with the indented lines below it, becomes a statement or a declaration of its own, and what stands around them. `#`
-/// stands for a number.
+/// How each line of an example, with the indented lines below it, becomes a statement or a declaration of its own, and
+/// what stands around them. `#` stands for a number.
 const LINES: [(&str, &str, &str, &str); 5] = [
     ("func example()\n{\n", "    _ = ", ";", "}\n"),
     ("func example()\n{\n", "    _ = values[", "];", "}\n"),
@@ -54,6 +54,9 @@ const LINES: [(&str, &str, &str, &str); 5] = [
     ),
     ("", "impl ", " {}", ""),
 ];
+
+/// The words that stand before the name of a declaration.
+const DECLARING: [&str; 7] = ["struct", "union", "trait", "func", "predicate", "callable", "const"];
 
 /// Returns the programs that an example can be a part of, the most likely one first. An error says why there is none.
 pub(super) fn programs(code: &str) -> Result<Vec<Program>, String> {
@@ -69,21 +72,41 @@ pub(super) fn programs(code: &str) -> Result<Vec<Program>, String> {
         return Ok(found);
     }
 
-    let (accepted, rejected): (Vec<&str>, Vec<&str>) =
-        code.split_inclusive('\n').partition(|line| !line.contains(REJECTED));
+    without_rejected_syntax(&code).ok_or_else(|| format!("the example does not parse: {error}"))
+}
 
-    // A line can be rejected because of its syntax. Then the example parses without it, and only without it.
-    if !rejected.is_empty()
-        && let Ok(mut found) = parsed(&accepted.concat())
-    {
-        for program in &mut found {
-            program.is_verbatim = false;
+/// Returns the programs without the marked lines that are rejected because of their syntax. Every other marked line
+/// stays.
+fn without_rejected_syntax(code: &str) -> Option<Vec<Program>> {
+    let lines = code.split_inclusive('\n').collect::<Vec<_>>();
+    let mut kept = lines.iter().map(|line| !line.contains(REJECTED)).collect::<Vec<_>>();
+
+    let programs = |kept: &[bool]| {
+        let code = lines
+            .iter()
+            .zip(kept)
+            .filter_map(|(line, is_kept)| is_kept.then_some(*line))
+            .collect::<String>();
+
+        parsed(&code).ok()
+    };
+
+    let mut found = programs(&kept)?;
+
+    for line in 0..lines.len() {
+        if kept[line] {
+            continue;
         }
 
-        return Ok(found);
+        kept[line] = true;
+
+        match programs(&kept) {
+            Some(more) => found = more,
+            None => kept[line] = false,
+        }
     }
 
-    Err(format!("the example does not parse: {error}"))
+    Some(found)
 }
 
 /// Returns the programs in which the example parses, or the first syntax error in the most likely one.
@@ -189,6 +212,36 @@ fn with_missing_bodies(source: &str) -> Option<String> {
     }
 
     Some(source)
+}
+
+/// A declaration of an example, which later examples of the same page can use.
+#[derive(Clone, Debug)]
+pub(super) struct Declaration {
+    pub(super) name: String,
+    pub(super) source: String,
+}
+
+/// Returns the declarations of an example that have a name.
+pub(super) fn declarations(code: &str) -> Vec<Declaration> {
+    paragraphs(&commented_omissions(code))
+        .into_iter()
+        .filter_map(|paragraph| {
+            let name = declared_name(&paragraph).filter(|_| !paragraph.contains(REJECTED))?;
+            let program = with_missing_bodies(&with_module(&paragraph))?;
+            let (_, source) = program.split_once("module example;\n\n")?;
+
+            Some(Declaration { name, source: source.to_owned() })
+        })
+        .collect()
+}
+
+fn declared_name(item: &str) -> Option<String> {
+    let line = item.lines().find(|line| !line.starts_with(['@', '/', ' ', '(', ')']))?;
+    let mut words = line.split(|character: char| !character.is_alphanumeric() && character != '_');
+
+    words.find(|word| DECLARING.contains(word))?;
+
+    words.next().filter(|name| !name.is_empty()).map(str::to_owned)
 }
 
 /// Puts the statements of an example into a function below its declarations.

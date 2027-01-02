@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::ops::Range;
 use std::path::Path;
@@ -6,7 +6,7 @@ use std::path::Path;
 use bray_formatter::{FormatterConfiguration, format_text};
 use serde::Deserialize;
 
-use super::context::{OMISSION, Program, REJECTED, programs};
+use super::context::{Declaration, OMISSION, Program, REJECTED, programs};
 use crate::installation::{Installation, TIMEOUT};
 
 /// Errors that come from what a fragment leaves out, so that they say nothing about the fragment.
@@ -36,18 +36,34 @@ const FOLLOWING: [&str; 5] = [
     "checking_no_applicable_candidate",
 ];
 
-/// Errors that come from the lines that three dots stand for.
+/// Errors that come from the lines that three dots stand for, or from a body that the example doesn't show.
 const OMITTED: [&str; 3] = [
     "checking_callable_result_required",
     "checking_unresolved_finalization",
     "checking_unused_trusted_capability",
 ];
 
-/// What the specification describes and Bray doesn't have yet, and the issue that adds it. An example with one of these
-/// must fail until then.
-const PLANNED: [(&str, &str); 2] = [
-    ("std.process.start(", "BRA-196"),
-    ("box[Heap]([", "BRA-1041"),
+/// A feature that the specification describes and Bray doesn't have yet.
+struct Planned {
+    /// The code that uses the feature.
+    code: &'static str,
+    /// The error that Bray gives until it has the feature.
+    error: &'static str,
+    /// The issue that adds it.
+    issue: &'static str,
+}
+
+const PLANNED: [Planned; 2] = [
+    Planned {
+        code: "std.process.start(",
+        error: "binding_unresolved_name",
+        issue: "BRA-196",
+    },
+    Planned {
+        code: "box[Heap]([",
+        error: "checking_incompatible_expression_type",
+        issue: "BRA-1041",
+    },
 ];
 
 /// A `bray` code block of the documentation.
@@ -55,6 +71,8 @@ pub(super) struct Example {
     /// The page and the line of the example.
     pub(super) place: String,
     pub(super) code: String,
+    /// The declarations of the earlier examples on the page, which a reader knows when this one begins.
+    pub(super) earlier: Vec<Declaration>,
 }
 
 #[derive(Deserialize)]
@@ -116,25 +134,22 @@ impl Diagnostic {
 impl Example {
     /// Checks the example in a new project in `directory`. An error describes everything that is wrong with it.
     pub(super) fn check(&self, installation: &Installation, directory: &Path) -> Result<(), String> {
-        let result = self.check_programs(installation, directory);
+        let planned = PLANNED.iter().find(|planned| self.code.contains(planned.code));
 
-        let Some((feature, issue)) = PLANNED.iter().find(|(feature, _)| self.code.contains(feature)) else {
-            return result;
-        };
-
-        if result.is_ok() {
-            return Err(format!("Bray has `{feature}` now, so {issue} no longer belongs in `PLANNED`"));
-        }
-
-        Ok(())
+        self.check_programs(planned, installation, directory)
     }
 
     /// Checks every program that the example can be a part of, until one has no problem.
-    fn check_programs(&self, installation: &Installation, directory: &Path) -> Result<(), String> {
+    fn check_programs(
+        &self,
+        planned: Option<&Planned>,
+        installation: &Installation,
+        directory: &Path,
+    ) -> Result<(), String> {
         let mut fewest: Option<Vec<String>> = None;
 
         for program in programs(&self.code)? {
-            let problems = program.problems(installation, directory)?;
+            let problems = program.problems(&self.earlier, planned, installation, directory)?;
 
             if problems.is_empty() {
                 return program.check_format();
@@ -150,11 +165,41 @@ impl Example {
 }
 
 impl Program {
-    fn problems(&self, installation: &Installation, directory: &Path) -> Result<Vec<String>, String> {
+    fn problems(
+        &self,
+        earlier: &[Declaration],
+        planned: Option<&Planned>,
+        installation: &Installation,
+        directory: &Path,
+    ) -> Result<Vec<String>, String> {
         let mut source = self.source.clone();
+        let mut used = BTreeMap::new();
 
-        let diagnostics = loop {
-            let diagnostics = diagnostics(&source, installation, directory)?;
+        let (source, end, diagnostics) = loop {
+            let end = source.len();
+            let complete = with_declarations(&source, &used);
+            let diagnostics = diagnostics(&complete, installation, directory)?;
+
+            let missing = diagnostics
+                .iter()
+                .filter(|diagnostic| diagnostic.kind == "binding_unresolved_name")
+                .filter_map(|diagnostic| {
+                    let name = complete[diagnostic.range()].split('.').next()?;
+
+                    earlier.iter().rev().find(|declaration| declaration.name == name)
+                })
+                .filter(|declaration| !used.contains_key(&declaration.name))
+                .collect::<Vec<_>>();
+
+            if !missing.is_empty() {
+                if source.starts_with("module ") && missing.iter().any(|declaration| declaration.source.contains("trusted ")) {
+                    source.insert_str(0, "trusted ");
+                }
+
+                used.extend(missing.into_iter().map(|declaration| (declaration.name.clone(), &declaration.source)));
+
+                continue;
+            }
 
             let imports = diagnostics
                 .iter()
@@ -164,7 +209,7 @@ impl Program {
                 .collect::<BTreeSet<_>>();
 
             if imports.is_empty() {
-                break diagnostics;
+                break (complete, end, diagnostics);
             }
 
             let module = source.find("module ").expect("every program declares its module");
@@ -173,14 +218,10 @@ impl Program {
             source.insert_str(end, &format!("\n\n{}", imports.into_iter().collect::<String>()));
         };
 
-        let lacks_bodies = self.lacks_bodies
-            || diagnostics
-                .iter()
-                .any(|diagnostic| diagnostic.kind == "declaration_body_required");
-
+        let lacks_lines = self.lacks_bodies || source.contains(OMISSION);
         let lacks_names = diagnostics.iter().any(|diagnostic| diagnostic.is_left_out(&source));
 
-        let marked = source
+        let marked = source[..end]
             .lines()
             .enumerate()
             .filter(|(_, text)| text.contains(REJECTED))
@@ -191,25 +232,45 @@ impl Program {
 
         let mut problems = Vec::new();
         let mut rejected = BTreeSet::new();
+        let mut lacks_feature = false;
 
         for diagnostic in diagnostics.iter().filter(|diagnostic| diagnostic.severity == "error") {
             let range = diagnostic.range();
+
+            // The check of an earlier example covers its declarations.
+            if range.start >= end {
+                continue;
+            }
+
             let first = source[..range.start].matches('\n').count();
             let last = first + source[range].matches('\n').count();
 
-            // An unknown name on a rejected line hides the reason for the rejection.
+            let kind = diagnostic.kind.as_str();
+            let follows_unknown_name = lacks_names && FOLLOWING.contains(&kind);
+
             if let Some(line) = (first..=last).find(|line| marked.contains(line)) {
-                rejected.insert(line);
+                // An unknown name doesn't show that Bray rejects the line for the reason that the example is about.
+                if kind != "binding_unresolved_name" && !follows_unknown_name {
+                    rejected.insert(line);
+                }
 
                 continue;
             }
 
-            let kind = diagnostic.kind.as_str();
+            let is_planned = planned.is_some_and(|planned| {
+                planned.error == kind && line_text(first).contains(planned.code) && !diagnostic.is_left_out(&source)
+            });
 
-            let is_explained = lacks_bodies
+            if is_planned {
+                lacks_feature = true;
+
+                continue;
+            }
+
+            let is_explained = kind == "declaration_body_required"
                 || diagnostic.is_left_out(&source)
-                || (lacks_names && FOLLOWING.contains(&kind))
-                || (OMITTED.contains(&kind) && source.contains(OMISSION))
+                || follows_unknown_name
+                || (lacks_lines && OMITTED.contains(&kind))
                 // A type that stands alone can also be one that no field can have.
                 || (!self.is_verbatim && kind == "checking_invalid_stored_type");
 
@@ -221,8 +282,12 @@ impl Program {
         problems.extend(
             marked
                 .difference(&rejected)
-                .map(|line| format!("Bray accepts `{}`", line_text(*line))),
+                .map(|line| format!("Bray does not show that it rejects `{}`", line_text(*line))),
         );
+
+        if let Some(Planned { code, issue, .. }) = planned.filter(|_| !lacks_feature) {
+            problems.push(format!("Bray has `{code}` now, so {issue} no longer belongs in `PLANNED`"));
+        }
 
         Ok(problems)
     }
@@ -250,6 +315,18 @@ impl Program {
             None => Ok(()),
         }
     }
+}
+
+/// Puts the declarations of earlier examples below a program.
+fn with_declarations(source: &str, declarations: &BTreeMap<String, &String>) -> String {
+    let mut complete = source.to_owned();
+
+    for declaration in declarations.values() {
+        complete.push('\n');
+        complete.push_str(declaration);
+    }
+
+    complete
 }
 
 fn is_library_name(path: &str) -> bool {

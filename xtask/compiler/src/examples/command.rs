@@ -4,6 +4,7 @@ use std::process::ExitCode;
 
 use super::block::blocks;
 use super::check::Example;
+use super::context::declarations;
 use crate::installation::{Installation, run_checks};
 
 const USAGE: &str = "usage: cargo xtask examples [<page>]";
@@ -45,10 +46,22 @@ fn execute(page: Option<&str>) -> Result<(), String> {
     let examples = pages
         .iter()
         .flat_map(|(path, text)| {
-            blocks(text).into_iter().map(move |block| Example {
-                place: format!("{path}:{}", block.line),
-                code: block.code,
-            })
+            let mut earlier = Vec::new();
+
+            blocks(text)
+                .into_iter()
+                .map(|block| {
+                    let example = Example {
+                        place: format!("{path}:{}", block.line),
+                        earlier: earlier.clone(),
+                        code: block.code,
+                    };
+
+                    earlier.extend(declarations(&example.code));
+
+                    example
+                })
+                .collect::<Vec<_>>()
         })
         .collect::<Vec<_>>();
 
