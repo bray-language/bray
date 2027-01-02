@@ -93,6 +93,7 @@ fn optimize_for_speed<'context>(
 
     limit_detours(context, module);
     machine.run_passes(module, INLINING)?;
+    machine.run_passes(module, COPY_REMOVAL)?;
     settle_outcomes(context, module, request.target(), request.mappings())?;
     machine.run_passes(module, SETTLED_CHECKS)?;
     release_detours(module, &short_functions(module, &calls_of_functions(module), is_shared));
@@ -251,6 +252,12 @@ macro_rules! inlining {
 }
 
 const INLINING: &str = inlining!();
+
+/// Turns the copies of other units' functions into declarations.
+///
+/// A copy only serves to be inlined. The calls of it that the first round leaves would hardly ever be inlined later,
+/// so the steps that follow don't spend time on its body.
+const COPY_REMOVAL: &str = "elim-avail-extern";
 
 /// Prepares a unit for link-time optimization, which repeats everything that this leaves out.
 ///
