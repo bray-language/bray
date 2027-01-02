@@ -178,6 +178,7 @@ impl<F: Fn(MirOperationId) -> bool> ShieldedRegions<'_, F> {
                 | MirOperationKind::PatternProjection { .. }
                 | MirOperationKind::SuppressReport { .. }
                 | MirOperationKind::ReportPanic { .. }
+                | MirOperationKind::PlacePanic { .. }
                 | MirOperationKind::AdmitOutgoing { .. }
                 | MirOperationKind::DischargeOutgoing { .. } => true,
                 MirOperationKind::ReleaseBuffer { .. }

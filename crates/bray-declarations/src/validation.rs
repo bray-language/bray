@@ -248,6 +248,7 @@ fn directive_diagnostics(declaration: &DeclarationRecord) -> Vec<PendingDiagnost
             SyntaxKind::SymbolDirective => external || has_abi || declaration.kind() == DeclarationKind::Static,
             SyntaxKind::EntrypointDirective | SyntaxKind::TestDirective => !external,
             SyntaxKind::ThreadLocalDirective => declaration.kind() == DeclarationKind::Static,
+            SyntaxKind::TrackCallerDirective => !external,
             _ => true,
         };
 
@@ -260,15 +261,22 @@ fn directive_diagnostics(declaration: &DeclarationRecord) -> Vec<PendingDiagnost
         }
     }
 
-    if seen.contains(&SyntaxKind::EntrypointDirective) && seen.contains(&SyntaxKind::TestDirective) {
-        diagnostics.push(declaration_diagnostic(
-            declaration,
-            DiagnosticKind::DeclarationIncompatibleDirectives,
-            [
-                DiagnosticArg::directive_kind(SyntaxKind::EntrypointDirective),
-                DiagnosticArg::conflicting_directive_kind(SyntaxKind::TestDirective),
-            ],
-        ));
+    // No expression of the program calls an entry point or a test, so neither has a caller that a panic could name.
+    for (first, second) in [
+        (SyntaxKind::EntrypointDirective, SyntaxKind::TestDirective),
+        (SyntaxKind::EntrypointDirective, SyntaxKind::TrackCallerDirective),
+        (SyntaxKind::TestDirective, SyntaxKind::TrackCallerDirective),
+    ] {
+        if seen.contains(&first) && seen.contains(&second) {
+            diagnostics.push(declaration_diagnostic(
+                declaration,
+                DiagnosticKind::DeclarationIncompatibleDirectives,
+                [
+                    DiagnosticArg::directive_kind(first),
+                    DiagnosticArg::conflicting_directive_kind(second),
+                ],
+            ));
+        }
     }
 
     diagnostics

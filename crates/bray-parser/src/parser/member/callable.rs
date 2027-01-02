@@ -11,7 +11,8 @@ use crate::parser::member::body::{MEMBER_ITEM_RECOVERY_KINDS, MEMBER_KEYWORD_REC
 use crate::parser::recovery::RecoverySyntaxSink;
 use crate::parser::state::Parser;
 
-const TYPE_CALLABLE_MEMBER_START_KINDS: [SyntaxKind; 9] = [
+const TYPE_CALLABLE_MEMBER_START_KINDS: [SyntaxKind; 10] = [
+    SyntaxKind::AtToken,
     SyntaxKind::PublicKeyword,
     SyntaxKind::InternalKeyword,
     SyntaxKind::AsyncKeyword,
@@ -78,6 +79,10 @@ impl Parser {
     pub(super) fn parse_type_callable_member_declaration(&mut self) -> TypeCallableMemberDeclarationSyntax {
         let start = self.peek().full_range().start();
         let mut builder = TypeCallableMemberDeclarationSyntax::builder(self.syntax_source(), start);
+
+        while self.at_directive_kind(SyntaxKind::TrackCallerDirective) {
+            builder.push_track_caller_directive(self.parse_track_caller_directive());
+        }
 
         builder.push_type_callable_member_modifiers(self.parse_type_callable_member_modifiers());
         self.parse_callable_member_header(&mut builder);
@@ -252,6 +257,7 @@ impl Parser {
         }
 
         self.scan_ahead(|scan| {
+            scan.consume_member_directives_for_scan();
             scan.consume_type_callable_member_modifiers_for_scan();
 
             scan.at(SyntaxKind::FuncKeyword)

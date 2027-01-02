@@ -26,7 +26,7 @@ fn generated(body: &str) -> (usize, usize) {
             .count()
     };
 
-    let checks = count(|kind| matches!(kind, MirOperationKind::PanicReport(MirPanicCause::Assertion(_))));
+    let checks = count(|kind| matches!(kind, MirOperationKind::PanicReport { cause: MirPanicCause::Assertion(_), .. }));
     let lengths = count(|kind| matches!(kind, MirOperationKind::SliceLength(_)));
 
     (checks, lengths)

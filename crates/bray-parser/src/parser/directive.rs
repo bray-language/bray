@@ -4,7 +4,7 @@ use bray_syntax::{
     DirectiveArgumentSyntax, EntrypointDirectiveSyntax, ExpressionSyntax, LayoutDirectiveSyntax, LinkDirectiveSyntax,
     PartsDirectiveSyntax, PartsDirectiveSyntaxBuilder, PathSyntax, PrimaryExpressionSyntax, SymbolDirectiveSyntax,
     SyntaxKind, SyntaxToken, TagDirectiveSyntax, TargetDirectiveSyntax, TestDirectiveSyntax,
-    ThreadLocalDirectiveSyntax,
+    ThreadLocalDirectiveSyntax, TrackCallerDirectiveSyntax,
 };
 
 use super::expression::EXPRESSION_START_KINDS;
@@ -28,6 +28,39 @@ impl Parser {
         stop_kinds: &[SyntaxKind],
         accepted: Option<DiagnosticNoteKind>,
     ) {
+        self.report_unsupported_directive(accepted);
+        self.recover_current_and_until(builder, stop_kinds);
+    }
+
+    /// Skips only a directive that no member takes, so that the member after it is still read.
+    pub(super) fn recover_unsupported_member_directive(&mut self, builder: &mut impl RecoverySyntaxSink) {
+        self.report_unsupported_directive(None);
+
+        let mut at_name = true;
+        let mut depth = 0_usize;
+
+        self.recover_current_and_until_predicate(builder, |parser| {
+            if std::mem::take(&mut at_name) {
+                return false;
+            }
+
+            match parser.peek().kind() {
+                SyntaxKind::OpenParenToken => depth += 1,
+                SyntaxKind::CloseParenToken if depth > 0 => {
+                    depth -= 1;
+
+                    // The list ends with this token.
+                    return false;
+                }
+                SyntaxKind::CloseBraceToken => return true,
+                _ => {}
+            }
+
+            depth == 0
+        });
+    }
+
+    fn report_unsupported_directive(&mut self, accepted: Option<DiagnosticNoteKind>) {
         let marker = self.peek();
         let name = self.lookahead(1);
 
@@ -44,8 +77,6 @@ impl Parser {
                 None => diagnostic,
             });
         }
-
-        self.recover_current_and_until(builder, stop_kinds);
     }
 
     pub(super) fn parse_target_directive(&mut self, argument_recovery_kinds: &[SyntaxKind]) -> TargetDirectiveSyntax {
@@ -82,6 +113,24 @@ impl Parser {
         builder.push_name_token(self.expect(SyntaxKind::IdentifierToken));
 
         builder.build()
+    }
+
+    pub(super) fn parse_track_caller_directive(&mut self) -> TrackCallerDirectiveSyntax {
+        let start = self.peek().full_range().start();
+        let mut builder = TrackCallerDirectiveSyntax::builder(self.syntax_source(), start);
+
+        builder.push_directive_marker_token(self.expect(SyntaxKind::AtToken));
+        builder.push_name_token(self.expect(SyntaxKind::IdentifierToken));
+
+        builder.build()
+    }
+
+    /// Skips the directives that a member with a body takes.
+    pub(super) fn consume_member_directives_for_scan(&mut self) {
+        while self.at_directive_kind(SyntaxKind::TrackCallerDirective) {
+            self.consume();
+            self.consume();
+        }
     }
 
     /// Parses the `@parts` of an implementation, which names no traits.

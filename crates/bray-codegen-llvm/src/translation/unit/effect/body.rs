@@ -13,10 +13,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         id: bray_ir::MirOperationId,
         operation: &MirOperation,
     ) -> Result<(), CodegenFailure> {
-        if let MirOperationKind::PanicReport(cause) = operation.kind()
+        if let MirOperationKind::PanicReport { cause, place } = operation.kind()
             && let Some(destination) = self.forwarded_report_destination(id)?
         {
-            self.translate_panic_report(id, cause, Some(destination))?;
+            self.translate_panic_report(id, cause, *place, Some(destination))?;
             self.clear_moved_reports()?;
 
             return Ok(());
@@ -41,6 +41,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     report,
                     crate::translation::panic::ReportConsumption::Report,
                 )?;
+
+                None
+            }
+            MirOperationKind::PlacePanic { report, call } => {
+                self.place_panic(id, report, *call)?;
 
                 None
             }
@@ -206,7 +211,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     *pattern_operation,
                 )?)
             }
-            MirOperationKind::PanicReport(cause) => self.translate_panic_report(id, cause, None)?,
+            MirOperationKind::PanicReport { cause, place } => self.translate_panic_report(id, cause, *place, None)?,
             MirOperationKind::AnonymousCallable(unit) => Some(self.translate_anonymous_callable(id, unit)?),
             MirOperationKind::DeclaredCallable(callable) => Some(self.translate_declared_callable(id, callable)?),
             MirOperationKind::AdmitOutgoing { owner, runtime }
@@ -376,6 +381,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         &mut self,
         operation: bray_ir::MirOperationId,
         cause: &bray_ir::MirPanicCause,
+        place: bray_ir::MirPanicPlace,
         destination: Option<inkwell::values::PointerValue<'context>>,
     ) -> Result<Option<BasicValueEnum<'context>>, CodegenFailure> {
         let (cause, message) = match cause {
@@ -399,7 +405,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let cause = self.types.context().i32_type().const_int(u64::from(cause.code()), false).into();
 
-        let (file, position) = self.panic_source(operation);
+        let (file, position) = self.panic_source(operation, place);
 
         let message_field_count = message.into_struct_value().get_type().count_fields();
 

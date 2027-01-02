@@ -1,0 +1,205 @@
+module app;
+
+callable Step = func();
+
+// Fails when it ends. The program reports each of these failures with its place after the first one.
+struct Case
+{
+    step: Step;
+
+    construct(pos step: Step) -> Self
+    {
+        return
+        {
+            step = step
+        };
+    }
+
+    destruct()
+    {
+        (self.step)();
+    }
+}
+
+@track_caller
+func raise(pos value: i32) -> i32
+{
+    if value == 0
+    {
+        panic("raised");
+    }
+
+    return value;
+}
+
+@track_caller
+func checked(pos value: u8) -> u8
+{
+    return value + 200;
+}
+
+@track_caller
+func outer(pos value: i32) -> i32
+{
+    return raise(value) + 1;
+}
+
+func unmarked(pos value: i32) -> i32
+{
+    return raise(value) + 1;
+}
+
+@track_caller
+func through_unmarked(pos value: i32) -> i32
+{
+    return unmarked(value) + 1;
+}
+
+callable Raise = func(pos value: i32) -> i32;
+
+@track_caller
+func through_value(pos value: i32) -> i32
+{
+    let chosen: Raise = raise;
+
+    return chosen(value) + 1;
+}
+
+@track_caller
+func generic<T>(pos value: T, pos count: usize)
+    with(T: Copyable)
+{
+    assert(count == 0, "too many");
+
+    _ = value;
+}
+
+@parts(Copyable)
+struct Meter
+{
+    value: i32;
+
+    @track_caller
+    static func of(pos value: i32) -> Meter
+    {
+        return Meter
+        {
+            value = raise(value)
+        };
+    }
+
+    @track_caller
+    func read() -> i32
+    {
+        return raise(self.value);
+    }
+}
+
+impl MeterAdd = Meter(Add<Meter>)
+{
+    type Output = Meter;
+
+    @track_caller
+    func add(pos rhs: &Meter) -> Meter
+    {
+        return Meter
+        {
+            value = raise(self.value + rhs.value)
+        };
+    }
+}
+
+func sum<T>(pos left: T, pos right: T) -> T
+    with(T: Copyable, T: Add<T>, T(Add<T>).Output == T)
+{
+    return left + right;
+}
+
+func direct()
+{
+    _ = raise(0);
+}
+
+func operator_of_a_number()
+{
+    _ = checked(100);
+}
+
+func chain()
+{
+    _ = outer(0);
+}
+
+func kept_by_an_unmarked_function()
+{
+    _ = unmarked(0);
+}
+
+func kept_inside_a_marked_function()
+{
+    _ = through_unmarked(0);
+}
+
+func kept_by_a_function_value()
+{
+    _ = through_value(0);
+}
+
+func generic_function()
+{
+    generic<i32>(1, 2);
+}
+
+func static_method()
+{
+    _ = Meter.of(0);
+}
+
+func method()
+{
+    let meter = Meter
+    {
+        value = 0
+    };
+
+    _ = meter.read();
+}
+
+func operator_of_a_type()
+{
+    let meter = Meter
+    {
+        value = 0
+    };
+
+    _ = meter + meter;
+}
+
+func kept_by_a_trait_bound()
+{
+    let meter = Meter
+    {
+        value = 0
+    };
+
+    _ = sum<Meter>(meter, meter);
+}
+
+func main()
+{
+    // The values end in the opposite order.
+    let case11 = Case(kept_by_a_trait_bound);
+
+    let case10 = Case(operator_of_a_type);
+    let case9 = Case(method);
+    let case8 = Case(static_method);
+    let case7 = Case(generic_function);
+    let case6 = Case(kept_by_a_function_value);
+    let case5 = Case(kept_inside_a_marked_function);
+    let case4 = Case(kept_by_an_unmarked_function);
+    let case3 = Case(chain);
+    let case2 = Case(operator_of_a_number);
+    let case1 = Case(direct);
+
+    panic("first");
+}

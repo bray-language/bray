@@ -161,7 +161,10 @@ pub(super) fn lower(
         let panic = push(
             builder,
             failure,
-            MirOperationKind::PanicReport(MirPanicCause::Assertion(message)),
+            MirOperationKind::PanicReport {
+                cause: MirPanicCause::Assertion(message),
+                place: bray_ir::MirPanicPlace::Own,
+            },
             report,
         )?;
 

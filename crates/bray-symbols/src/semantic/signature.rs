@@ -147,6 +147,7 @@ pub struct CallableSignatureTemplate<I: SemanticIds = SymbolIds> {
     result: I::DeclaredType,
     clauses: AccessClauses<I>,
     has_body: bool,
+    tracks_caller: bool,
 }
 
 /// A canonical callable signature template could not expose its parameter type templates.
@@ -188,12 +189,20 @@ impl<I: SemanticIds> CallableSignatureTemplate<I> {
             result,
             clauses: AccessClauses::default(),
             has_body: false,
+            tracks_caller: false,
         }
     }
 
     /// Returns a signature with its declaration-body presence set.
     pub fn with_body(mut self, has_body: bool) -> Self {
         self.has_body = has_body;
+
+        self
+    }
+
+    /// Returns a signature of a callable with or without the `@track_caller` directive.
+    pub fn with_caller_tracking(mut self, tracks_caller: bool) -> Self {
+        self.tracks_caller = tracks_caller;
 
         self
     }
@@ -236,6 +245,11 @@ impl<I: SemanticIds> CallableSignatureTemplate<I> {
     /// Returns whether the declaration supplies an executable body.
     pub const fn has_body(&self) -> bool {
         self.has_body
+    }
+
+    /// Returns whether the panics that the callable raises name the expression that calls it.
+    pub const fn tracks_caller(&self) -> bool {
+        self.tracks_caller
     }
 }
 

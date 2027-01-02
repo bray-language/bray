@@ -742,7 +742,7 @@ fn asserted_requirements_without_a_portable_condition_report_a_plain_assertion()
         .filter(|operation| {
             matches!(
                 operation.kind(),
-                MirOperationKind::PanicReport(bray_ir::MirPanicCause::Assertion(None))
+                MirOperationKind::PanicReport { cause: bray_ir::MirPanicCause::Assertion(None), .. }
             )
         })
         .count();
@@ -1472,7 +1472,7 @@ fn assert_runtime_requirements_guard_invocation(
 
     assert!(!invoked.is_empty(), "the checked call must be emitted");
 
-    let raises_panic = |id| operations(id).any(|operation| matches!(operation, MirOperationKind::PanicReport(_)));
+    let raises_panic = |id| operations(id).any(|operation| matches!(operation, MirOperationKind::PanicReport { .. }));
 
     let reachable = |start, stop_on_panic| {
         bray_base::transitive_dependencies([start], |id| {

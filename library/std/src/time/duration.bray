@@ -99,6 +99,7 @@ impl DurationAdd = Duration(Add<Duration>)
 {
     type Output = Duration;
 
+    @track_caller
     func add(pos rhs: &Duration) -> Duration
     {
         return match self.checked_add(rhs.*)
@@ -114,6 +115,7 @@ impl DurationSubtract = Duration(Subtract<Duration>)
 {
     type Output = Duration;
 
+    @track_caller
     func subtract(pos rhs: &Duration) -> Duration
     {
         return match self.checked_subtract(rhs.*)

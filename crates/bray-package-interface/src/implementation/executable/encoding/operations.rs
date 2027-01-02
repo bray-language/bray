@@ -7,8 +7,8 @@ use bray_bound_tree::{
 };
 use bray_ir::{
     MirAggregateKind, MirBinaryOperator, MirConstructionInput, MirElementOperation, MirHostOperation,
-    MirNumericConversionKind, MirOperationKind, MirPanicCause, MirStoreKind, MirTextOperation, MirTextOperationKind,
-    MirUnaryOperator,
+    MirNumericConversionKind, MirOperationKind, MirPanicCause, MirPanicPlace, MirStoreKind, MirTextOperation,
+    MirTextOperationKind, MirUnaryOperator,
 };
 
 use super::super::support::{write_bool, write_count};
@@ -176,9 +176,19 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.wire.write_number(13);
                 self.text_operation(operation)?;
             }
-            MirOperationKind::PanicReport(cause) => {
+            MirOperationKind::PanicReport { cause, place } => {
                 self.wire.write_number(14);
                 self.panic_cause(cause)?;
+                self.panic_place(*place);
+            }
+            MirOperationKind::PlacePanic { report, call } => {
+                self.wire.write_number(37);
+                self.place(report)?;
+                write_bool(&mut self.wire, call.is_some());
+
+                if let Some(place) = call {
+                    self.panic_place(*place);
+                }
             }
             MirOperationKind::ReleaseBuffer { place, .. } => {
                 self.wire.write_number(28);
@@ -638,5 +648,12 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         }
 
         Ok(())
+    }
+
+    fn panic_place(&mut self, place: MirPanicPlace) {
+        self.wire.write_number(match place {
+            MirPanicPlace::Own => 0,
+            MirPanicPlace::Caller => 1,
+        });
     }
 }

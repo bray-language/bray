@@ -25,6 +25,21 @@ Name tests for observable behavior. Arrange the smallest local fixture, exercise
 
 Use `assert(condition[, message])` for boolean invariants. Use `std.testing.assert_equal(&left, &right)` to compare two values: a failure shows both, so their type must implement `Format<TextSink>`. Use `std.testing.assert_ok` and `assert_error` for `Result`, `assert_present` and `assert_absent` for nullable values, and `assert_completed`, `assert_panicked`, `assert_cancelled`, or `assert_not_completed` for `RunResult`. Payload-selecting helpers return the selected value. `assert_ok` shows the error when it fails, so the error type must be printable. Use `match` when it isn't. Keep an explicit match only when the test must inspect a more specific domain variant after selecting the outer state.
 
+Put [`@track_caller`](https://github.com/bray-language/bray/blob/develop/docs/language/declarations/directives.md#panics-that-name-the-caller) above a helper that checks something for a test. Its failure then names the line of the test and not a line of the helper:
+
+```bray
+@track_caller
+func assert_sorted(pos values: &[i32])
+{
+    for index in 1..values.length()
+    {
+        assert(values[index - 1] <= values[index], "the values are not sorted");
+    }
+}
+```
+
+The directive also suits library functions that panic because of what their caller gave them, when `requires(assert(...))` can't state the condition.
+
 Returning `unit` or `Ok(unit)` passes. `Error`, panic, or run cancellation produces the corresponding failed or cancelled outcome. Run the selected test product with `bray test`.
 
 **Remember:** A test entry is a module-level `@test` function without a receiver, generics or parameters that returns `unit` or `Result<unit, E>`. Assert observable results through `assert` or the `std.testing` helpers, synchronize shared state because tests can run in parallel, and reserve `@test(serial)` for process-wide state.
