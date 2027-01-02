@@ -218,9 +218,18 @@ func borrowed_constants_of_generic_code_keep_their_values()
 func weight(pos index: usize) -> u32
 {
     let people: [Person; 3] = [
-        { name = "Ada", age = 36 },
-        { name = "Grace", age = 45 },
-        { name = "Linus", age = 21 },
+        {
+            name = "Ada",
+            age = 36
+        },
+        {
+            name = "Grace",
+            age = 45
+        },
+        {
+            name = "Linus",
+            age = 21
+        },
     ];
 
     let person = &people[index];

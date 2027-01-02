@@ -133,7 +133,14 @@ internal func hash_table_bucket_count(pos capacity: usize) -> usize
 {
     if capacity <= hash_table_bucket_capacity(HASH_TABLE_GROUP_BUCKETS)
     {
-        return if capacity == 0 { yield 0; } else { yield HASH_TABLE_GROUP_BUCKETS; };
+        return if capacity == 0
+        {
+            yield 0;
+        }
+        else
+        {
+            yield HASH_TABLE_GROUP_BUCKETS;
+        };
     }
 
     let largest: usize = internal core.memory.SIZE_LIMIT / 2 + 1;
