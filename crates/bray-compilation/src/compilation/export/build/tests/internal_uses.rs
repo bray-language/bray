@@ -81,7 +81,7 @@ fn the_error_names_the_declaration_and_its_module_and_says_what_to_do() {
     let consumer = execution_consumer(&provider(TWINS), source);
     let diagnostics = consumer.check_diagnostics();
 
-    assert_goal_state_diagnostic_kind(diagnostics, OUTSIDE);
+    assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::DeclarationInternalUseOutsideTrustedModule);
 
     let [diagnostic] = diagnostics.iter().collect::<Vec<_>>()[..] else {
         panic!("one module needs one error: {diagnostics:?}");
