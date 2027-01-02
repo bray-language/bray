@@ -1,5 +1,8 @@
 use bray_diagnostics::DiagnosticBag;
-use bray_symbols::{AnySymbolId, CallableSignatureTemplate, CallableSymbolId, ReceiverParameterSignature, TypeId};
+use bray_symbols::{
+    AnySymbolId, CallableSignatureTemplate, CallableSymbolId, ReceiverParameterSignature, TypeExpressionTemplate,
+    TypeId,
+};
 
 use super::super::borrows::TypeContents;
 use crate::compilation::Compilation;
@@ -11,14 +14,16 @@ use crate::fact::{CancellationToken, FactQueryError};
 impl Compilation {
     /// Returns the types of a callable's inputs and of its result, or nothing for a result whose type has an error.
     ///
-    /// A constraint such as `with(T == View)` says what a type parameter stands for, so its type is `View` here.
+    /// A constraint such as `with(T == View)` says what a type parameter stands for, so its type is `View` here. A type
+    /// member such as `(&[T])(Iterable).Cursor` is the type that the known implementation gives it.
     pub(in crate::compilation::lowering) fn declared_types(
         &self,
         callable: CallableSymbolId,
         signature: &CallableSignatureTemplate,
         cancellation: &CancellationToken,
     ) -> Result<(ClauseInputs, Option<TypeId>), FactQueryError> {
-        let inputs = ClauseInputs::of_signature(signature, self.semantic_value_store()?);
+        let values = self.semantic_value_store()?;
+        let inputs = ClauseInputs::of_signature(signature, values);
         let result = self.resolve_declared_type(signature.result(), cancellation)?;
         let context = self.binding_context(cancellation)?;
 
@@ -26,10 +31,23 @@ impl Compilation {
         let mut reported = DiagnosticBag::new();
         let constraints = enclosing_generic_constraints(&context, callable.into_any(), &mut reported)?;
 
-        if constraints
+        let has_equalities = constraints
             .iter()
-            .all(|constraint| constraint.type_equality_requirement().is_none())
-        {
+            .any(|constraint| constraint.type_equality_requirement().is_some());
+
+        let parameters = inputs
+            .parameters()
+            .iter()
+            .map(|parameter| self.resolve_declared_type(parameter, cancellation))
+            .collect::<Result<Vec<_>, _>>()?;
+
+        let are_normal = parameters
+            .iter()
+            .chain([&result])
+            .flatten()
+            .all(|ty| values.type_is_normal(*ty));
+
+        if !has_equalities && are_normal {
             return Ok((inputs, result));
         }
 
@@ -46,14 +64,15 @@ impl Compilation {
             None => None,
         };
 
-        let mut parameters = Vec::with_capacity(inputs.parameters().len());
-
-        for parameter in inputs.parameters() {
-            parameters.push(match self.resolve_declared_type(parameter, cancellation)? {
-                Some(ty) => bray_symbols::TypeExpressionTemplate::Resolved(normalizer.normalize_type(ty)?),
-                None => parameter.clone(),
-            });
-        }
+        let parameters = inputs
+            .parameters()
+            .iter()
+            .zip(parameters)
+            .map(|(written, ty)| match ty {
+                Some(ty) => Ok(TypeExpressionTemplate::Resolved(normalizer.normalize_type(ty)?)),
+                None => Ok(written.clone()),
+            })
+            .collect::<Result<Vec<_>, FactQueryError>>()?;
 
         let result = result.map(|result| normalizer.normalize_type(result)).transpose()?;
 

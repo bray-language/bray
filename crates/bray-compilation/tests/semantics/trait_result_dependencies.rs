@@ -1,4 +1,4 @@
-use crate::support::fixtures::{assert_storage_flow_error_free, source_errors};
+use crate::support::fixtures::{assert_source_errors, assert_storage_flow_error_free, source_errors};
 use crate::test_support::{compilation, source_function_diagnostics, source_function_lowering};
 use bray_diagnostics::DiagnosticKind;
 use bray_testing::assert_goal_state_diagnostic_kind;
@@ -396,3 +396,142 @@ fn a_view_of_a_self_contained_trait_keeps_no_input_borrowed() {
         assert_goal_state_diagnostic_kind(compilation.check_diagnostics(), DiagnosticKind::CheckingConflictingBorrow);
     }
 }
+
+/// A type member of a known type is the type that the implementation gives it, and one that the declaration doesn't know
+/// can hold what its type holds.
+#[test]
+fn a_result_of_a_type_member_keeps_its_input_borrowed() {
+    for (case, call, errors) in [
+        ("a known implementation", "forward(&bag)", 1),
+        ("a fulfillment that names another implementation", "(&outer)(Walk).walk()", 1),
+        ("a fulfillment for any part", "(&shelf)(Walk).walk()", 1),
+        ("a function for any type", "walked<Bag>(&bag)", 1),
+        ("a member without a borrow", "(&bag)(Walk).count()", 0),
+    ] {
+        let changed = match call {
+            _ if call.contains("outer") => "outer.bag",
+            _ if call.contains("shelf") => "shelf.part",
+            _ => "bag",
+        };
+
+        let source = TYPE_MEMBER_RESULTS.replace("CALL", call).replace("CHANGED", changed);
+
+        let expected = vec![(DiagnosticKind::CheckingConflictingBorrow, changed); errors];
+
+        assert_source_errors(&source, &expected, case);
+    }
+}
+
+const TYPE_MEMBER_RESULTS: &str = r#"
+    module app;
+
+    trait Walk
+    {
+        type Cursor;
+        type Count;
+
+        consume func walk() -> Self(Walk).Cursor;
+        consume func count() -> Self(Walk).Count;
+    }
+
+    struct Bag
+    {
+        mut item: i32;
+    }
+
+    struct BagCursor
+    {
+        bag: &Bag;
+    }
+
+    impl BagWalk = &Bag(Walk)
+    {
+        type Cursor = BagCursor;
+        type Count = i32;
+
+        consume func walk() -> BagCursor
+        {
+            return { bag = self };
+        }
+
+        consume func count() -> i32
+        {
+            return self.item;
+        }
+    }
+
+    struct Outer
+    {
+        mut bag: Bag;
+    }
+
+    impl OuterWalk = &Outer(Walk)
+    {
+        type Cursor = (&Bag)(Walk).Cursor;
+        type Count = (&Bag)(Walk).Count;
+
+        consume func walk() -> (&Bag)(Walk).Cursor
+        {
+            return (&self.bag)(Walk).walk();
+        }
+
+        consume func count() -> (&Bag)(Walk).Count
+        {
+            return (&self.bag)(Walk).count();
+        }
+    }
+
+    struct Shelf<T>
+    {
+        mut part: T;
+    }
+
+    impl ShelfWalk = &Shelf<T>(Walk)
+        with(&T: Walk)
+    {
+        type Cursor = (&T)(Walk).Cursor;
+        type Count = (&T)(Walk).Count;
+
+        consume func walk() -> (&T)(Walk).Cursor
+        {
+            return (&self.part)(Walk).walk();
+        }
+
+        consume func count() -> (&T)(Walk).Count
+        {
+            return (&self.part)(Walk).count();
+        }
+    }
+
+    func forward(pos bag: &Bag) -> (&Bag)(Walk).Cursor
+    {
+        return bag(Walk).walk();
+    }
+
+    func walked<T>(pos value: &T) -> (&T)(Walk).Cursor
+        with(&T: Walk)
+    {
+        return value(Walk).walk();
+    }
+
+    func use_value<T>(pos value: &T)
+    {
+        _ = value;
+    }
+
+    func caller()
+    {
+        let mut bag: Bag = { item = 1 };
+        let mut outer: Outer = { bag = { item = 1 } };
+        let mut shelf: Shelf<Bag> = { part = { item = 1 } };
+
+        let result = CALL;
+
+        CHANGED = { item = 2 };
+
+        use_value(&result);
+        use_value(&bag);
+        use_value(&outer);
+        use_value(&shelf);
+    }
+"#;
