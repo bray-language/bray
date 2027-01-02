@@ -47,6 +47,9 @@ pub fn simplify_concrete_mir<C: ConcreteMirContext>(
     let mut terms = BTreeMap::new();
 
     for (term, ty) in unit.referenced_constant_terms() {
+        // An operand with the address of a constant has the type of a borrow.
+        let ty = context.semantic_values().unborrowed_type(ty);
+
         terms.insert(term, context.concrete_constant(instance, term, ty)?);
     }
 

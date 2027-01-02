@@ -1,6 +1,6 @@
 use bray_diagnostics::DiagnosticBag;
 use bray_ir::MirUnitKey;
-use bray_symbols::{ConstantTermData, ConstantTermId, ConstantValueId, TypeData, TypeId};
+use bray_symbols::{ConstantTermData, ConstantTermId, ConstantValueData, ConstantValueId, TypeData, TypeId};
 
 use super::super::super::binder::binding_query_error;
 use super::super::super::checker::{CompilationCheckerContext, checker_result};
@@ -88,7 +88,18 @@ impl Compilation {
         let values = self.semantic_value_store()?;
 
         if let ConstantTermData::Value(value) = values.constant_term_data(term) {
-            return Ok(*value);
+            let data = values.constant_value_data(*value);
+            let ty = self.concrete_codegen_type(ty, instance.substitution(), Some(instance), cancellation)?;
+
+            if data.ty() == ty {
+                return Ok(*value);
+            }
+
+            // One type can be written in several ways, such as with a literal or a value as the length of an array. The
+            // value gets the form that the type has in the body. The store owns its shared parts.
+            return values
+                .intern_constant_value(ConstantValueData::new(ty, data.kind().clone()))
+                .map_err(|error| FactQueryError::SemanticValueStore(error).into());
         }
 
         self.evaluated_codegen_term(term, ty, Some(instance), cancellation)

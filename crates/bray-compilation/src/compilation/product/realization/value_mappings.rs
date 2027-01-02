@@ -4,7 +4,7 @@ use bray_codegen::{
     CodegenCallableMapping, CodegenConstantMapping, CodegenConstantTermMapping, CodegenInstance,
     CodegenTerminatorMapping, CodegenUnit, child_constants, demanded_callable_instances, demanded_constants,
 };
-use bray_symbols::ConstantValueKind;
+use bray_symbols::{ConstantValueKind, TypeData};
 
 use super::super::super::{CodegenPreparationError, Compilation};
 use super::super::specialization::{ConcreteCodegenCallee, ConcreteCodegenInstance, ConcreteCodegenReachability};
@@ -74,6 +74,11 @@ impl Compilation {
             match demands.types().get(value) {
                 Some(types) if !types.is_empty() => {
                     pending.extend(types.iter().map(|ty| (*value, Some(*ty))));
+
+                    // The address of a constant leads to its value.
+                    if types.iter().any(|ty| matches!(values.type_data(*ty), TypeData::Borrow { .. })) {
+                        pending.push((*value, None));
+                    }
                 }
                 Some(_) | None => pending.push((*value, None)),
             }
@@ -110,6 +115,7 @@ impl Compilation {
         reachability: &ConcreteCodegenReachability,
         cancellation: &CancellationToken,
     ) -> Result<(Vec<CodegenConstantTermMapping>, Vec<CodegenTerminatorMapping>), CodegenPreparationError> {
+        let values = self.semantic_value_store()?;
         let mut terms = Vec::new();
         let mut resolved = BTreeMap::new();
 
@@ -122,7 +128,7 @@ impl Compilation {
             })?;
 
             for (term, ty) in instance.mir().referenced_constant_terms() {
-                let value = self.codegen_constant(term, ty, realization, cancellation)?;
+                let value = self.codegen_constant(term, values.unborrowed_type(ty), realization, cancellation)?;
 
                 resolved.insert((instance.key().clone(), term), value);
                 terms.push(CodegenConstantTermMapping::new(instance.key().clone(), term, value));

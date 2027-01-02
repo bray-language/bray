@@ -8,6 +8,7 @@ mod capacity;
 mod clauses;
 mod cleanup;
 mod conditions;
+mod constant_operands;
 mod constants;
 mod declared_inputs;
 mod defaults;

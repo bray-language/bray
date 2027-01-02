@@ -1,11 +1,10 @@
 use std::sync::Arc;
 
-use bray_bound_tree::{BoundReferenceTarget, BoundUnit, BoundUnitKey, BoundUnitKind, CheckedExpressionTypes};
-use bray_checker::ConstantReferenceResolution;
+use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
-use bray_ir::{MirOperand, MirUnit};
+use bray_ir::MirUnit;
 use bray_lowering::{CompileTimeUnit, LoweredUnit, LoweringError, LoweringInput, executable_unit_kind, lower_unit};
-use bray_symbols::{AnyLocalSymbolId, AnySymbolId, StaticInstanceTemplateId};
+use bray_symbols::StaticInstanceTemplateId;
 
 use super::super::Compilation;
 use super::elaboration::{BodyAnalysis, CheckedBody, PlannedCleanup};
@@ -273,6 +272,14 @@ impl Compilation {
 
         let semantic_values = self.semantic_value_store()?;
 
+        let lasting_constants = self.lasting_constants(
+            unit.value(),
+            expressions.value(),
+            storage.value(),
+            &constant_reference_operands,
+            cancellation,
+        )?;
+
         let execution_requirements = execution_requirements.value().iter().copied().collect::<Vec<_>>();
 
         let input = LoweringInput::new(
@@ -311,6 +318,7 @@ impl Compilation {
 
         let input = input
             .with_native_static_templates(&native_static_templates)
+            .with_lasting_constants(&lasting_constants)
             .with_runtime_calls(&runtime_calls)
             .with_present_results(&present_result_calls, presents_result)
             .with_foreign_abi(self.has_foreign_abi(key, cancellation)?)
@@ -515,83 +523,5 @@ impl Compilation {
             });
 
         Ok(source_address || imported_address)
-    }
-
-    fn constant_reference_operands(
-        &self,
-        unit: &BoundUnit,
-        types: &CheckedExpressionTypes,
-        selections: &bray_bound_tree::CheckedSemanticSelections,
-        cancellation: &CancellationToken,
-    ) -> Result<(Vec<(bray_bound_tree::BoundExpressionId, MirOperand)>, DiagnosticBag), FactQueryError> {
-        let mut operands = Vec::new();
-        let mut diagnostics = DiagnosticBag::new();
-
-        let references =
-            crate::compilation::constant::collect_constant_references(unit, selections, |_, target, instance| {
-                if let Some(instance) = instance {
-                    return self
-                        .resolve_constant_term_reference(
-                            instance,
-                            None,
-                            bray_checker::ConstantEvaluationLimits::default().call_depth(),
-                            cancellation,
-                            &mut diagnostics,
-                        )
-                        .map(Some);
-                }
-
-                let symbol = match target {
-                    BoundReferenceTarget::Surface(symbol) => symbol,
-                    BoundReferenceTarget::Local(AnyLocalSymbolId::Constant(constant)) => {
-                        return self
-                            .block_constant_reference(unit, constant, cancellation, &mut diagnostics)
-                            .map(Some);
-                    }
-                    BoundReferenceTarget::Local(_) | BoundReferenceTarget::SelfType(_) => return Ok(None),
-                    BoundReferenceTarget::Entry(_) => panic!("a constant reference names a declaration, not `old`"),
-                };
-
-                if let AnySymbolId::GenericConstParameter(parameter) = symbol {
-                    let term = self.const_parameter_term(unit.key(), parameter, cancellation)?;
-
-                    return Ok(Some(ConstantReferenceResolution::Term(term)));
-                }
-
-                if bray_symbols::AnyConstantDefinitionId::try_from_any(symbol).is_none() {
-                    return Ok(None);
-                }
-
-                let term = self.constant_reference_term(unit.key(), symbol, cancellation)?;
-
-                self.resolve_constant_term_reference(
-                    term,
-                    None,
-                    bray_checker::ConstantEvaluationLimits::default().call_depth(),
-                    cancellation,
-                    &mut diagnostics,
-                )
-                .map(Some)
-            })?;
-
-        for (expression, resolution) in references {
-            let ty = types
-                .expression(expression)
-                .expect("checked constant reference retains its result type")
-                .ty();
-
-            let operand = match resolution {
-                ConstantReferenceResolution::Value(value) => MirOperand::Constant { value, ty },
-                ConstantReferenceResolution::Evaluated(result) => MirOperand::Constant { value: result.value(), ty },
-                ConstantReferenceResolution::Term(term) => MirOperand::ConstantTerm { term, ty },
-                ConstantReferenceResolution::Cycle { .. } | ConstantReferenceResolution::Invalid => continue,
-            };
-
-            operands.push((expression, operand));
-        }
-
-        operands.sort_unstable_by_key(|(expression, _)| *expression);
-
-        Ok((operands, diagnostics))
     }
 }

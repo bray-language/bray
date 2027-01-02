@@ -1,0 +1,216 @@
+module bray.standard_library_tests.constant_borrows;
+
+using core.string;
+using std.testing;
+
+@parts(Copyable)
+struct Point
+{
+    x: i32;
+    y: i32;
+}
+
+struct Person
+{
+    name: string;
+    age: u8;
+}
+
+union Shape
+{
+    Empty;
+    Circle(radius: i32);
+    Named(name: string);
+}
+
+trait Limited
+{
+    const MOST: i32;
+}
+
+impl Point(Limited)
+{
+    const MOST: i32 = 9;
+}
+
+const WORD: string = "word";
+
+const ORIGIN: Point =
+{
+    x = 1,
+    y = 2
+};
+
+const POWERS: [u64; 4] = [1, 10, 100, 1000];
+
+func constant_text() -> &string
+{
+    return &"text";
+}
+
+func constant_word() -> &string
+{
+    return &WORD;
+}
+
+func constant_bytes() -> &[u8]
+{
+    return "bytes".as_bytes();
+}
+
+func origin_y() -> &i32
+{
+    return &ORIGIN.y;
+}
+
+func constant_power(pos exponent: usize) -> &u64
+{
+    return &POWERS[exponent];
+}
+
+func constant_primes() -> &[u64]
+{
+    return &[2 as u64, 3, 5][1..];
+}
+
+func constant_person() -> &Person
+{
+    return &Person
+    {
+        name = "Ada",
+        age = 36
+    };
+}
+
+func constant_pair() -> &(i32, string)
+{
+    return &(1, "one");
+}
+
+func constant_absent() -> &u32?
+{
+    return &none;
+}
+
+func constant_nothing() -> &unit
+{
+    return &{};
+}
+
+func constant_shape(pos kind: u8) -> &Shape
+{
+    return match kind
+    {
+        case 0 { yield &Shape.Empty; }
+        case 1 { yield &Shape.Circle(radius = 3); }
+        case _ { yield &Shape.Named(name = "square"); }
+    };
+}
+
+func constant_most<T>() -> &i32
+    with(T: Limited)
+{
+    return &T(Limited).MOST;
+}
+
+func constant_absent_of<T>() -> &T?
+    with(disposable<T>())
+{
+    return &none;
+}
+
+func constant_absent_values<T>() -> &[T?; 2]
+    with(disposable<T>())
+{
+    return &[none, none];
+}
+
+func sevens<const N: usize>() -> &[i32; N]
+{
+    return &[7; N];
+}
+
+func constant_counted<const N: usize>() -> &(usize, i32)
+{
+    return &(N, 3);
+}
+
+/// Writes over the storage that the functions called before have left.
+func overwrite(pos depth: u64) -> u64
+{
+    let values = [depth; 64];
+
+    if depth == 0
+    {
+        return values[3];
+    }
+
+    return values[5] + overwrite(depth - 1);
+}
+
+@test
+func borrowed_literals_and_constants_keep_their_values()
+{
+    let text = constant_text();
+    let word = constant_word();
+    let bytes = constant_bytes();
+    let y = origin_y();
+    let power = constant_power(2);
+    let primes = constant_primes();
+
+    assert(overwrite(20) == 210);
+
+    std.testing.assert_equal(text, &"text");
+    std.testing.assert_equal(word, &"word");
+    assert(bytes.length() == 5 && bytes[0] == 98);
+    std.testing.assert_equal(y, &2);
+    std.testing.assert_equal(power, &100);
+    assert(primes.length() == 2 && primes[0] == 3 && primes[1] == 5);
+}
+
+@test
+func borrowed_constructed_values_keep_their_values()
+{
+    let person = constant_person();
+    let pair = constant_pair();
+    let absent = constant_absent();
+    let nothing = constant_nothing();
+    let empty = constant_shape(0);
+    let circle = constant_shape(1);
+    let named = constant_shape(2);
+
+    assert(overwrite(20) == 210);
+
+    assert(person.name == "Ada" && person.age == 36);
+    assert(pair.0 == 1 && pair.1 == "one");
+    assert(absent.* == none);
+    assert(nothing.* == {});
+    assert(empty.* matches Empty);
+    assert(circle.* matches Circle(radius = 3));
+    assert(named.* matches Named(name = "square"));
+
+    let name = person.name;
+
+    std.testing.assert_equal(&name, &"Ada");
+}
+
+@test
+func borrowed_constants_of_generic_code_keep_their_values()
+{
+    let most = constant_most<Point>();
+    let four = sevens<4>();
+    let five = sevens<5>();
+    let counted = constant_counted<8>();
+    let text = constant_absent_of<string>();
+    let pointer = constant_absent_of<&i32>();
+    let numbers = constant_absent_values<u64>();
+
+    assert(overwrite(20) == 210);
+
+    std.testing.assert_equal(most, &9);
+    assert(four[3] == 7 && five[4] == 7);
+    assert(counted.0 == 8 && counted.1 == 3);
+    assert(text.* matches none);
+    assert(pointer.* matches none);
+    assert(numbers[0] matches none && numbers[1] matches none);
+}

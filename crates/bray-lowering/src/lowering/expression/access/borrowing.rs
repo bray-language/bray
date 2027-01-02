@@ -3,7 +3,7 @@ use crate::lowering::block::LoweredExpression;
 use crate::lowering::lowerer::Lowerer;
 use bray_bound_tree::{BoundExpression, BoundExpressionId, SelectedReceiver, StorageAccessPurpose};
 use bray_ir::{MirBlockId, MirOperand, MirOperationKind, MirPlace, MirProjectionKind, MirSourceAnchor};
-use bray_symbols::{BorrowKind, ConstantValueKind, ReceiverMode, TypeData, TypeId};
+use bray_symbols::{BorrowKind, ReceiverMode, TypeData, TypeId};
 
 impl Lowerer<'_> {
     pub(in crate::lowering::expression) fn staged_receiver_target(
@@ -158,10 +158,6 @@ impl Lowerer<'_> {
             panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id);
         }
 
-        let [operand] = expression.operands() else {
-            panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id);
-        };
-
         if let Some(bray_bound_tree::SemanticSelection::Operation(bray_bound_tree::SelectedOperation::TraitView(
             view,
         ))) = self.input.semantic_selections().expression(id)
@@ -169,10 +165,6 @@ impl Lowerer<'_> {
             let view = view.clone();
 
             return self.lower_trait_view(id, current, kind, source, &view);
-        }
-
-        if let Some(value) = self.static_string_literal_borrow(*operand, kind, result_type) {
-            return Ok(LoweredExpression::continuing(current, Some(value), source));
         }
 
         self.lower_storage_borrow(id, id, current, kind, *target, result_type, source)
@@ -248,14 +240,11 @@ impl Lowerer<'_> {
         let expression = receiver.expression();
         let source = self.expression_source(expression);
 
-        self.lower_borrowed_place(
-            expression,
-            expression,
-            current,
-            (BorrowKind::Shared, borrow),
-            receiver.target_type(),
-            |_, current, place| Ok(LoweredExpression::continuing(current, Some(MirOperand::Copy(place)), source)),
-        )
+        let access = self.borrowed_access(expression, BorrowKind::Shared, borrow);
+
+        self.lower_borrowed_place(access, expression, current, receiver.target_type(), |_, current, place| {
+            Ok(LoweredExpression::continuing(current, Some(MirOperand::Copy(place)), source))
+        })
     }
 
     #[expect(
@@ -272,61 +261,83 @@ impl Lowerer<'_> {
         result_type: TypeId,
         source: bray_ir::MirSourceAnchor,
     ) -> Result<LoweredExpression, LoweringError> {
-        self.lower_borrowed_place(
-            access_expression,
-            initialization_expression,
-            current,
-            (kind, result_type),
-            target,
-            |lowerer, current, place| {
-                let commit = lowerer.builder.push_operation(
-                    current,
-                    Self::retained_source(&source),
-                    MirOperationKind::Borrow { kind, place },
-                    Some(result_type),
-                )?;
+        let access = self.borrowed_access(access_expression, kind, result_type);
 
-                let value = commit.result().map(MirOperand::Value).unwrap_or_else(|| {
-                    panic!(
-                        "lowering contract violation: MissingOperationResult {value:?}",
-                        value = access_expression
-                    )
-                });
+        // The address of a constant is the borrow of the whole value.
+        if let Some(address) = self
+            .input
+            .storage_plan()
+            .root_identity(access)
+            .filter(|_| {
+                let projections = self.input.storage_plan().resolved_projections(access);
 
-                Ok(LoweredExpression::continuing(current, Some(value), source))
-            },
-        )
+                kind == BorrowKind::Shared && projections.is_some_and(<[_]>::is_empty)
+            })
+            .and_then(|identity| self.input.lasting_constant(identity))
+            .filter(|address| self.builder.operand_type(address) == result_type)
+        {
+            return Ok(LoweredExpression::continuing(
+                current,
+                Some(Self::retained_operand(address)),
+                source,
+            ));
+        }
+
+        self.lower_borrowed_place(access, initialization_expression, current, target, |lowerer, current, place| {
+            let commit = lowerer.builder.push_operation(
+                current,
+                Self::retained_source(&source),
+                MirOperationKind::Borrow { kind, place },
+                Some(result_type),
+            )?;
+
+            let value = commit.result().map(MirOperand::Value).unwrap_or_else(|| {
+                panic!(
+                    "lowering contract violation: MissingOperationResult {value:?}",
+                    value = access_expression
+                )
+            });
+
+            Ok(LoweredExpression::continuing(current, Some(value), source))
+        })
     }
 
-    /// Lowers the place of type `target` that a borrow of an expression reaches, and continues with it.
-    fn lower_borrowed_place(
-        &mut self,
-        access_expression: BoundExpressionId,
-        initialization_expression: BoundExpressionId,
-        current: MirBlockId,
-        (kind, borrow): (BorrowKind, TypeId),
-        target: TypeId,
-        continuation: impl FnOnce(&mut Self, MirBlockId, MirPlace) -> Result<LoweredExpression, LoweringError>,
-    ) -> Result<LoweredExpression, LoweringError> {
+    /// Returns the access that a borrow of an expression borrows.
+    fn borrowed_access(
+        &self,
+        expression: BoundExpressionId,
+        kind: BorrowKind,
+        borrow: TypeId,
+    ) -> bray_bound_tree::StorageAccessId {
         let is_borrow = |purpose| purpose == StorageAccessPurpose::Borrow(kind);
 
         // A receiver can be written as the borrow of a box, and the borrow of its target is another one.
         let plan = self
-            .find_storage_plan_reaching(access_expression, borrow, is_borrow)
-            .unwrap_or_else(|| self.storage_access_plan(access_expression.into(), is_borrow));
+            .find_storage_plan_reaching(expression, borrow, is_borrow)
+            .unwrap_or_else(|| self.storage_access_plan(expression.into(), is_borrow));
 
         let storage = self.input.storage_plan();
 
-        let access = storage
+        storage
             .access(plan.access())
             .and_then(|access| match access.root() {
                 bray_bound_tree::StorageAccessRoot::Borrow(capability) => Some(capability),
                 _ => None,
             })
             .and_then(|id| storage.borrow_capability(id))
-            .filter(|borrow| borrow.occurrence() == Some(access_expression.into()))
-            .map_or(plan.access(), |borrow| borrow.access());
+            .filter(|borrow| borrow.occurrence() == Some(expression.into()))
+            .map_or(plan.access(), |borrow| borrow.access())
+    }
 
+    /// Lowers the place of type `target` that a borrow of an access reaches, and continues with it.
+    fn lower_borrowed_place(
+        &mut self,
+        access: bray_bound_tree::StorageAccessId,
+        initialization_expression: BoundExpressionId,
+        current: MirBlockId,
+        target: TypeId,
+        continuation: impl FnOnce(&mut Self, MirBlockId, MirPlace) -> Result<LoweredExpression, LoweringError>,
+    ) -> Result<LoweredExpression, LoweringError> {
         self.lower_materialized_access_place_with(
             initialization_expression,
             access,
@@ -364,10 +375,6 @@ impl Lowerer<'_> {
         let result_type = self.input.semantic_values().intern_type(TypeData::Borrow { kind, target })?;
 
         let source = self.expression_source(operand);
-
-        if let Some(value) = self.static_string_literal_borrow(operand, kind, result_type) {
-            return Ok(LoweredExpression::continuing(current, Some(value), source));
-        }
 
         self.lower_storage_borrow(operand, parent, current, kind, target, result_type, source)
     }
@@ -408,36 +415,5 @@ impl Lowerer<'_> {
                     TypeData::Borrow { .. }
                 )
         })
-    }
-
-    fn static_string_literal_borrow(
-        &self,
-        expression: BoundExpressionId,
-        kind: BorrowKind,
-        result_type: TypeId,
-    ) -> Option<MirOperand> {
-        if kind != BorrowKind::Shared {
-            return None;
-        }
-
-        let value = self.input.literal_values().expression(expression)?;
-
-        let data = self.input.semantic_values().constant_value_data(value);
-
-        let representation = self.input.semantic_values().type_data(result_type);
-
-        let TypeData::Borrow { target, .. } = representation else {
-            return None;
-        };
-
-        let ConstantValueKind::String(_) = data.kind() else {
-            return None;
-        };
-
-        if data.ty() != *target {
-            return None;
-        }
-
-        Some(MirOperand::Constant { value, ty: result_type })
     }
 }

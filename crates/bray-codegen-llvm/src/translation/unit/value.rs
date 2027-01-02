@@ -59,7 +59,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 self.read_place(source, place.ty(), "move")
             }
             MirOperand::Constant { value, ty } => self.constant_as(*value, *ty),
-            MirOperand::ConstantTerm { term, .. } => {
+            MirOperand::ConstantTerm { term, ty } => {
                 let value = self
                     .request
                     .mappings()
@@ -67,7 +67,17 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     .expect("checked MIR term operand requires a concrete mapping");
 
                 // The type of the operand can contain parameters. The value has the concrete type.
-                self.constant(value)
+                let mapping = self
+                    .request
+                    .mappings()
+                    .constant(value)
+                    .expect("checked MIR value translation requires an established mapping or value");
+
+                if self.holds_address_of(mapping, *ty) {
+                    self.constant_address(mapping)
+                } else {
+                    self.mapped_constant(mapping)
+                }
             }
         }
     }
@@ -100,7 +110,43 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .constant_with_representation(value, representation)
             .expect("checked MIR value translation requires an established mapping or value");
 
-        self.mapped_constant(mapping)
+        if self.holds_address_of(mapping, representation) {
+            self.constant_address(mapping)
+        } else {
+            self.mapped_constant(mapping)
+        }
+    }
+
+    /// Whether a type stores the address of a constant instead of its value. A borrow of a constant has such a type.
+    fn holds_address_of(&self, constant: &CodegenConstantMapping, ty: bray_symbols::TypeId) -> bool {
+        let Some(CodegenTypeKind::Pointer { target, .. }) = self.type_mapping(ty).map(CodegenTypeMapping::kind) else {
+            return false;
+        };
+
+        let leads_to_value = *target == constant.semantic_type();
+
+        assert!(
+            leads_to_value || matches!(constant.data().kind(), ConstantValueKind::NullPointer),
+            "only the address of a constant and a null pointer are constants with the type of a pointer: {constant:?}"
+        );
+
+        leads_to_value
+    }
+
+    /// Returns the address of a constant that lives as long as the program.
+    fn constant_address(
+        &mut self,
+        constant: &CodegenConstantMapping,
+    ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
+        let ty = constant.semantic_type();
+
+        if let ConstantValueKind::String(text) = constant.data().kind() {
+            return self.string_constant(ty, text);
+        }
+
+        let initializer = self.constant_initializer(constant.value(), ty)?;
+
+        Ok(self.constant_global(ty, initializer).into())
     }
 
     pub(super) fn clear_moved_reports(&mut self) -> Result<(), CodegenFailure> {
@@ -278,7 +324,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 self.construct_positional_product(ty, &[real, imaginary])
             }
-            ConstantValueKind::String(text) => self.string_constant(mapping.semantic_type(), ty, text),
+            ConstantValueKind::String(text) => self.string_constant(ty, text),
             ConstantValueKind::Unit | ConstantValueKind::NullPointer => self.zeroed_value(ty, "constant.empty"),
             ConstantValueKind::NullableAbsent => self.construct_nullable_absent(ty),
             ConstantValueKind::NullablePresent(child) => {
@@ -365,40 +411,61 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         value: ConstantValueId,
         ty: bray_symbols::TypeId,
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-        let initializer = crate::mapping::constant::constant_initializer(
+        let initializer = self.constant_initializer(value, ty)?;
+
+        if matches!(initializer, BasicValueEnum::StructValue(initializer) if initializer.is_null()) {
+            return self.zeroed_value(ty, "constant.empty");
+        }
+
+        let global = self.constant_global(ty, initializer);
+
+        self.place_value(global, ty, "constant.aggregate")
+    }
+
+    fn constant_initializer(
+        &mut self,
+        value: ConstantValueId,
+        ty: bray_symbols::TypeId,
+    ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
+        crate::mapping::constant::constant_initializer(
             self.module,
             value,
             ty,
             self.instance.key(),
             self.request.mappings(),
             self.types,
-        )?;
+        )
+    }
 
-        if matches!(initializer, BasicValueEnum::StructValue(initializer) if initializer.is_null()) {
-            return self.zeroed_value(ty, "constant.empty");
-        }
-
+    /// Stores a constant in read-only memory and returns its address. Equal constants share their memory.
+    fn constant_global(
+        &mut self,
+        ty: bray_symbols::TypeId,
+        initializer: BasicValueEnum<'context>,
+    ) -> PointerValue<'context> {
         let alignment = self
             .type_mapping(ty)
             .and_then(CodegenTypeMapping::layout)
             .and_then(|layout| u32::try_from(layout.alignment().get()).ok())
-            .expect("constant aggregates have an established layout");
+            .expect("constants have an established layout");
 
-        let global = self.module.add_global(initializer.get_type(), None, "constant.aggregate");
+        self.types.constant_memory(initializer, alignment, || {
+            let global = self.module.add_global(initializer.get_type(), None, "constant.value");
 
-        global.set_linkage(Linkage::Private);
-        global.set_constant(true);
-        global.set_unnamed_address(UnnamedAddress::Global);
-        global.set_alignment(alignment);
-        global.set_initializer(&initializer);
+            global.set_linkage(Linkage::Private);
+            global.set_constant(true);
+            global.set_unnamed_address(UnnamedAddress::Global);
+            global.set_alignment(alignment);
+            global.set_initializer(&initializer);
 
-        self.place_value(global.as_pointer_value(), ty, "constant.aggregate")
+            global.as_pointer_value()
+        })
     }
 
-    pub(super) fn string_constant(
+    /// Returns the address of a string, which is also how a value of the string type is passed.
+    fn string_constant(
         &mut self,
-        semantic_type: bray_symbols::TypeId,
-        representation: bray_symbols::TypeId,
+        ty: bray_symbols::TypeId,
         text: &str,
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
         let bytes = self.types.context().const_string(text.as_bytes(), false).into();
@@ -407,17 +474,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let name = format!("{identity}.data");
 
         let global = crate::translation::publish_shared_constant(self.module, self.request.target(), &name, bytes);
-
-        let mapping = self
-            .type_mapping(representation)
-            .expect("checked MIR value translation requires an established mapping or value");
-
-        // A borrowed string is the address of a string, and so is the value of an owned one.
-        let ty = match mapping.kind() {
-            CodegenTypeKind::Pointer { .. } => semantic_type,
-            CodegenTypeKind::Aggregate(_) if mapping.behavior() == Some(CodegenTypeBehavior::String) => representation,
-            unexpected => panic!("a string constant is a string or a borrow of one: {unexpected:?}"),
-        };
 
         let value = self.string_value_constant(ty, global.as_pointer_value(), text.len())?.into();
         let name = format!("{identity}.value");

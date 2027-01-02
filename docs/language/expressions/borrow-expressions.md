@@ -43,7 +43,8 @@ type `T`, but the storage of a `T` is not the storage of a `T?`. `&count` with `
 `&i32?` is expected. A local of type `i32?` that is initialized with `count` can be borrowed instead.
 
 [Borrow rules](../ownership-and-borrowing/borrow-rules.md) define borrow compatibility, storage requirements, and
-exclusivity.
+exclusivity. A shared borrow of a literal or another
+[constant value](../ownership-and-borrowing/borrow-rules.md#borrows-of-constant-values) lasts as long as the program.
 
 [Reborrowing and borrow values](../ownership-and-borrowing/reborrowing-and-borrow-values.md) defines copying, movement,
 returning, reborrowing, nesting, and lifetime validity for borrow values.

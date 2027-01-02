@@ -38,6 +38,7 @@ pub struct LoweringInput<'unit> {
     execution_requirements: &'unit [bray_symbols::CallableExecutionRequirement],
     semantic_values: &'unit SemanticValueStore,
     constant_reference_operands: &'unit [(BoundExpressionId, MirOperand)],
+    lasting_constants: &'unit [(StorageIdentityId, MirOperand)],
     runtime_calls: &'unit [(bray_symbols::CallableDefinitionId, bray_runtime_interface::RuntimeAbiRole)],
     present_result_calls: &'unit [bray_symbols::CallableDefinitionId],
     restated_members: &'unit RestatedMembers,
@@ -150,6 +151,7 @@ impl<'unit> LoweringInput<'unit> {
             execution_requirements,
             semantic_values,
             constant_reference_operands,
+            lasting_constants: &[],
             runtime_calls: &[],
             present_result_calls: &[],
             restated_members: const { &RestatedMembers::new() },
@@ -504,6 +506,21 @@ impl<'unit> LoweringInput<'unit> {
             .binary_search_by_key(&expression, |(expression, _)| *expression)
             .ok()
             .map(|index| &self.constant_reference_operands[index].1)
+    }
+
+    /// Adds the address of the value in each temporary storage that lives as long as the program.
+    pub fn with_lasting_constants(mut self, constants: &'unit [(StorageIdentityId, MirOperand)]) -> Self {
+        self.lasting_constants = constants;
+
+        self
+    }
+
+    /// Returns the address of the value in a temporary storage that lives as long as the program.
+    pub(crate) fn lasting_constant(&self, storage: StorageIdentityId) -> Option<&MirOperand> {
+        self.lasting_constants
+            .binary_search_by_key(&storage, |(storage, _)| *storage)
+            .ok()
+            .map(|index| &self.lasting_constants[index].1)
     }
 
     /// Returns the MIR representation category selected for this source unit.

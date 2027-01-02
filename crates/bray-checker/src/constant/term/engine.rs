@@ -15,6 +15,7 @@ use crate::constant::limits::EvaluationBudget;
 use crate::constant::literal::{
     ConstantLiteralError, check_byte_string_literal, normalize_integer_literal, parse_literal,
 };
+use crate::constant::materialization::nonmaterializable_type;
 use crate::diagnostic::{expression_category, expression_span};
 use crate::representation::type_representation;
 use crate::unit::assert_unit_inputs;
@@ -97,22 +98,14 @@ where
                 input.is_definition() && !request.semantic_values().constant_term_is_closed(term);
 
             let checked = if depends_on_arguments {
-                crate::constant::materialization::nonmaterializable_type(
-                    request.context(),
-                    result_type,
-                    &mut diagnostics,
-                )
+                builder.check_constructed_types(root, result_type, &mut diagnostics)
             } else {
-                Ok(None)
+                Ok(())
             };
 
             match checked {
-                Ok(None) => return CheckerOutcome::complete(ConstantForm::Term(term), diagnostics),
-                Ok(Some(ty)) => TermFailure::Source {
-                    expression: root,
-                    diagnostic: ConstantDiagnostic::NonMaterializable(ty),
-                },
-                Err(error) => builder.record_query_failure(error),
+                Ok(()) => return CheckerOutcome::complete(ConstantForm::Term(term), diagnostics),
+                Err(failure) => failure,
             }
         }
         Err(failure) => failure,
@@ -180,6 +173,8 @@ where
     pub(super) input: &'input ConstantTermInput<'types, C::UpstreamError>,
     pub(super) budget: EvaluationBudget,
     pub(super) upstream_failure: Option<C::UpstreamError>,
+    /// The structs and unions that the term constructs.
+    pub(super) constructed: Vec<(BoundExpressionId, TypeId)>,
 }
 
 impl<'view, 'input, 'types, C> TermBuilder<'view, 'input, 'types, C>
@@ -195,7 +190,32 @@ where
             input,
             budget: EvaluationBudget::new(input),
             upstream_failure: None,
+            constructed: Vec::new(),
         }
+    }
+
+    /// Checks that a constant can have the type of the whole term and of each value that the term constructs.
+    fn check_constructed_types(
+        &mut self,
+        root: BoundExpressionId,
+        result_type: TypeId,
+        diagnostics: &mut DiagnosticBag,
+    ) -> Result<(), TermFailure> {
+        let constructed = std::mem::take(&mut self.constructed);
+
+        for (expression, ty) in std::iter::once((root, result_type)).chain(constructed) {
+            let unsupported = nonmaterializable_type(self.request.context(), ty, diagnostics)
+                .map_err(|error| self.record_query_failure(error))?;
+
+            if let Some(ty) = unsupported {
+                return Err(TermFailure::Source {
+                    expression,
+                    diagnostic: ConstantDiagnostic::NonMaterializable(ty),
+                });
+            }
+        }
+
+        Ok(())
     }
 
     fn take_upstream_failure(&mut self) -> C::UpstreamError {
@@ -251,8 +271,8 @@ where
             }
             BoundExpression::Conversion(conversion) => self.build_conversion(expression, *conversion, ty?),
             BoundExpression::Structured(structured) => self.build_structured(expression, structured, ty?),
-            BoundExpression::MemberAccess(member) => self.build_member_projection(expression, member, ty?),
-            BoundExpression::Call(_)
+            // A variant without a payload is constructed by its name alone.
+            BoundExpression::Call(_) | BoundExpression::MemberAccess(_)
                 if matches!(
                     self.input.semantic_selections().expression(expression),
                     Some(SemanticSelection::Operation(SelectedOperation::Construction(_)))
@@ -260,6 +280,7 @@ where
             {
                 self.build_construction(expression, ty?)
             }
+            BoundExpression::MemberAccess(member) => self.build_member_projection(expression, member, ty?),
             BoundExpression::Call(_) => self.build_selected_call(expression),
             BoundExpression::StructConstruction(_)
             | BoundExpression::BoxConstruction(_)
