@@ -513,6 +513,7 @@ impl<'body> BodyPremises<'body> {
                         self.add_defined_operands(*operator, left, right, terms, &mut conditions);
                     }
                     MirOperationKind::Unary { .. } => {}
+                    MirOperationKind::Store { destination, .. } if self.only_keeps_numbers(destination.storage()) => {}
                     _ => kind.for_each_operand(|operand| self.add_fitting(operand, terms, &mut conditions)),
                 }
             }
@@ -531,6 +532,17 @@ impl<'body> BodyPremises<'body> {
         }
 
         conditions
+    }
+
+    /// Whether a storage only keeps a value until the same unit reads it again, as an operand before a later call. A
+    /// condition doesn't hand the value on there. A borrow of the storage would show the value to others.
+    fn only_keeps_numbers(&self, storage: MirStorageId) -> bool {
+        let data = self.unit.storage(storage).expect("a storage belongs to its body");
+
+        data.kind().is_temporary()
+            && !self.unit.operations().iter().any(
+                |operation| matches!(operation.kind(), MirOperationKind::Borrow { place, .. } if place.storage() == storage),
+            )
     }
 
     /// Adds that a number that a condition calculates exactly fits the type of the operand that holds it.
