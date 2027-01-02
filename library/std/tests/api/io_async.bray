@@ -199,7 +199,7 @@ async func exercise_asynchronous_bulk_transfers() -> Result<unit, std.io.IoError
 
     std.testing.assert_equal(&completed_source.calls, &1);
     std.testing.assert_equal(&completed_source.last_request, &8);
-    assert(&destination[..] == &b"\x08\x07\x06\x05\x04\x03\x02\x01"[..]);
+    assert(destination[..] == b"\x08\x07\x06\x05\x04\x03\x02\x01"[..]);
 
     let recovering_sink: AsyncRecoveringWriter =
     {

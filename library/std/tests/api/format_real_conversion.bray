@@ -187,7 +187,7 @@ trusted func assert_binary_real_format(
 
     let length: usize = sink.length();
 
-    assert(&storage[0..length] == expected.as_bytes());
+    assert(storage[0..length] == expected.as_bytes().*);
 }
 
 @test

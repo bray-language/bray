@@ -296,7 +296,7 @@ trusted func fixed_formatting_uses_borrowed_storage()
     let length: usize = sink.length();
 
     std.testing.assert_equal(&length, &8);
-    assert(&storage[..] == &expected[..]);
+    assert(storage[..] == expected[..]);
 }
 
 @test
@@ -458,7 +458,7 @@ trusted func wide_integers_keep_the_zeroes_between_their_digits()
     let formatted: &[u8] = sink.as_slice();
 
     std.testing.assert_equal(&formatted.length(), &129);
-    assert(&formatted[..2] == "-1".as_bytes());
+    assert(formatted[..2] == "-1".as_bytes().*);
 
     for digit in formatted[2..]
     {

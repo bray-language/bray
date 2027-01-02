@@ -176,7 +176,7 @@ func reading_lines_and_bytes_can_be_mixed() -> Result<unit, std.io.IoError>
 
     assert_line(reader.read_line(), "size");
     try reader(std.io.Reader).read_exact(&mut number[..]);
-    assert(&number[..] == &b"1234"[..]);
+    assert(number[..] == b"1234"[..]);
 
     let rest: std.collection.List<u8> = try reader(std.io.Reader).read_all();
 
@@ -223,7 +223,7 @@ func pieces_of_every_size_pass_a_small_buffer() -> Result<unit, std.io.IoError>
     for size in 0 as usize..11
     {
         try reader(std.io.Reader).read_exact(&mut piece[0..size]);
-        assert(&piece[0..size] == &content[start..start + size]);
+        assert(piece[0..size] == content[start..start + size]);
         start += size;
     }
 

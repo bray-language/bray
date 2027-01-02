@@ -110,7 +110,7 @@ internal struct Reader
 
         if self.fault matches none
         {
-            if &bytes[start..self.offset] != magic
+            if bytes[start..self.offset] != magic.*
             {
                 self.fail(UnexpectedMagic);
             }

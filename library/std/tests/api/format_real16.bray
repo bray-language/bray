@@ -27,5 +27,5 @@ func optional_real_and_complex_formatting_use_the_canonical_sink()
 
     let length: usize = sink.length();
 
-    assert(&storage[0..length] == "1.501.5-2.25i1.5+2.25i".as_bytes());
+    assert(storage[0..length] == "1.501.5-2.25i1.5+2.25i".as_bytes().*);
 }
