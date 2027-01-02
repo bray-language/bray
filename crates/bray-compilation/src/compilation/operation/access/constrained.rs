@@ -183,14 +183,14 @@ impl Compilation {
         self.resolve_constrained_trait_member_operation(site, receiver_type, application, member, &[], diagnostics)
     }
 
-    /// Selects a member of a trait that a constraint gives to one of the receiver's types. With `needs_innermost`, it
-    /// selects nothing when no constraint gives the innermost type such a member, because an implementation can.
+    /// Selects a member of a trait that a constraint gives to one of the receiver's types. `precedes_implementations` is
+    /// set before the search for implementations. It then selects nothing where an implementation can fit better.
     pub(super) fn resolve_constrained_member_operation(
         &self,
         site: &OperationSite<'_, '_>,
         semantics: &bray_bound_tree::CheckedExpressionSemantics,
         (receiver, subjects): (BoundExpressionId, &[TypeId]),
-        needs_innermost: bool,
+        precedes_implementations: bool,
         name: &SymbolName,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<SemanticResolution>, FactQueryError> {
@@ -204,7 +204,8 @@ impl Compilation {
         let names_type = unit.view().is_compile_time_qualifier(receiver, Some(semantics.selections()));
 
         let mut inaccessible = DiagnosticBag::new();
-        let mut found: Option<(TypeId, Vec<_>)> = None;
+        let mut accepted = None;
+        let mut rejected: Option<(TypeId, Vec<_>)> = None;
 
         // The member belongs to the innermost type for which receiver matching accepts it. If it accepts none, the
         // innermost one stays, so that the call can say what is wrong.
@@ -212,7 +213,7 @@ impl Compilation {
             let matches = constrained_members(site, subject, &constraints, name, names_type, &mut inaccessible)?;
 
             if matches.is_empty() {
-                if needs_innermost && found.is_none() {
+                if precedes_implementations && rejected.is_none() {
                     break;
                 }
 
@@ -233,17 +234,21 @@ impl Compilation {
             }
 
             if !fitting.is_empty() {
-                found = Some((subject, fitting));
+                accepted = Some((subject, fitting));
 
                 break;
             }
 
-            if found.is_none() {
-                found = Some((subject, matches));
+            if rejected.is_none() {
+                rejected = Some((subject, matches));
             }
         }
 
-        let Some((receiver_type, matches)) = found else {
+        if precedes_implementations && accepted.is_none() && rejected.is_some() {
+            return Ok(None);
+        }
+
+        let Some((receiver_type, matches)) = accepted.or(rejected) else {
             *diagnostics = diagnostics.merged(&inaccessible);
 
             return Ok(None);

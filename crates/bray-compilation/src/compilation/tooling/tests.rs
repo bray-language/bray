@@ -712,6 +712,22 @@ fn member_completion_names(compilation: &crate::Compilation, position: TextSize)
 }
 
 #[test]
+fn member_completion_offers_what_a_constraint_gives_to_a_borrow() {
+    let source = r#"
+        module app;
+
+        trait Named { func name() -> i32; }
+
+        func read<T>(pos value: &T) -> i32 with(&T: Named) { return value.name(); }
+    "#;
+
+    assert_eq!(
+        member_completion_names(&compilation(source), position(source, "name();")),
+        Some(vec![String::from("name")])
+    );
+}
+
+#[test]
 fn member_completion_after_a_type_name_offers_what_selection_accepts() {
     let source = "module app;\nunion Shape\n{\n    Circle(radius: i32);\n    Empty;\n}\nfunc main()\n{\n    let s: Shape = Shape.\n}\n";
     let compilation = compilation(source);

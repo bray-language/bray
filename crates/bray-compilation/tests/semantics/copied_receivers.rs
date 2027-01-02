@@ -320,6 +320,24 @@ fn a_consuming_call_through_a_borrow_uses_the_implementation_for_the_copyable_va
 }
 
 #[test]
+fn an_implementation_for_the_borrow_serves_a_constrained_value_without_a_copy() {
+    const DECLARATIONS: &str = r"
+        module app;
+
+        trait Which { type Output; consume func which() -> Output; }
+
+        impl &U(Which) { type Output = bool; consume func which() -> bool { return true; } }
+    ";
+
+    for function in [
+        "func run<T>(pos value: &T) -> bool with(T: Which) { return value.which(); }",
+        "func run<T>(pos value: &T) -> T(Which).Output with(T: Which, T: Copyable) { return value.which(); }",
+    ] {
+        assert_eq!(source_errors(&format!("{DECLARATIONS}\n{function}")), [], "{function}");
+    }
+}
+
+#[test]
 fn a_loop_over_a_borrowed_array_lends_its_elements() {
     for function in [
         "func run(pos numbers: &[i32; 3]) { for number in &numbers.* { let lent: &i32 = number; _ = lent; } }",
