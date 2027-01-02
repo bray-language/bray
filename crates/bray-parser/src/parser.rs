@@ -38,4 +38,5 @@ pub use entry::{
     SyntaxTreeResult, TypeExpressionFragmentSyntaxResult, parse_compilation_unit, parse_declaration_fragment,
     parse_source_unit, parse_source_unit_in_parts, parse_type_expression_fragment,
 };
+pub(crate) use expression::{GENERIC_ARGUMENT_LIST_FOLLOWERS, binding_strength, is_assignment_operator};
 pub use pieces::RunParts;

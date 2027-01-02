@@ -510,7 +510,7 @@ trusted internal func copy_windows_directory_name(
 ) -> unit
     requires(
         data.length() >= 76,
-        (units < 260),
+        units < 260,
         capacity >= 520,
         trusted core.memory.valid_write<u8>(pointer = destination, count = capacity),
     )

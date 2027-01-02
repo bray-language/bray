@@ -231,7 +231,8 @@ func transfer<Source, Destination>(
 }
 ```
 
-The formatter keeps the tokens of a file, their order, and most of the blank lines. A string literal over several lines
+The formatter keeps the tokens of a file, their order, and most of the blank lines. Only
+[unnecessary parentheses](#statements-and-expressions) go. A string literal over several lines
 moves with the line that it starts on, which does not change its value. The rest of this section covers what
 it leaves to you.
 
@@ -265,6 +266,10 @@ Do not add a semicolon after a block-shaped expression used directly as a block 
 
 Prefer early returns when they keep the successful path clear. Avoid unnecessary nested conditionals when combining
 conditions or using `else if` preserves evaluation order, scope, lifecycle behavior, and comments.
+
+Put parentheses around a part of an operation when they help a reader to see what applies first, as in
+`(a && b) || c`. The formatter keeps those. It removes parentheses around a whole expression or a single value, as in
+`return (value);` and `if (ready)`.
 
 Use an unqualified union variant when the expected type makes the union unambiguous, such as `return Ok(value);`. Use an
 explicit path such as `Result.Ok(value)` when context does not determine the union or the qualification materially
@@ -329,7 +334,7 @@ remain appropriate when their meaning is obvious from the operation and surround
 `brayfmt` owns mechanical source layout. It does not rename declarations, reorganize modules, reorder conceptually
 significant declarations, or make semantic API decisions.
 
-An explicitly enabled syntax rewrite may change syntax only when it can prove that program behavior, scope, lifecycle
+A syntax rewrite may change syntax only when it can prove that program behavior, scope, lifecycle
 behavior, control flow, and comment ownership remain unchanged. If the proof is unavailable, the formatter leaves the
 source unchanged.
 

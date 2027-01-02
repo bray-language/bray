@@ -3701,6 +3701,9 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplatePart::Arg(DiagnosticArgName::TokenText),
             MessageTemplatePart::Text(" applies to the result of the whole operation, not only to its left side"),
         ]),
+        DiagnosticKind::BindingUnnecessaryParentheses => {
+            MessageTemplate::new(&[MessageTemplatePart::Text("unnecessary parentheses")])
+        }
         DiagnosticKind::BindingGenericApplicationRequiresName => {
             MessageTemplate::new(BINDING_GENERIC_APPLICATION_REQUIRES_NAME)
         }
@@ -3900,6 +3903,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::ModuleDependencyRequiresUsing
         | DiagnosticNoteKind::RemoveUnusedUsing
         | DiagnosticNoteKind::DiscardUnreadVariable
+        | DiagnosticNoteKind::RemoveUnnecessaryParentheses
         | DiagnosticNoteKind::RemoveUnreadStore
         | DiagnosticNoteKind::ImportImplementation
         | DiagnosticNoteKind::StandardLibraryDependencyRequired
@@ -4388,6 +4392,9 @@ const fn module_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         }
         DiagnosticNoteKind::RemoveUnusedUsing => MessageTemplate::new(NOTE_REMOVE_UNUSED_USING),
         DiagnosticNoteKind::DiscardUnreadVariable => MessageTemplate::new(NOTE_DISCARD_UNREAD_VARIABLE),
+        DiagnosticNoteKind::RemoveUnnecessaryParentheses => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "`bray fmt` removes unnecessary parentheses in the whole package",
+        )]),
         DiagnosticNoteKind::RemoveUnreadStore => MessageTemplate::new(NOTE_REMOVE_UNREAD_STORE),
         DiagnosticNoteKind::ImportImplementation => MessageTemplate::new(NOTE_IMPORT_IMPLEMENTATION),
         DiagnosticNoteKind::StandardLibraryDependencyRequired => {
