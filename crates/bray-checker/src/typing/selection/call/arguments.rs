@@ -153,8 +153,10 @@ where
             parameter,
             ordinal,
             conversion,
-            // Nothing is lent when the argument never returns.
-            reborrow: if is_never(request, actual) {
+            // Nothing is lent when the argument never returns or has an unknown type.
+            reborrow: if is_never(request, actual)
+                || matches!(request.semantic_values().type_data(actual.ty()), TypeData::Error)
+            {
                 None
             } else {
                 parameter_borrows.map_or_else(

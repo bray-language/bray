@@ -453,6 +453,22 @@ fn an_error_in_a_named_function_is_not_reported_for_the_call_too() {
     );
 }
 
+#[test]
+fn an_argument_of_an_unknown_type_for_a_borrowed_parameter_adds_no_error() {
+    assert_eq!(
+        source_errors(
+            "module app;
+            struct Row { part: Missing; }
+            func read(pos part: &[Missing]) {}
+            func caller(pos row: &Row) { read(row.part); }"
+        ),
+        [
+            (DiagnosticKind::BindingUnresolvedName, "Missing".to_owned()),
+            (DiagnosticKind::BindingUnresolvedName, "Missing".to_owned())
+        ]
+    );
+}
+
 /// Returns each pair of a first and a second value, and the same pair the other way round.
 fn in_both_orders<'value>(
     first: &'value [&'value str],
