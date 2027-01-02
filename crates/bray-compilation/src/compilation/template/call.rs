@@ -64,7 +64,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
             // An iterator is its own cursor, also when it is a borrow.
             let value = if hook == bray_compiler_known::ImplementationHook::IteratorIterate {
-                self.expression(receiver.expression())?
+                self.receiver_input(receiver)?
             } else {
                 self.operand(receiver.expression())?
             };

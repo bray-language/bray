@@ -616,7 +616,8 @@ instead.
 
 Copying from a path expression requires the reached type to satisfy the copy contract.
 
-Consuming through a path expression requires ownership of the reached value.
+Consuming through a path expression requires ownership of the reached value, unless the reached type is copied
+instead.
 
 Moving a field or payload through a path expression can partially move the containing value.
 

@@ -105,8 +105,8 @@ Trait implementation participation for type-form subjects follows
 
 ```bray
 values.iterate()        // checks implementations for Vec<T>
-(&values).iterate()     // checks implementations for &Vec<T>
-(&mut values).iterate() // checks implementations for &mut Vec<T>
+(&values).iterate()     // also checks implementations for &Vec<T>
+(&mut values).iterate() // also checks implementations for &mut Vec<T>
 ```
 
 A method call selects exactly one method through [receiver matching](#receiver-matching), argument mapping,

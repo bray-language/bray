@@ -1450,15 +1450,16 @@ line(Limited<3>).limit() // N is 3
 Inside an implementation, a member that is selected on `Self` belongs to the trait application that the implementation
 fulfills.
 
-Trait implementations for type-form subjects participate in method resolution only when the receiver expression has
-that exact receiver type.
+Trait implementations for type-form subjects participate in method resolution when
+[receiver matching](../expressions/method-call-expressions.md#receiver-matching) accepts the receiver expression for
+that subject.
 
 Method resolution does not create a shared borrow or mutable borrow solely to search for a type-form implementation.
 
 ```bray
 values.iterate()        // checks implementations for Vec<T>
-(&values).iterate()     // checks implementations for &Vec<T>
-(&mut values).iterate() // checks implementations for &mut Vec<T>
+(&values).iterate()     // also checks implementations for &Vec<T>
+(&mut values).iterate() // also checks implementations for &mut Vec<T>
 ```
 
 Expression forms that define their own access mode can create the relevant borrow before method resolution according to

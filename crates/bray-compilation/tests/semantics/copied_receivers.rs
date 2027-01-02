@@ -207,6 +207,57 @@ fn a_constant_uses_a_copy_of_the_receiver() {
 }
 
 #[test]
+fn a_constant_iterates_a_copy_of_a_borrowed_iterator() {
+    for borrow in ["&", "&mut "] {
+        let source = |expected: i32| {
+            format!(
+                r"
+                    module app;
+
+                    @parts(Copyable)
+                    struct Countdown {{ mut left: i32; }}
+
+                    impl Countdown(Iterator)
+                    {{
+                        type Element = i32;
+
+                        mut func next() -> i32? {{ return none; }}
+                    }}
+
+                    const func through(pos cursor: {borrow}Countdown) -> i32
+                    {{
+                        let mut copied = cursor.iterate();
+
+                        copied.left = 8;
+
+                        return copied.left ^ cursor.left;
+                    }}
+
+                    const func run() -> i32
+                    {{
+                        let mut cursor = Countdown {{ left = 3 }};
+
+                        return through({borrow}cursor);
+                    }}
+
+                    const VALUE: i32 = run();
+
+                    func check() -> i32 ensures(result == {expected}) {{ return VALUE; }}
+                "
+            )
+        };
+
+        assert_eq!(source_errors(&source(11)), [], "{borrow}");
+
+        assert_eq!(
+            source_errors(&source(0)).into_iter().map(|(kind, _)| kind).collect::<Vec<_>>(),
+            [DiagnosticKind::CheckingPostconditionNotProven],
+            "{borrow}"
+        );
+    }
+}
+
+#[test]
 fn a_consuming_call_through_a_borrow_uses_the_implementation_for_the_copyable_value() {
     const TRAITS: &str = r"
         module app;
