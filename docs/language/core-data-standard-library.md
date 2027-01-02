@@ -492,6 +492,9 @@ cancellation.
 `assert_equal` borrows two values of a type that can be compared and printed. When they differ, it fails the test and
 shows both. A text is shown in quotes.
 
+The failure of a helper names the expression that called the helper, as
+[`@track_caller`](declarations/directives.md#panics-that-name-the-caller) describes.
+
 `std.testing.fail` evaluates its borrowed message once and ends the current test with an explicit failure at the call
 source. It requires no I/O capability and writes no stream output. Outside a test root, it panics with the owned failure
 payload and never returns. Ordinary `assert` remains the primary assertion expression. Reporting does not reevaluate its

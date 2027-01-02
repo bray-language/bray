@@ -1,9 +1,9 @@
+mod build_modes;
 mod built_fixture;
 mod core;
 mod determinism;
 mod fixtures;
 mod hello;
-mod index_checks;
 mod libraries;
 mod nullable;
 mod provider;

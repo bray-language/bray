@@ -153,6 +153,7 @@ impl TimestampAdd = Timestamp(Add<Duration>)
 {
     type Output = Timestamp;
 
+    @track_caller
     func add(pos rhs: &Duration) -> Timestamp
     {
         return match self.checked_add(rhs.*)
@@ -168,6 +169,7 @@ impl TimestampSubtractDuration = Timestamp(Subtract<Duration>)
 {
     type Output = Timestamp;
 
+    @track_caller
     func subtract(pos rhs: &Duration) -> Timestamp
     {
         return match self.checked_earlier(rhs.*)
@@ -184,6 +186,7 @@ impl TimestampSubtractTimestamp = Timestamp(Subtract<Timestamp>)
 {
     type Output = Duration;
 
+    @track_caller
     func subtract(pos rhs: &Timestamp) -> Duration
     {
         return match self.checked_time_since(rhs.*)

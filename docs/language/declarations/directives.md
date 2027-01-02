@@ -52,14 +52,16 @@ Language-defined directives include:
 - `@layout(...)`,
 - `@parts(...)`,
 - `@thread_local`,
-- `@tag(...)`.
+- `@tag(...)`,
+- `@track_caller`.
 
 Module directives are defined in [Modules and packages](../modules-and-packages.md).
 
 Callable ABI, linking, symbols, extern-related directives, target directives, and layout directives are defined in
 [Targets, layout, ABI, and raw memory](../targets-layout-abi-and-raw-memory.md).
 
-The `@parts(...)` directive is defined [below](#traits-from-the-parts-of-a-type).
+The `@parts(...)` directive is defined [below](#traits-from-the-parts-of-a-type), and so is
+[`@track_caller`](#panics-that-name-the-caller).
 
 The thread-local storage directive is defined in [Static storage declarations](static-storage-declarations.md).
 
@@ -281,6 +283,49 @@ impl DescribedParts = T(Described)
     }
 }
 ```
+
+## Panics that name the caller
+
+The `@track_caller` directive stands above a function, a method or a constructor with a body. When the callable raises a
+panic, the panic report names the expression that called it instead of the place inside its body:
+
+```bray
+@track_caller
+func share(pos sacks: u32, pos carts: u32) -> u32
+{
+    if carts == 0
+    {
+        panic("sacks can't be shared without a cart");
+    }
+
+    return sacks / carts;
+}
+
+func load()
+{
+    // The panic report names this call.
+    _ = share(12, 0);
+}
+```
+
+A callable raises the panics of its own panic expressions, assertions and failed checks, such as an overflow or the
+failed requirement of a call in its body. A panic that another callable raises keeps its place, also when it propagates
+through a callable with `@track_caller`. When that other callable has the directive too, its panics count as raised by
+the callable that calls it. They then name the first caller without the directive.
+
+An operator calls the method that it selects, so the report names the operator expression. When an `async` callable has
+the directive, the report names its call if the operand of an `await` expression is that call. Otherwise, the report
+names the place inside the body.
+
+The report also names the place inside the body when the call doesn't name the callable itself. This applies to a call
+through a callable value or a trait view, and to a call of a trait member where a generic argument decides the
+implementation.
+
+The directive only changes the place that a panic report names. It isn't part of the callable's type, and it changes
+neither the message of the panic nor how the panic propagates.
+
+It can't stand above a declaration without a body, a trait member, a lifecycle member or a lambda expression. It can't
+be combined with `@entrypoint` or `@test`, because no expression calls such a function.
 
 ## Navigation
 

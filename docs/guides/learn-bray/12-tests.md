@@ -119,7 +119,7 @@ Running 1 test
    × Failed                0 passed, 1 failed                   5.974 ms
 ```
 
-Above the last line, Bray also tells you what went wrong: `expected 4, but found 3`.
+Above the last line, Bray also tells you what went wrong, and in which line of the test: `expected 4, but found 3`.
 
 Always do that once with a new test. A test that can't fail is worse than no test, because it makes you feel good. Change it back to `3`.
 

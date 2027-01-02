@@ -137,7 +137,7 @@ pub fn propagated_slots(unit: &MirUnit) -> Option<BTreeSet<MirStorageId>> {
                     MirValueOrigin::BlockParameter(block) => block,
                     // A fresh panic owns no slot, like an empty report.
                     MirValueOrigin::Operation(operation)
-                        if matches!(unit.operation(operation)?.kind(), MirOperationKind::PanicReport(_)) =>
+                        if matches!(unit.operation(operation)?.kind(), MirOperationKind::PanicReport { .. }) =>
                     {
                         continue;
                     }

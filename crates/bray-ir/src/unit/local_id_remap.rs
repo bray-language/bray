@@ -73,6 +73,7 @@ pub(super) fn remap_operation(operation: &mut MirOperationKind, mappings: &impl 
         MirOperationKind::Borrow { place, .. }
         | MirOperationKind::SliceLength(place)
         | MirOperationKind::ReportPanic { report: place, .. }
+        | MirOperationKind::PlacePanic { report: place, .. }
         | MirOperationKind::ReleaseBuffer { place, .. }
         | MirOperationKind::ReleaseOwnedStorage { place, .. }
         | MirOperationKind::Destroy { place, .. }
@@ -128,7 +129,7 @@ pub(super) fn remap_operation(operation: &mut MirOperationKind, mappings: &impl 
                 operand.remap_local_ids(mappings);
             }
         }
-        MirOperationKind::PanicReport(cause) => remap_panic_cause(cause, mappings),
+        MirOperationKind::PanicReport { cause, .. } => remap_panic_cause(cause, mappings),
         MirOperationKind::Async(operation) => remap_async_operation(operation, mappings),
         MirOperationKind::Host(MirHostOperation::MaterializeStatic { place }) => {
             place.remap_local_ids(mappings);

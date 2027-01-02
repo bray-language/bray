@@ -5,7 +5,7 @@ use bray_base::{NonEmptySharedStr, StableDigestHasher};
 use bray_declarations::SyntaxAnchor;
 
 use bray_bound_tree::BoundUnitKey;
-use bray_ir::{MirBlockKind, MirOperationKind, MirSourceAnchor, MirStorageKind, MirUnit, MirUnitKind, MirValueOrigin};
+use bray_ir::{MirBlockKind, MirSourceAnchor, MirStorageKind, MirUnit, MirUnitKind, MirValueOrigin};
 use bray_source::DocumentPosition;
 use bray_symbols::{
     AnySymbolId, ConstantTermId, ConstantValueId, GenericSubstitutionId, ImplementationInstanceId,
@@ -185,7 +185,7 @@ fn encode_unit<C: ExecutableTemplateEncodeContext>(
 
         encoder.operation(operation.kind())?;
 
-        if document.is_some() && matches!(operation.kind(), MirOperationKind::PanicReport(_)) {
+        if document.is_some() && operation.kind().names_its_place() {
             let position = encoder
                 .source_position(operation.source())
                 .expect("all reports of a source body have a position")
@@ -281,7 +281,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         // The clone shares the name of the file.
         unit.operations()
             .iter()
-            .find(|operation| matches!(operation.kind(), MirOperationKind::PanicReport(_)))
+            .find(|operation| operation.kind().names_its_place())
             .and_then(|operation| self.source_position(operation.source()))
             .map(|position| position.document().clone())
     }

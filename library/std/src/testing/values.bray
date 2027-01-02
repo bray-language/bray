@@ -4,6 +4,7 @@ using core.format;
 using internal core.format;
 
 /// Fails the current test when two values differ, and shows both.
+@track_caller
 func assert_equal<T>(pos actual: &T, pos expected: &T)
     with(T: Equatable<T>, T: core.format.Format<core.format.TextSink>)
 {
@@ -21,6 +22,7 @@ func assert_equal<T>(pos actual: &T, pos expected: &T)
 /// Returns the successful value. When the result is an error, fails the current test and shows the error.
 ///
 /// Use `match` for an error that can't be printed.
+@track_caller
 func assert_ok<T, E>(pos result: Result<T, E>) -> T
     with(E: core.format.Format<core.format.TextSink>)
     when(result matches Error(_))
@@ -38,6 +40,7 @@ func assert_ok<T, E>(pos result: Result<T, E>) -> T
     }
 }
 
+@track_caller
 internal func fail_with_text(pos start: &string, pos first: &string, pos middle: &string, pos second: &string) -> never
 {
     fail(&f"{start}{first}{middle}{second}".to_string());

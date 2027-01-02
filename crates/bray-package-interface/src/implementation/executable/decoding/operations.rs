@@ -4,8 +4,8 @@ use bray_bound_tree::{
 use bray_ir::{
     MirAggregate, MirAggregateKind, MirAnonymousCallableReference, MirBinaryOperator, MirConstruction,
     MirConstructionInput, MirElementOperation, MirElements, MirExecutableTemplateId, MirImportedExecutableKey,
-    MirNumericConversionKind, MirOperationKind, MirPanicCause, MirStoreKind, MirTextOperation, MirTextOperationKind,
-    MirUnaryOperator,
+    MirNumericConversionKind, MirOperationKind, MirPanicCause, MirPanicPlace, MirStoreKind, MirTextOperation,
+    MirTextOperationKind, MirUnaryOperator,
 };
 use bray_symbols::SymbolOrdinal;
 
@@ -134,7 +134,16 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             11 => Ok(MirOperationKind::Call(Box::new(self.call()?))),
             12 => Ok(MirOperationKind::Memory(Box::new(self.memory_operation()?))),
             13 => Ok(MirOperationKind::Text(self.text_operation()?)),
-            14 => Ok(MirOperationKind::PanicReport(self.panic_cause()?)),
+            14 => Ok(MirOperationKind::PanicReport {
+                cause: self.panic_cause()?,
+                place: self.panic_place()?,
+            }),
+            37 => Ok(MirOperationKind::PlacePanic {
+                report: self.place()?,
+                call: read_bool(&mut self.reader, ExecutableTemplateField::PanicPlace)?
+                    .then(|| self.panic_place())
+                    .transpose()?,
+            }),
             28 => Ok(MirOperationKind::ReleaseBuffer {
                 place: self.place()?,
                 collection: self.cleanup_collection()?.map(Box::new),
@@ -504,6 +513,16 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             0 => Ok(MirPanicCause::Message(self.operand()?)),
             1 => Ok(MirPanicCause::Assertion(self.optional_operand()?)),
             2 => Ok(MirPanicCause::ExplicitTestFailure(self.operand()?)),
+            other => Err(unknown_tag(field, other)),
+        }
+    }
+
+    fn panic_place(&mut self) -> Result<MirPanicPlace, ExecutableTemplateDecodeError> {
+        let field = ExecutableTemplateField::PanicPlace;
+
+        match read_number(&mut self.reader, field)? {
+            0 => Ok(MirPanicPlace::Own),
+            1 => Ok(MirPanicPlace::Caller),
             other => Err(unknown_tag(field, other)),
         }
     }

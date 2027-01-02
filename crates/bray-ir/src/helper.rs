@@ -173,7 +173,7 @@ impl MirOperationKind {
             }
             Self::Memory(memory) => collect_memory_helpers(memory, &mut helpers),
             Self::Text(operation) => collect_text_helpers(operation, &mut helpers),
-            Self::PanicReport(_) => helpers.push(MirHelperReference::PanicReport),
+            Self::PanicReport { .. } => helpers.push(MirHelperReference::PanicReport),
             Self::Call(call) => {
                 if let crate::MirCallTarget::DefaultValue { provider, .. } = call.target() {
                     helpers.push(MirHelperReference::DefaultValue(*provider));
@@ -216,6 +216,7 @@ impl MirOperationKind {
             }
             Self::SuppressReport { .. }
             | Self::ReportPanic { .. }
+            | Self::PlacePanic { .. }
             | Self::Store { .. }
             | Self::Borrow { .. }
             | Self::SliceLength(_)

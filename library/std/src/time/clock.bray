@@ -107,6 +107,7 @@ impl InstantAdd = Instant(Add<Duration>)
 {
     type Output = Instant;
 
+    @track_caller
     func add(pos rhs: &Duration) -> Instant
     {
         return match self.checked_add(rhs.*)
@@ -122,6 +123,7 @@ impl InstantSubtractDuration = Instant(Subtract<Duration>)
 {
     type Output = Instant;
 
+    @track_caller
     func subtract(pos rhs: &Duration) -> Instant
     {
         return match self.checked_subtract(rhs.*)
@@ -137,6 +139,7 @@ impl InstantSubtractInstant = Instant(Subtract<Instant>)
 {
     type Output = Duration;
 
+    @track_caller
     func subtract(pos rhs: &Instant) -> Duration
     {
         return self.time_since_start() - rhs.time_since_start();

@@ -3,7 +3,8 @@ use bray_syntax::{ConstructorMemberModifiersSyntax, SyntaxKind, TypeConstructorM
 use crate::parser::member::body::{MEMBER_ITEM_RECOVERY_KINDS, MEMBER_KEYWORD_RECOVERY_KINDS};
 use crate::parser::state::Parser;
 
-const TYPE_CONSTRUCTOR_MEMBER_START_KINDS: [SyntaxKind; 4] = [
+const TYPE_CONSTRUCTOR_MEMBER_START_KINDS: [SyntaxKind; 5] = [
+    SyntaxKind::AtToken,
     SyntaxKind::PublicKeyword,
     SyntaxKind::InternalKeyword,
     SyntaxKind::ConstKeyword,
@@ -28,6 +29,10 @@ impl Parser {
         let start = self.peek().full_range().start();
 
         let mut builder = TypeConstructorMemberDeclarationSyntax::builder(self.syntax_source(), start);
+
+        while self.at_directive_kind(SyntaxKind::TrackCallerDirective) {
+            builder.push_track_caller_directive(self.parse_track_caller_directive());
+        }
 
         builder.push_constructor_member_modifiers(self.parse_constructor_member_modifiers());
         builder.push_construct_keyword(self.expect(SyntaxKind::ConstructKeyword));
@@ -92,6 +97,7 @@ impl Parser {
         }
 
         self.scan_ahead(|scan| {
+            scan.consume_member_directives_for_scan();
             scan.consume_constructor_member_modifiers_for_scan();
 
             scan.at(SyntaxKind::ConstructKeyword)

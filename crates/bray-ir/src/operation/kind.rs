@@ -33,6 +33,15 @@ pub enum MirPanicCause {
     ExplicitTestFailure(MirOperand),
 }
 
+/// The place in the source that a panic report names.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum MirPanicPlace {
+    /// The place of the operation that writes it.
+    Own,
+    /// The expression that calls the body. The report names the place of the operation until that call fails.
+    Caller,
+}
+
 /// Local cleanup obligations secured by one outgoing reservation.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum MirOutgoingOwner {
@@ -185,7 +194,20 @@ pub enum MirOperationKind {
     /// Perform one compiler-provided UTF-8 text operation.
     Text(MirTextOperation),
     /// Create an owned panic report from one checked failure cause.
-    PanicReport(MirPanicCause),
+    PanicReport {
+        /// The failure that the report describes.
+        cause: MirPanicCause,
+        /// The place that the report names.
+        place: MirPanicPlace,
+    },
+    /// Decide which place the report of a failed call names from here on.
+    PlacePanic {
+        /// The report of the failed call.
+        report: MirPlace,
+        /// For a callee whose panics name its caller, the place that they name from here on. The report of any other
+        /// callee keeps the place that it has.
+        call: Option<MirPanicPlace>,
+    },
     /// Admit this owner's local outgoing records before ownership commits.
     AdmitOutgoing {
         /// Owner whose selected local actions determine the requirement.
@@ -294,6 +316,11 @@ impl MirOperation {
 }
 
 impl MirOperationKind {
+    /// Returns whether the operation can write its own place in the source into a panic report.
+    pub const fn names_its_place(&self) -> bool {
+        matches!(self, Self::PanicReport { .. } | Self::PlacePanic { call: Some(_), .. })
+    }
+
     /// Returns the operand that an operation which runs a callable gives for an input of the callable, where a receiver
     /// comes first: an argument of a call, or an operand of an operation that replaces a call.
     pub fn callable_input(&self, position: u32) -> Option<&MirOperand> {

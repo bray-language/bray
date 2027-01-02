@@ -330,7 +330,15 @@ fn operation_parts(
 
             "text"
         }
-        MirOperationKind::PanicReport(cause) => {
+        MirOperationKind::PlacePanic { report, call } => {
+            parts.place("report", report, context)?;
+            parts.attribute("names", call.map_or("kept", panic_place));
+
+            "place_panic"
+        }
+        MirOperationKind::PanicReport { cause, place } => {
+            parts.attribute("names", panic_place(*place));
+
             match cause {
                 MirPanicCause::Message(message) => parts.operand("message", message, context)?,
                 MirPanicCause::Assertion(message) => {
@@ -382,6 +390,13 @@ fn operation_parts(
     };
 
     Ok(kind)
+}
+
+const fn panic_place(place: bray_ir::MirPanicPlace) -> &'static str {
+    match place {
+        bray_ir::MirPanicPlace::Own => "own",
+        bray_ir::MirPanicPlace::Caller => "caller",
+    }
 }
 
 fn report_suppression_parts(
