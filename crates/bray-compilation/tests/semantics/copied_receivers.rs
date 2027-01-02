@@ -267,7 +267,7 @@ fn a_consuming_call_through_a_borrow_uses_the_implementation_for_the_copyable_va
 #[test]
 fn a_loop_over_a_borrowed_array_lends_its_elements() {
     for function in [
-        "func run(pos numbers: &[i32; 3]) { for number in numbers { let lent: &i32 = number; _ = lent; } }",
+        "func run(pos numbers: &[i32; 3]) { for number in &numbers.* { let lent: &i32 = number; _ = lent; } }",
         "func run(pos numbers: [i32; 3]) { for number in &numbers { let lent: &i32 = number; _ = lent; } }",
         "func run(pos mut numbers: [i32; 3]) { for number in &mut numbers { number.* = 1; } }",
         "func run(pos numbers: &[i32; 3]) -> i32? { let mut cursor = numbers.iterate(); return cursor.next(); }",
