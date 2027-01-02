@@ -15,7 +15,12 @@ using std.testing;
 
 /// Uses a value as the key of a map, and expects to find it again.
 internal func assert_key<Key>(pos key: Key)
-    with(Key: Equatable<Key>, Key: std.hash.Hashable<std.collection.KeyHasher>, Key: std.clone.Cloneable)
+    with(
+        Key: Equatable<Key>,
+        Key: std.hash.Hashable<std.collection.KeyHasher>,
+        Key: std.clone.Cloneable,
+        disposable<Key>(),
+    )
 {
     let map = std.collection.HashMap<Key, i32>.from([(key.clone(), 1)]);
 
