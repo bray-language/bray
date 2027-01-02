@@ -1,5 +1,5 @@
 @target(target.platform.native_threads)
-module bray.standard_library_tests.net_names;
+trusted module bray.standard_library_tests.net_names;
 
 using std.collection;
 using std.io;

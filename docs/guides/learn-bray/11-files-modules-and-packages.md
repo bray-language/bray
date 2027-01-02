@@ -383,6 +383,8 @@ It's a detail of the library. Whoever wrote it may want to change it one day wit
 
 Bray has a door, but not a lock. If you need something internal, you can write `using internal scale.units.POUNDS_PER_KILOGRAM;` at the top of your module. Then it works, and it's your own responsibility. If the next version of the library breaks your program, you can't say that nobody told you. You can do almost anything in Bray. You just can't do it by accident.
 
+One kind of module asks for more. Some libraries contain trusted code, which does things that the compiler can't check. Such code relies on its internal details, and changing them from outside can crash your program. So the details of a `trusted module` are only open to modules that are `trusted` themselves. You don't need that for anything in this guide.
+
 Change the line back before you go on.
 
 ## Check the finished program

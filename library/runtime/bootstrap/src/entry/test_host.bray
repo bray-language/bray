@@ -1,5 +1,5 @@
 @target(target.platform.native_threads)
-internal module bray.runtime.bootstrap.entry.test_host;
+trusted internal module bray.runtime.bootstrap.entry.test_host;
 
 using core.atomic;
 using std.sync;

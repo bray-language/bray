@@ -611,6 +611,14 @@ impl DiagnosticKind {
                     [DiagnosticNoteKind::AcceptTrustedCode]
                 ),
             ),
+            Self::DeclarationInternalUseOutsideTrustedModule => Self::quality_source(
+                &[DeclarationName, ReferencedName],
+                related_note_components!(
+                    &[DeclarationName, ReferencedName],
+                    DiagnosticRelatedLocationKind::OrdinaryModule,
+                    [DiagnosticNoteKind::AddTrustedForInternalUse]
+                ),
+            ),
             Self::DeclarationDuplicateLifecycleSlot => {
                 Self::quality_source(&[], related_components!(&[], DiagnosticRelatedLocationKind::FirstDeclaration))
             }

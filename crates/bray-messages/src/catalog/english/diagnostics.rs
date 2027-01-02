@@ -1767,7 +1767,9 @@ const DECLARATION_TRUSTED_OUTSIDE_TRUSTED_MODULE: &[MessageTemplatePart] = &[
 const DECLARATION_TRUSTED_MODULE_WITHOUT_TRUSTED: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("trusted module "),
     MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
-    MessageTemplatePart::Text(" contains no trusted declaration"),
+    MessageTemplatePart::Text(
+        " contains no trusted declaration and uses no internal declaration of another package's trusted module",
+    ),
 ];
 
 const DECLARATION_TRUSTED_MODULE_NOT_ACCEPTED: &[MessageTemplatePart] = &[
@@ -1775,6 +1777,14 @@ const DECLARATION_TRUSTED_MODULE_NOT_ACCEPTED: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
     MessageTemplatePart::Text(" of package "),
     MessageTemplatePart::Arg(DiagnosticArgName::ActualPackageIdentity),
+];
+
+const DECLARATION_INTERNAL_USE_OUTSIDE_TRUSTED_MODULE: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("only a trusted module can use "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
+    MessageTemplatePart::Text(", because it is internal to the trusted module "),
+    MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
+    MessageTemplatePart::Text(" of another package"),
 ];
 
 const DECLARATION_DUPLICATE_MODIFIER: &[MessageTemplatePart] = &[
@@ -3011,6 +3021,9 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::DeclarationTrustedModuleNotAccepted => {
             MessageTemplate::new(DECLARATION_TRUSTED_MODULE_NOT_ACCEPTED)
         }
+        DiagnosticKind::DeclarationInternalUseOutsideTrustedModule => {
+            MessageTemplate::new(DECLARATION_INTERNAL_USE_OUTSIDE_TRUSTED_MODULE)
+        }
         DiagnosticKind::DeclarationDuplicateModifier => MessageTemplate::new(DECLARATION_DUPLICATE_MODIFIER),
         DiagnosticKind::DeclarationIncompatibleModifiers => MessageTemplate::new(DECLARATION_INCOMPATIBLE_MODIFIERS),
         DiagnosticKind::DeclarationInvalidModifier => MessageTemplate::new(DECLARATION_INVALID_MODIFIER),
@@ -3896,6 +3909,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::ImportImplementation
         | DiagnosticNoteKind::StandardLibraryDependencyRequired
         | DiagnosticNoteKind::AddTrustedToModule
+        | DiagnosticNoteKind::AddTrustedForInternalUse
         | DiagnosticNoteKind::RemoveTrustedFromModule
         | DiagnosticNoteKind::AcceptTrustedCode
         | DiagnosticNoteKind::AcceptUnofficialToolchain
@@ -4356,6 +4370,9 @@ const fn module_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         }
         DiagnosticNoteKind::AddTrustedToModule => MessageTemplate::new(&[MessageTemplatePart::Text(
             "add `trusted` to every header of this module",
+        )]),
+        DiagnosticNoteKind::AddTrustedForInternalUse => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "use a public declaration, or add `trusted` to every header of this module",
         )]),
         DiagnosticNoteKind::RemoveTrustedFromModule => MessageTemplate::new(&[MessageTemplatePart::Text(
             "mark the declaration that needs a trusted capability with `trusted`, or remove `trusted` from every header of this module",

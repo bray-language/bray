@@ -25,6 +25,36 @@ It applies to the acknowledged path and does not silently grant access to unrela
 
 Acknowledgement does not propagate through re-exports.
 
+## Internal declarations of trusted modules
+
+Trusted code relies on what its module keeps internal. Only a [trusted
+module](../modules-and-packages/trusted-modules.md) can use an internal declaration of a trusted module that belongs to
+another package. The use needs its acknowledgement as well. In this example, `storage.arena` is a trusted module:
+
+```bray
+trusted module application;
+
+using storage.arena;
+
+func used_bytes(pos arena: &storage.arena.Arena) -> usize
+{
+    return internal arena.used;
+}
+```
+
+The module that declares the target decides, whichever path reaches it:
+
+- Everything in an internal trusted module counts, and so does the module itself.
+- A member of an internal type counts when the type or the member belongs to a trusted module.
+- A re-export keeps the declaring module.
+- A `using internal` declaration that brings in an internal [trait
+  implementation](../modules-and-packages/using-declarations.md#trait-implementations) of a trusted module uses it.
+
+Generated code, such as the calls behind a template or an implementation from the parts of a type, doesn't count as a
+use.
+
+## Reachability
+
 Module visibility rules are defined in [Module visibility](../modules-and-packages/module-visibility.md).
 
 Function visibility rules are defined in [Visibility and paths](../callables/visibility-and-paths.md).

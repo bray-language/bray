@@ -791,7 +791,7 @@ fn raw_buffer_nullable_views_retain_the_borrowed_owner() {
 #[test]
 fn checked_slice_prefix_addresses_establish_the_exact_extent() {
     let compilation = standard_library_compilation([r#"
-            module app;
+            trusted module app;
 
             using core.memory;
 
@@ -1117,7 +1117,7 @@ fn sparse_hash_table_access_retains_its_owner_and_rejects_removal_while_borrowed
     ] {
         for compilation in [
             standard_library_compilation(sources.into_iter().chain([source])),
-            super::fixtures::execution_consumer(&provider, source),
+            super::fixtures::execution_consumer(&provider, &in_trusted_module(source)),
         ] {
             bray_testing::assert_goal_state_diagnostic_kind(compilation.check_diagnostics(), kind);
         }
@@ -1146,7 +1146,7 @@ fn sparse_hash_table_access_retains_its_owner_and_rejects_removal_while_borrowed
 
     for compilation in [
         standard_library_compilation(sources.into_iter().chain([source])),
-        super::fixtures::execution_consumer(&provider, source),
+        super::fixtures::execution_consumer(&provider, &in_trusted_module(source)),
     ] {
         assert!(
             !compilation.check_diagnostics().has_errors(),
@@ -1154,6 +1154,11 @@ fn sparse_hash_table_access_retains_its_owner_and_rejects_removal_while_borrowed
             compilation.check_diagnostics()
         );
     }
+}
+
+/// The source of another package, which needs a trusted module to use the internal declarations of `std`.
+fn in_trusted_module(source: &str) -> String {
+    source.replace("module app;", "trusted module app;")
 }
 
 #[test]

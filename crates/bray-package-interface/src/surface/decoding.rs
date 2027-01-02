@@ -255,6 +255,7 @@ pub(crate) fn decode_symbols(
 
         let symbol = ImportedSymbolIdentityInput::new(identity, container, place, visibility);
 
+        let symbol = decode_trust(&mut reader, symbol, record_context)?;
         let symbol = decode_field_properties(&mut reader, symbol, record_context)?;
 
         symbols.push(decode_parameter_name(&mut reader, strings, symbol, record_context)?);
@@ -289,6 +290,25 @@ fn decode_parameter_name(
                 .map(|name| symbol.with_parameter_name(name))
                 .ok_or_else(|| malformed(context, InterfaceMalformedCause::InvalidValue { field }))
         }
+        actual => Err(invalid_discriminant(context, field, actual)),
+    }
+}
+
+/// Decodes whether a module is trusted, which only the record of a module has.
+fn decode_trust(
+    reader: &mut WireReader<'_>,
+    symbol: ImportedSymbolIdentityInput,
+    context: InterfaceValidationContext,
+) -> Result<ImportedSymbolIdentityInput, InterfaceValidationError> {
+    if symbol.kind() != SymbolKind::Module {
+        return Ok(symbol);
+    }
+
+    let field = InterfaceValidationField::ModuleTrust;
+
+    match read_number(reader, context, field)? {
+        0 => Ok(symbol),
+        1 => Ok(symbol.with_trust()),
         actual => Err(invalid_discriminant(context, field, actual)),
     }
 }
