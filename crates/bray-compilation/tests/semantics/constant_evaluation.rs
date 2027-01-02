@@ -12,6 +12,7 @@ const DECLARATIONS: &str = r#"
 
     func plain(pos value: u32) -> u32 executes(pure, total) { return value; }
     const func unchanged(pos value: u32) -> u32 { return value; }
+    const func both(pos left: u32, pos right: u32) -> u32 { return left ^ right; }
     const func observed(pos value: &u32) -> u32 { return value.*; }
     const func left(pos pair: &Pair) -> u32 { return pair.left; }
 "#;
@@ -199,6 +200,7 @@ fn exact_numbers_must_fit_where_a_condition_hands_them_on() {
             func large(pos value: u32) requires(unchanged(value + 1) == 1) {}
             func small(pos value: u32) requires(unchanged(value - 1) == 1) {}
             func chosen(pos value: u32) requires(value < 10) requires(unchanged(value + 1) == 1) {}
+            func held(pos value: u32) requires(both(value * 1000, unchanged(value)) > 0) {}
             func compared(pos value: u32) requires(value + 1 > 0) {}
             func before(pos value: u32) requires(value * 1000 + unchanged(value) > 0) {}
             func shown(pos value: u32) requires(observed(&(value + 1)) + unchanged(value) > 0) {}
@@ -207,6 +209,7 @@ fn exact_numbers_must_fit_where_a_condition_hands_them_on() {
         &[
             "requires(unchanged(value + 1) == 1)",
             "requires(unchanged(value - 1) == 1)",
+            "requires(both(value * 1000, unchanged(value)) > 0)",
             "requires(observed(&(value + 1)) + unchanged(value) > 0)",
         ],
     );
