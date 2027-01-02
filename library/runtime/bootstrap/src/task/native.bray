@@ -24,6 +24,7 @@ trusted internal func admit(pos execution: &bray.runtime.bootstrap.execution.Ref
         trusted retained_option(owner = &result),
         trusted resolution_owner_option(owner = &result)
     )
+    borrows()
 {
     let mut prepared = nothing_prepared();
 

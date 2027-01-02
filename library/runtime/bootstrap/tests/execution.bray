@@ -1,0 +1,46 @@
+@target(target.platform.native_threads)
+trusted module bray.runtime.bootstrap.tests.execution;
+
+using internal bray.runtime.bootstrap.tests.task_cell;
+using internal bray_runtime_bootstrap.bray.runtime.bootstrap.execution;
+using internal bray_runtime_bootstrap.bray.runtime.bootstrap.task;
+
+// The last reference to a task ends the execution, whose memory the cell of the task is part of.
+@test
+trusted func an_execution_lasts_until_its_last_task_is_forgotten()
+{
+    let tasks = bray.runtime.bootstrap.tests.task_cell.execution();
+    let first = trusted bray.runtime.bootstrap.tests.task_cell.task(&tasks);
+    let second = trusted bray.runtime.bootstrap.tests.task_cell.task(&tasks);
+    let first_observer = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.duplicate_reference(&first);
+    let second_observer = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.duplicate_reference(&second);
+
+    trusted bray.runtime.bootstrap.tests.task_cell.end_task(first);
+    trusted bray.runtime.bootstrap.tests.task_cell.end_task(second);
+    trusted bray.runtime.bootstrap.tests.task_cell.close(tasks);
+    trusted bray.runtime.bootstrap.tests.task_cell.release_task(first_observer);
+
+    assert(!trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.cancellation_observable(&second_observer));
+
+    trusted bray.runtime.bootstrap.tests.task_cell.release_task(second_observer);
+}
+
+// Each round leaves the execution without tasks, and the next one uses it again.
+@test
+trusted func an_execution_without_tasks_takes_new_ones()
+{
+    let tasks = bray.runtime.bootstrap.tests.task_cell.execution();
+
+    for _ in 0..100
+    {
+        let first = trusted bray.runtime.bootstrap.tests.task_cell.task(&tasks);
+        let second = trusted bray.runtime.bootstrap.tests.task_cell.task(&tasks);
+
+        assert(!bray_runtime_bootstrap.bray.runtime.bootstrap.task.same_task(&first, &second));
+
+        trusted bray.runtime.bootstrap.tests.task_cell.end_task(first);
+        trusted bray.runtime.bootstrap.tests.task_cell.end_task(second);
+    }
+
+    trusted bray.runtime.bootstrap.tests.task_cell.close(tasks);
+}
