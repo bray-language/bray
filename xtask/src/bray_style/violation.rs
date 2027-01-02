@@ -8,15 +8,17 @@ pub(super) enum Rule {
     FileTooLarge,
     ImportOrder,
     ModuleRoot,
+    SharedState,
 }
 
 impl Rule {
-    pub(super) const ALL: [Self; 5] = [
+    pub(super) const ALL: [Self; 6] = [
         Self::DeclarationName,
         Self::FileName,
         Self::FileTooLarge,
         Self::ImportOrder,
         Self::ModuleRoot,
+        Self::SharedState,
     ];
 
     pub(super) const fn identifier(self) -> &'static str {
@@ -26,6 +28,7 @@ impl Rule {
             Self::FileTooLarge => "file-too-large",
             Self::ImportOrder => "import-order",
             Self::ModuleRoot => "module-root",
+            Self::SharedState => "shared-state",
         }
     }
 }

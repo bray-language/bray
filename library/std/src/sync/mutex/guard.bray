@@ -8,7 +8,7 @@ using internal std.sync.mutex;
 struct MutexGuard<T>
     requires(trusted std.sync.mutex.acquired(&self.acquisition))
 {
-    mutex: &Mutex<T>;
+    internal mutex: &Mutex<T>;
     acquisition: std.sync.mutex.Marker;
     internal mut changing: bool;
 

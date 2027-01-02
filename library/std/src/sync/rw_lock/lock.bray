@@ -9,9 +9,9 @@ struct RwLock<T>
     requires(trusted std.sync.rw_lock.valid(&self.instance))
 {
     instance: std.sync.rw_lock.Marker;
-    state: core.atomic.Atomic<u32>;
-    interrupted: core.atomic.Atomic<u32>;
-    value: core.memory.Guarded<T>;
+    internal state: core.atomic.Atomic<u32>;
+    internal interrupted: core.atomic.Atomic<u32>;
+    internal value: core.memory.Guarded<T>;
 
     /// Creates a lock with this value.
     trusted const construct(pos value: T) -> Self

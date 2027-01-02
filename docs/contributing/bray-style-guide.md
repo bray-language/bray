@@ -25,8 +25,8 @@ unreasonable for a file, state an exemption with a reason before the module decl
 // bray-style: allow(file-too-large, reason = "one flat table of signal numbers")
 ```
 
-The rules are `declaration-name`, `file-name`, `file-too-large`, `import-order` and `module-root`. An exemption that has
-no effect is an error.
+The rules are `declaration-name`, `file-name`, `file-too-large`, `import-order`, `module-root` and `shared-state`. An
+exemption that has no effect is an error.
 
 ## Source files and modules
 
@@ -302,6 +302,12 @@ Place a declaration's Braydoc comment before its directives. The module Braydoc 
 
 Document public APIs in terms of purpose, observable behavior, caller obligations, and failure conditions. Do not expose
 internal storage or implementation mechanics unless they materially affect callers.
+
+## Fields
+
+Mark a field `internal` unless users of the type should read it. Code can change an atomic value and reach a guarded
+value through a shared borrow, so a public field of such a type would let every program break what the functions of the
+type rely on. The check reports these fields of public types outside of tests.
 
 ## Construction APIs
 
