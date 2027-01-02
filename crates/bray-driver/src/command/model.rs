@@ -96,13 +96,18 @@ impl DriverOptions {
 
     /// Returns compilation options derived from driver options.
     pub fn compilation_options(&self) -> CompilationOptions {
-        CompilationOptions::new(
+        let options = CompilationOptions::new(
             self.worker_budget,
             self.compilation.product_kind(),
             bray_compilation::SelectedTarget::for_native(self.compilation.target()),
         )
         .with_native_link_inputs(self.compilation.native_link_inputs().iter().cloned())
-        .for_single_use()
+        .for_single_use();
+
+        match self.compilation.source_root() {
+            Some(root) => options.with_source_root(root),
+            None => options,
+        }
     }
 
     /// Returns the exact package-product compilation context.

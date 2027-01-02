@@ -3,7 +3,7 @@ use std::sync::Arc;
 use bray_base::shared_slice;
 use bray_ir::{MirBlockId, MirCallableReference, MirHelperReference, MirOperationId};
 use bray_runtime_abi::NativeReportFormat;
-use bray_source::{SourceVersion, TextSpan};
+use bray_source::DocumentPosition;
 use bray_symbols::{CallableExecution, ConstantValueId};
 
 use crate::{CodegenCallableSignature, CodegenInstanceKey, CodegenSymbolKey};
@@ -161,7 +161,7 @@ pub struct CodegenOperationMapping {
     helpers: Arc<[CodegenHelperMapping]>,
     outgoing_requirements: Option<Arc<[CodegenCleanupRequirement]>>,
     cleanup_report_format: Option<Arc<[u8]>>,
-    source: Option<(TextSpan, SourceVersion)>,
+    source: Option<DocumentPosition>,
     call_signature: Option<CodegenCallableSignature>,
 }
 
@@ -231,8 +231,8 @@ impl CodegenOperationMapping {
         self
     }
 
-    /// Retains the source text that the operation reports at run time.
-    pub fn with_source(mut self, source: Option<(TextSpan, SourceVersion)>) -> Self {
+    /// Retains the source position that the operation reports at run time.
+    pub fn with_source(mut self, source: Option<DocumentPosition>) -> Self {
         self.source = source;
 
         self
@@ -250,9 +250,9 @@ impl CodegenOperationMapping {
         self.call_signature.as_ref()
     }
 
-    /// Returns the source text that the operation reports at run time and the version of its source.
-    pub const fn source(&self) -> Option<(TextSpan, SourceVersion)> {
-        self.source
+    /// Returns the source position that the operation reports at run time.
+    pub const fn source(&self) -> Option<&DocumentPosition> {
+        self.source.as_ref()
     }
 
     /// Returns the encoded format of the report that this cleanup report operation writes.

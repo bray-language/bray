@@ -20,6 +20,15 @@ impl LineColumn {
         Self { line, column }
     }
 
+    /// Creates a line and column pair from stored numbers, unless one of them is zero.
+    pub const fn try_new(line: u32, column: u32) -> Option<Self> {
+        if line == 0 || column == 0 {
+            return None;
+        }
+
+        Some(Self { line, column })
+    }
+
     /// Returns the one-based line number.
     pub const fn line(self) -> u32 {
         self.line

@@ -875,7 +875,10 @@ fn checked_assertion_lowers_to_explicit_failure_control() {
     let mir = lowered_mir(&result);
 
     assert!(mir.operations().iter().any(|operation| {
-        matches!(operation.kind(), MirOperationKind::PanicReport(MirPanicCause::Assertion(None)))
+        matches!(
+            operation.kind(),
+            MirOperationKind::PanicReport(MirPanicCause::Assertion(Some(_)))
+        )
     }));
 
     assert!(mir.blocks().iter().any(|block| matches!(

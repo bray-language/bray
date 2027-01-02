@@ -16,9 +16,8 @@ struct provider_report;
 
 typedef struct provider_report
 {
-    uint32_t source[4];
-    uint64_t version;
-    uint8_t namespace_identity[32];
+    uintptr_t source_file;
+    uint64_t source_position;
     uint32_t cause;
     uint32_t primary_present;
     uint32_t worker_stage;
@@ -36,7 +35,7 @@ typedef struct provider_report
     uint32_t (*consume)(struct provider_report*, uint32_t);
 } provider_report;
 
-_Static_assert(sizeof(provider_report) == 168, "provider report native layout");
+_Static_assert(sizeof(provider_report) == 128, "provider report native layout");
 _Static_assert(sizeof(product_host_descriptor) == 72, "provider descriptor native layout");
 _Static_assert(sizeof(provider_domain) == 64, "resident domain native layout");
 
@@ -50,7 +49,7 @@ struct provider_outcome
     provider_report report;
 };
 
-_Static_assert(sizeof(struct provider_outcome) == 184, "provider outcome native layout");
+_Static_assert(sizeof(struct provider_outcome) == 144, "provider outcome native layout");
 
 typedef struct
 {

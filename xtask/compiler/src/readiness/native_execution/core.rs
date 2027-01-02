@@ -381,9 +381,18 @@ fn audit_host_behavior(native: NativeAuditTarget<'_>) -> Result<(), String> {
             "synchronous Result.Error cleanup",
             "xtask/fixtures/runtime-products/synchronous/sync-result-cleanup.bray",
             1,
-            Some("entry returned an error\nentry error finalizer\nentry error destructor"),
+            Some(
+                "entry returned an error\n\
+                panic at sync-result-cleanup.bray:46:9: entry error finalizer\n\
+                panic at sync-result-cleanup.bray:52:9: entry error destructor",
+            ),
         ),
-        ("synchronous panic", SYNC_PANIC_FIXTURE, 1, Some("native readiness panic")),
+        (
+            "synchronous panic",
+            SYNC_PANIC_FIXTURE,
+            1,
+            Some("sync-panic.bray:5:5: native readiness panic"),
+        ),
     ] {
         let first = build_host_fixture(native, "bray-native-host-first-", fixture)?;
 

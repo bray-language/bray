@@ -2,7 +2,7 @@ use bray_ir::{
     MirBlockId, MirBlockKind, MirExecutableTemplateId, MirImportedExecutableKey, MirOperationKind, MirSourceAnchor,
     MirStorageKind, MirTargetContract, MirUnit, MirUnitBuilder, MirUnitId, MirUnitKind,
 };
-use bray_source::{SourceId, SourceVersion, TextRange, TextSize, TextSpan};
+use bray_source::{DocumentPosition, LineColumn};
 use bray_symbols::AnySymbolId;
 
 use crate::semantic::SemanticDecodeContext;
@@ -11,8 +11,9 @@ use crate::{
     InterfaceSemanticInternError, InterfaceSymbolResolver, InterfaceValidationContext, InterfaceValidationError,
     InterfaceValidationField,
 };
-use bray_base::WireReader;
+use bray_base::{NonEmptySharedStr, WireReader};
 
+use super::super::super::codec::read_string;
 use super::super::support::{
     ExecutableTemplateReferences, FORMAT_VERSION, broken_rule, malformed, read_count, read_number, read_optional,
     slot_index, unknown_tag, wire_error,
@@ -146,6 +147,7 @@ pub fn decode_executable_template(
         values.push(ValueRecord { ty, origin });
     }
 
+    let document = read_report_document(&mut decoder.reader)?;
     let operation_count = decoder.count(ExecutableTemplateField::OperationCount)?;
     let mut operations = decoder.items(operation_count)?;
 
@@ -156,13 +158,17 @@ pub fn decode_executable_template(
 
         let kind = decoder.operation()?;
 
-        let source = if matches!(kind, MirOperationKind::PanicReport(_)) {
-            read_panic_source(&mut decoder.reader)?
-        } else {
-            None
+        let position = match &document {
+            Some(document) if matches!(kind, MirOperationKind::PanicReport(_)) => {
+                let position = read_report_position(&mut decoder.reader)?;
+
+                // The clone shares the name of the source file.
+                Some(DocumentPosition::new(document.clone(), position))
+            }
+            _ => None,
         };
 
-        operations.push(OperationRecord { result, kind, source });
+        operations.push(OperationRecord { result, kind, position });
     }
 
     let mut terminators = decoder.items(block_count)?;
@@ -249,49 +255,25 @@ enum ValueRecordOrigin {
 struct OperationRecord {
     result: Option<u32>,
     kind: MirOperationKind,
-    source: Option<([u8; 32], TextSpan, SourceVersion)>,
+    position: Option<DocumentPosition>,
 }
 
-fn read_panic_source(
+/// Reads the name of the source file that all panic reports of the template name.
+fn read_report_document(
     reader: &mut WireReader<'_>,
-) -> Result<Option<([u8; 32], TextSpan, SourceVersion)>, ExecutableTemplateDecodeError> {
-    let raw = read_optional(reader, ExecutableTemplateField::PanicSource, |reader| {
-        Ok((
-            reader
-                .read_array::<32>()
-                .map_err(|error| wire_error(ExecutableTemplateField::PanicSourceNamespace.into(), error))?,
-            read_number(reader, ExecutableTemplateField::PanicSourceFile)?,
-            read_number(reader, ExecutableTemplateField::PanicSourceRange)?,
-            read_number(reader, ExecutableTemplateField::PanicSourceRange)?,
-            reader
-                .read_u64()
-                .map_err(|error| wire_error(ExecutableTemplateField::PanicSourceVersion.into(), error))?,
-        ))
+) -> Result<Option<NonEmptySharedStr>, ExecutableTemplateDecodeError> {
+    let document = read_optional(reader, ExecutableTemplateField::PanicSource, |reader| {
+        read_string(reader, ExecutableTemplateField::PanicSourceDocument.into())
     })?;
 
-    raw.map(|(namespace, source, start, end, version)| {
-        // A raw source number names either a stored or a generated source, so rejection means a generated one.
-        let source = SourceId::stored(source)
-            .ok_or_else(|| broken_rule::<ExecutableTemplateDecodeError>(Rule::PanicSourceGenerated, None))?;
+    Ok(document.map(|document| NonEmptySharedStr::try_new(document).expect("read_string rejects empty text")))
+}
 
-        if start > end {
-            return Err(malformed(InterfaceMalformedCause::OrderingViolation {
-                field: ExecutableTemplateField::PanicSourceRange.into(),
-                previous: u64::from(start),
-                actual: u64::from(end),
-            }));
-        }
+fn read_report_position(reader: &mut WireReader<'_>) -> Result<LineColumn, ExecutableTemplateDecodeError> {
+    let line = read_number(reader, ExecutableTemplateField::PanicSourcePosition)?;
+    let column = read_number(reader, ExecutableTemplateField::PanicSourcePosition)?;
 
-        let start = TextSize::new(start);
-        let end = TextSize::new(end);
-
-        Ok((
-            namespace,
-            TextSpan::new(source, TextRange::new(start, end)),
-            SourceVersion::new(version),
-        ))
-    })
-    .transpose()
+    LineColumn::try_new(line, column).ok_or_else(|| broken_rule(Rule::PanicSourcePositionZero, None))
 }
 
 pub(super) struct Decoder<'data, 'semantics, R> {
@@ -601,13 +583,14 @@ fn push_operation(
 
     let owner = blocks[slot_index(owners[operation])];
 
-    let source = match record.source {
-        Some((namespace, span, version)) => {
+    let source = match &record.position {
+        Some(position) => {
             let MirSourceAnchor::ImportedExecutable(key) = source else {
                 panic!("imported operation must use its imported executable source");
             };
 
-            MirSourceAnchor::imported_source(*key, namespace, span, version)
+            // The clone shares the name of the source file.
+            MirSourceAnchor::imported_source(*key, position.clone())
         }
         None => source.clone(),
     };
@@ -755,7 +738,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
 
 #[cfg(test)]
 mod tests {
-    use bray_source::{SourceVersion, TextSpan};
+    use bray_source::DocumentPosition;
     use bray_symbols::{SemanticDecoder, SemanticValueStore, SymbolIds};
 
     use super::{BlockRecord, ExecutableTemplateDecodeError, ValueRecord, ValueRecordOrigin};
@@ -779,7 +762,7 @@ mod tests {
     impl super::super::super::encoding::ExecutableTemplateEncodeContext for ProjectionSymbols {
         type Error = ();
 
-        fn source_text(&self, _: bray_declarations::SyntaxAnchor) -> (TextSpan, SourceVersion) {
+        fn source_position(&self, _: bray_declarations::SyntaxAnchor) -> DocumentPosition {
             unreachable!("projections have no source")
         }
 
@@ -1299,6 +1282,9 @@ mod tests {
                 wire.write_number(*slot);
             }
 
+            // No operation reports a panic, so the payload names no source file.
+            wire.write_number(0);
+
             wire.write_number(slot_count(self.operations.len()));
 
             for result in &self.operations {
@@ -1696,20 +1682,16 @@ mod tests {
     }
 
     #[test]
-    fn panic_location_in_a_generated_source_is_rejected() {
+    fn a_report_position_without_a_line_is_rejected() {
         let mut wire = WireEncoder::new();
 
+        wire.write_number(0);
         wire.write_number(1);
-        wire.write_bytes(&[0; 32]);
-        wire.write_number(1 << 31);
-        wire.write_number(0);
-        wire.write_number(0);
-        wire.write_u64(0);
 
         assert_eq!(
-            super::read_panic_source(&mut WireReader::new(wire.bytes())),
+            super::read_report_position(&mut WireReader::new(wire.bytes())),
             Err(super::super::super::support::broken_rule(
-                bray_diagnostics::DiagnosticExecutableTemplateRule::PanicSourceGenerated,
+                bray_diagnostics::DiagnosticExecutableTemplateRule::PanicSourcePositionZero,
                 None,
             ))
         );

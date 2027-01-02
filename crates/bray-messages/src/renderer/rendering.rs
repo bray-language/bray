@@ -7,8 +7,8 @@ use bray_source::{SourceLocation, SourceSpan};
 use std::path::Path;
 
 use crate::catalog::{
-    CatalogMessage, MessageCatalog, MessageTemplatePart, english, format_condition, format_source_location,
-    format_source_span, format_value,
+    CatalogMessage, MessageCatalog, MessageTemplatePart, english, format_source_location, format_source_span,
+    format_value,
 };
 use crate::locale::DiagnosticLocale;
 use crate::rendered_diagnostic::{
@@ -86,12 +86,6 @@ impl DiagnosticRenderer {
     /// Renders all diagnostics in insertion order.
     pub fn render_bag(self, bag: &DiagnosticBag) -> Vec<RenderedDiagnostic> {
         bag.iter().map(|diagnostic| self.render(diagnostic)).collect()
-    }
-
-    /// Renders a contract condition as diagnostics show it, such as the report of a failed
-    /// contract assertion without a message.
-    pub fn render_condition(self, condition: &bray_diagnostics::DiagnosticCondition) -> String {
-        format_condition(condition)
     }
 
     /// Renders a source span for terminal diagnostic output.

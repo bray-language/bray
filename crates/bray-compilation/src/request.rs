@@ -22,6 +22,7 @@ pub struct CompilationOptions {
     product_kind: ProductKind,
     selected_target: SelectedTarget,
     native_link_inputs: Arc<[NativeLinkRequirement]>,
+    source_root: Option<Arc<Path>>,
     is_single_use: bool,
 }
 
@@ -33,6 +34,7 @@ impl CompilationOptions {
             product_kind,
             selected_target,
             native_link_inputs: Arc::from([]),
+            source_root: None,
             is_single_use: false,
         }
     }
@@ -50,6 +52,15 @@ impl CompilationOptions {
     /// Returns these options with the native link inputs supplied by the host.
     pub fn with_native_link_inputs(mut self, inputs: impl IntoIterator<Item = NativeLinkRequirement>) -> Self {
         self.native_link_inputs = shared_slice(inputs);
+
+        self
+    }
+
+    /// Returns these options with the directory that the names of source files in programs start at.
+    ///
+    /// Without one, a file has its relative path, or its path beneath the directory that holds all source files.
+    pub fn with_source_root(mut self, root: impl Into<Arc<Path>>) -> Self {
+        self.source_root = Some(root.into());
 
         self
     }
@@ -72,6 +83,10 @@ impl CompilationOptions {
     /// Returns native link inputs available to the selected package and target.
     pub fn native_link_inputs(&self) -> &[NativeLinkRequirement] {
         &self.native_link_inputs
+    }
+
+    pub(crate) fn source_root(&self) -> Option<&Path> {
+        self.source_root.as_deref()
     }
 
     pub(crate) const fn is_single_use(&self) -> bool {

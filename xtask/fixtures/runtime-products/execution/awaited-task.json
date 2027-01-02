@@ -1,5 +1,5 @@
 {
     "stderr": [
-        "the child failed while it ended"
+        "panic at awaited-task:89:9: the child failed while it ended"
     ]
 }

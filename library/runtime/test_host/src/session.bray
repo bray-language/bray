@@ -335,31 +335,14 @@ trusted internal func record_report(
         }
     }
 
-    let mut report: bray.runtime.test_host.outcome.Report =
+    let report: bray.runtime.test_host.outcome.Report =
     {
         cause = primary.cause,
-        source = none,
+        source = internal bray_runtime_bootstrap.bray.runtime.bootstrap.report_source(&primary),
         worker_stage = primary.worker_stage,
         worker_category = primary.worker_category,
         worker_native_code = primary.worker_native_code
     };
-
-    if primary.source_present != 0
-    {
-        report.source =
-        {
-            namespace = [
-                primary.source_namespace_word_0,
-                primary.source_namespace_word_1,
-                primary.source_namespace_word_2,
-                primary.source_namespace_word_3
-            ],
-            file = primary.source_identity,
-            start = primary.source_start,
-            end = primary.source_end,
-            version = primary.source_version
-        };
-    }
 
     let mut encoded = bray.runtime.test_host.outcome.encoding();
     let excess = bray.runtime.test_host.outcome.encode_report(&mut encoded, &report, message.as_slice());

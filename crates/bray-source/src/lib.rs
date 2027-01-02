@@ -2,6 +2,7 @@
 
 #![forbid(unsafe_code)]
 
+mod document;
 mod domain;
 mod encoding;
 mod id;
@@ -20,6 +21,7 @@ mod store;
 mod text;
 mod version;
 
+pub use document::DocumentPosition;
 pub use encoding::{SourceUtf8Error, leading_utf8_bom_len};
 pub use id::SourceId;
 pub use identity::SourceIdentity;

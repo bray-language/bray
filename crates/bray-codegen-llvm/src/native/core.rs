@@ -311,21 +311,20 @@ mod tests {
 
             let data = machine.target_data();
 
-            assert_eq!(data.get_store_size(&report), 168);
+            assert_eq!(data.get_store_size(&report), 128);
             assert_eq!(data.get_abi_alignment(&report), 8);
 
             for (element, offset) in [
-                (5, 24),
-                (8, 48),
-                (9, 56),
-                (10, 60),
-                (11, 64),
-                (12, 68),
-                (13, 72),
-                (14, 80),
-                (18, 112),
-                (19, 120),
-                (24, 160),
+                (1, 8),
+                (2, 16),
+                (3, 20),
+                (4, 24),
+                (5, 28),
+                (6, 32),
+                (7, 40),
+                (11, 72),
+                (12, 80),
+                (17, 120),
             ] {
                 assert_eq!(data.offset_of_element(&report, element), Some(offset));
             }

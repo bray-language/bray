@@ -1,7 +1,7 @@
 {
     "exit": 1,
     "stderr": [
-        "panic",
-        "panic"
+        "panic at sync-denied-report:32:5",
+        "panic at sync-denied-report:17:9"
     ]
 }

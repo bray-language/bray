@@ -65,3 +65,21 @@ pub(super) fn declared_unit_key(compilation: &Compilation, kind: BoundUnitKind) 
         .find(|key| key.kind() == kind)
         .unwrap_or_else(|| panic!("test source must contain a {kind:?} unit"))
 }
+
+/// Returns the constant messages of the assertion reports in `mir`.
+pub(super) fn reported_messages(compilation: &crate::Compilation, mir: &bray_ir::MirUnit) -> Vec<String> {
+    let values = compilation.semantic_value_store().expect("compilation retains its value store");
+
+    mir.operations()
+        .iter()
+        .filter_map(|operation| match operation.kind() {
+            bray_ir::MirOperationKind::PanicReport(bray_ir::MirPanicCause::Assertion(Some(
+                bray_ir::MirOperand::Constant { value, .. },
+            ))) => match values.constant_value_data(*value).kind() {
+                bray_symbols::ConstantValueKind::String(message) => Some(message.to_string()),
+                kind => panic!("an assertion message is a string: {kind:?}"),
+            },
+            _ => None,
+        })
+        .collect()
+}

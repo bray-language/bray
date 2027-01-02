@@ -878,7 +878,7 @@ fn foreign_callbacks_resolve_abnormal_outcomes_before_boundary_release() {
 
         typedef struct
         {{
-            uint64_t source[7];
+            uint64_t source[2];
             uint32_t cause;
             uint32_t primary_present;
             uint32_t worker_stage;
@@ -896,6 +896,8 @@ fn foreign_callbacks_resolve_abnormal_outcomes_before_boundary_release() {
             uintptr_t reserved;
             void* consume;
         }} Report;
+
+        _Static_assert(sizeof(Report) == 128, "native report layout");
 
         typedef struct
         {{
@@ -1275,7 +1277,7 @@ fn entry_cleanup_panic_preserves_completion_or_appends_after_the_body_panic() {
 
         typedef struct
         {{
-            uint64_t source[7];
+            uint64_t source[2];
             uint32_t cause;
             uint32_t primary_present;
             uint32_t worker_stage;
@@ -1293,6 +1295,8 @@ fn entry_cleanup_panic_preserves_completion_or_appends_after_the_body_panic() {
             uintptr_t reserved;
             void* consume;
         }} Report;
+
+        _Static_assert(sizeof(Report) == 128, "native report layout");
 
         typedef struct
         {{

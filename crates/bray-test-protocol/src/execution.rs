@@ -2,10 +2,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bray_base::shared_str;
+use bray_source::DocumentPosition;
 
 use crate::{
     AssertionFailure, CapturedStream, ExplicitTestFailure, TestCapturePolicy, TestCatalogDigest, TestIdentity,
-    TestSourceAnchor,
 };
 
 /// Unique identity of one admitted native host command.
@@ -139,13 +139,13 @@ pub enum TestPanicCause {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TestPanicReport {
     cause: TestPanicCause,
-    source: Option<TestSourceAnchor>,
+    source: Option<DocumentPosition>,
     message: Arc<str>,
 }
 
 impl TestPanicReport {
     /// Creates a panic report without rendering user-facing prose.
-    pub fn new(cause: TestPanicCause, source: Option<TestSourceAnchor>, message: impl Into<Arc<str>>) -> Self {
+    pub fn new(cause: TestPanicCause, source: Option<DocumentPosition>, message: impl Into<Arc<str>>) -> Self {
         Self { cause, source, message: shared_str(message) }
     }
 
@@ -155,8 +155,8 @@ impl TestPanicReport {
     }
 
     /// Returns the source occurrence when one was available.
-    pub const fn source(&self) -> Option<TestSourceAnchor> {
-        self.source
+    pub const fn source(&self) -> Option<&DocumentPosition> {
+        self.source.as_ref()
     }
 
     /// Returns the retained panic payload text.
@@ -342,7 +342,7 @@ pub enum TestOutcome {
         /// Durable identity of the concrete error type.
         error_type: TestErrorTypeIdentity,
         /// Source of the cleanup operation when this is a cleanup error.
-        source: Option<TestSourceAnchor>,
+        source: Option<DocumentPosition>,
         /// Formatted value when checked formatting support exists.
         formatted_value: Option<Arc<str>>,
     },

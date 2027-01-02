@@ -77,10 +77,8 @@ define_executable_template_fields! {
     TextOperation => "Text operation category.";
     PanicCause => "Panic cause category.";
     PanicSource => "Panic source presence.";
-    PanicSourceNamespace => "Panic source namespace digest.";
-    PanicSourceFile => "Panic source file identity.";
-    PanicSourceRange => "Panic source text range.";
-    PanicSourceVersion => "Panic source version.";
+    PanicSourceDocument => "Name of the source file that panics name.";
+    PanicSourcePosition => "Line or column of a panic.";
     NullableQueryKind => "Nullable query category.";
     TraitViewOwner => "Presence of what a box of a trait view keeps from the box of its value.";
     TraitViewEntry => "Trait view entry category.";

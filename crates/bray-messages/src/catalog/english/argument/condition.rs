@@ -90,9 +90,12 @@ pub(crate) fn format_condition(condition: &DiagnosticCondition) -> String {
             match projection {
                 DiagnosticConditionProjection::Field(field) => format!("{value}.{}", bounded_snippet(field.as_str())),
                 DiagnosticConditionProjection::TupleElement(index) => format!("{value}.{index}"),
-                DiagnosticConditionProjection::Element(index) => format!("{value}[{}]", format_group(index)),
+                DiagnosticConditionProjection::Element(index) => {
+                    format!("{value}[{}]", format_separate_condition(index))
+                }
                 DiagnosticConditionProjection::Slice { start, end } => {
-                    let [start, end] = [start, end].map(|bound| bound.as_deref().map(format_group).unwrap_or_default());
+                    let [start, end] =
+                        [start, end].map(|bound| bound.as_deref().map(format_separate_condition).unwrap_or_default());
 
                     format!("{value}[{start}..{end}]")
                 }
@@ -106,7 +109,7 @@ pub(crate) fn format_condition(condition: &DiagnosticCondition) -> String {
         DiagnosticCondition::StaticAddress(path) => format!("address_of({})", format_path(path)),
         DiagnosticCondition::NullPointer => "null".to_owned(),
         DiagnosticCondition::Every { position, start, end, condition } => {
-            let [start, end, condition] = [start, end, condition].map(|part| format_group(part));
+            let [start, end, condition] = [start, end, condition].map(|part| format_separate_condition(part));
 
             format!(
                 "all({{ each {} in {start}..{end} {{ yield {condition}{STATEMENT_END} }} }})",
@@ -132,10 +135,10 @@ fn format_position(position: u32) -> String {
 }
 
 /// Formats a part that stands on its own. An operation such as `(index + 1)` then needs no parentheses.
-fn format_group(index: &DiagnosticCondition) -> String {
-    let text = format_condition(index);
+pub(crate) fn format_separate_condition(condition: &DiagnosticCondition) -> String {
+    let text = format_condition(condition);
 
-    match index {
+    match condition {
         DiagnosticCondition::Operation { operands, .. } if operands.len() == 2 => text[1..text.len() - 1].to_owned(),
         _ => text,
     }

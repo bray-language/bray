@@ -1,5 +1,6 @@
 use bray_bound_tree::BoundOperator;
 use bray_compiler_known::IntegerRepresentation;
+use bray_diagnostics::DiagnosticIntegerCheck;
 use bray_symbols::{
     AvailableCompilerKnownSymbols, ConstantBinaryOperation, ConstantTermData, ConstantTermId, ConstantValueData,
     ConstantValueKind, SemanticValueStore, SemanticValueStoreError, SymbolOrdinal, TypeId,
@@ -10,7 +11,7 @@ use crate::CheckerRequestContext;
 use crate::representation::{representation_range, type_representation_for_context};
 
 /// Returns the asserted requirements of a built-in integer operator on operands of type `ty`, each a condition over the
-/// operands in order. See "Integer arithmetic" in `unary-and-binary-expressions.md`.
+/// operands in order, and what it checks. See "Integer arithmetic" in `unary-and-binary-expressions.md`.
 ///
 /// An operator whose result always exists, and an operand type that isn't an integer, have none.
 pub fn integer_operator_requirements<C>(
@@ -18,7 +19,7 @@ pub fn integer_operator_requirements<C>(
     operator: BoundOperator,
     unary: bool,
     ty: TypeId,
-) -> Result<Vec<ConstantTermId>, SemanticValueStoreError>
+) -> Result<Vec<(ConstantTermId, DiagnosticIntegerCheck)>, SemanticValueStoreError>
 where
     C: CheckerRequestContext + ?Sized,
 {
@@ -48,33 +49,42 @@ where
     if unary {
         return match operator {
             // Unsigned types have no `-`, so only a signed minimum has no negation.
-            BoundOperator::Subtract if signed => Ok(vec![terms.binary(
-                ConstantBinaryOperation::NotEqual,
-                terms.argument(0)?,
-                terms.integer(minimum)?,
-            )?]),
+            BoundOperator::Subtract if signed => {
+                let has_negation =
+                    terms.binary(ConstantBinaryOperation::NotEqual, terms.argument(0)?, terms.integer(minimum)?)?;
+
+                Ok(vec![(has_negation, DiagnosticIntegerCheck::Negation)])
+            }
             _ => Ok(Vec::new()),
         };
     }
 
     let (left, right) = (terms.argument(0)?, terms.argument(1)?);
 
-    let fits = |operation| -> Result<Vec<ConstantTermId>, SemanticValueStoreError> {
+    let fits = |operation, check| -> Result<_, SemanticValueStoreError> {
         let result = terms.binary(operation, left, right)?;
 
-        Ok(vec![
-            terms.binary(ConstantBinaryOperation::GreaterOrEqual, result, terms.integer(minimum.clone())?)?,
-            terms.binary(ConstantBinaryOperation::LessOrEqual, result, terms.integer(maximum.clone())?)?,
-        ])
+        let limits = [
+            (ConstantBinaryOperation::GreaterOrEqual, &minimum),
+            (ConstantBinaryOperation::LessOrEqual, &maximum),
+        ];
+
+        limits
+            .into_iter()
+            .map(|(comparison, limit)| Ok((terms.binary(comparison, result, terms.integer(limit.clone())?)?, check)))
+            .collect::<Result<Vec<_>, SemanticValueStoreError>>()
     };
 
+    let not_negative =
+        |value| terms.binary(ConstantBinaryOperation::GreaterOrEqual, value, terms.integer(BigInt::ZERO)?);
+
     match operator {
-        BoundOperator::Add => fits(ConstantBinaryOperation::Add),
-        BoundOperator::Subtract => fits(ConstantBinaryOperation::Subtract),
-        BoundOperator::Multiply => fits(ConstantBinaryOperation::Multiply),
+        BoundOperator::Add => fits(ConstantBinaryOperation::Add, DiagnosticIntegerCheck::Addition),
+        BoundOperator::Subtract => fits(ConstantBinaryOperation::Subtract, DiagnosticIntegerCheck::Subtraction),
+        BoundOperator::Multiply => fits(ConstantBinaryOperation::Multiply, DiagnosticIntegerCheck::Multiplication),
         BoundOperator::Divide | BoundOperator::Remainder => {
-            let mut requirements =
-                vec![terms.binary(ConstantBinaryOperation::NotEqual, right, terms.integer(BigInt::ZERO)?)?];
+            let not_zero = terms.binary(ConstantBinaryOperation::NotEqual, right, terms.integer(BigInt::ZERO)?)?;
+            let mut requirements = vec![(not_zero, DiagnosticIntegerCheck::Divisor)];
 
             // The minimum divided by -1 is one more than the maximum.
             if signed {
@@ -83,27 +93,26 @@ where
                 let not_negative_one =
                     terms.binary(ConstantBinaryOperation::NotEqual, right, terms.integer(BigInt::from(-1))?)?;
 
-                requirements.push(terms.binary(ConstantBinaryOperation::LogicalOr, not_minimum, not_negative_one)?);
+                requirements.push((
+                    terms.binary(ConstantBinaryOperation::LogicalOr, not_minimum, not_negative_one)?,
+                    DiagnosticIntegerCheck::Division,
+                ));
             }
 
             Ok(requirements)
         }
         BoundOperator::ShiftLeft | BoundOperator::ShiftRight => {
+            let check = DiagnosticIntegerCheck::ShiftAmount { bits: width };
             let mut requirements = Vec::with_capacity(2);
 
             if signed {
-                requirements.push(terms.binary(
-                    ConstantBinaryOperation::GreaterOrEqual,
-                    right,
-                    terms.integer(BigInt::ZERO)?,
-                )?);
+                requirements.push((not_negative(right)?, check));
             }
 
-            requirements.push(terms.binary(
-                ConstantBinaryOperation::Less,
-                right,
-                terms.integer(BigInt::from(width))?,
-            )?);
+            requirements.push((
+                terms.binary(ConstantBinaryOperation::Less, right, terms.integer(BigInt::from(width))?)?,
+                check,
+            ));
 
             Ok(requirements)
         }
@@ -111,14 +120,10 @@ where
             let mut requirements = Vec::with_capacity(3);
 
             if signed {
-                requirements.push(terms.binary(
-                    ConstantBinaryOperation::GreaterOrEqual,
-                    right,
-                    terms.integer(BigInt::ZERO)?,
-                )?);
+                requirements.push((not_negative(right)?, DiagnosticIntegerCheck::Exponent));
             }
 
-            requirements.extend(fits(ConstantBinaryOperation::Exponentiate)?);
+            requirements.extend(fits(ConstantBinaryOperation::Exponentiate, DiagnosticIntegerCheck::Power)?);
 
             Ok(requirements)
         }

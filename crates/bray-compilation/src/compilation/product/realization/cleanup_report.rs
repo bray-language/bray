@@ -1,5 +1,4 @@
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
 
 use bray_checker::{CheckerRequestContext as _, declaration_path, diagnostic_type};
 use bray_codegen::{CodegenFieldLayout, CodegenTarget, CodegenTypeKind, CodegenTypeMapping, CodegenUnionVariantLayout};
@@ -8,7 +7,6 @@ use bray_ir::MirFieldReference;
 use bray_messages::RunReportMessageRenderer;
 use bray_package_interface::InterfaceSymbolReference;
 use bray_runtime_abi::NativeReportFormat;
-use bray_source::SourceSnapshot;
 use bray_symbols::{AnySymbolId, CallableDefinitionId, IntegerConstant, IntegerSign, TypeData, TypeId};
 
 use super::support::codegen_checker_error;
@@ -95,49 +93,14 @@ impl Compilation {
             return Ok(None);
         };
 
-        let Some(source) = self.source(anchor.source_id()) else {
+        if anchor.source_id().is_generated() {
             return Ok(None);
-        };
+        }
 
-        let position = source
-            .line_index()
-            .line_column(anchor.text_range(source).start())
-            .expect("a declaration starts inside its source");
+        let start = self.anchor_position(anchor);
 
-        Ok(Some((self.package_source_name(source), position.line())))
+        Ok(Some((start.document().as_str().to_owned(), start.position().line())))
     }
-
-    /// Names a source file by its path beneath the directory that holds all source files of the package, so that the
-    /// name doesn't depend on where the package is built.
-    fn package_source_name(&self, source: &SourceSnapshot) -> String {
-        let origin = source.origin();
-
-        let Some(path) = origin.file_path() else {
-            return origin
-                .virtual_name()
-                .or_else(|| origin.generated_name())
-                .or_else(|| origin.test_fixture_name())
-                .or_else(|| origin.lsp_uri())
-                .map_or_else(|| format!("source-{}.bray", source.identity().raw()), str::to_owned);
-        };
-
-        let root = common_directory(self.sources().iter().filter_map(|source| source.origin().file_path()));
-
-        path.strip_prefix(root).unwrap_or(path).to_string_lossy().replace('\\', "/")
-    }
-}
-
-fn common_directory<'a>(paths: impl Iterator<Item = &'a Path>) -> PathBuf {
-    paths
-        .map(|path| path.parent().unwrap_or(Path::new("")).to_path_buf())
-        .reduce(|left, right| {
-            left.components()
-                .zip(right.components())
-                .take_while(|(left, right)| left == right)
-                .map(|(component, _)| component)
-                .collect()
-        })
-        .unwrap_or_default()
 }
 
 struct ReportComposer<'a> {
@@ -377,24 +340,7 @@ fn tag_bits(tag: &IntegerConstant, width: u8) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
-
     use bray_symbols::{IntegerConstant, IntegerSign};
-
-    #[test]
-    fn source_names_start_at_the_directory_that_all_sources_share() {
-        let shared = |paths: &[&str]| super::common_directory(paths.iter().map(Path::new));
-
-        assert_eq!(shared(&["/work/app/src/main.bray"]), Path::new("/work/app/src"));
-
-        assert_eq!(
-            shared(&["/work/app/src/main.bray", "/work/app/src/util/text.bray"]),
-            Path::new("/work/app/src")
-        );
-
-        assert_eq!(shared(&["/work/app/a/x.bray", "/work/app/b/y.bray"]), Path::new("/work/app"));
-        assert_eq!(shared(&["main.bray"]), Path::new(""));
-    }
 
     #[test]
     fn negative_tags_have_the_bits_of_their_stored_width() {

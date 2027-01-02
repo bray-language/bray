@@ -1,7 +1,7 @@
 {
     "exit": 1,
     "stderr": [
-        "probe...",
-        "probe..."
+        "panic at closing-thread-cleanup:21:5: probe",
+        "panic at closing-thread-cleanup:21:5: probe"
     ]
 }

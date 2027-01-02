@@ -89,12 +89,12 @@ pub(super) fn read_dependency(reader: &mut WireReader<'_>) -> Result<InterfaceDe
     Ok(InterfaceDependency::new(package, product, content_hash))
 }
 
-pub(super) fn write_string(encoder: &mut WireEncoder, value: &str) {
+pub(in crate::implementation) fn write_string(encoder: &mut WireEncoder, value: &str) {
     encoder.write_count(value.len());
     encoder.write_bytes(value.as_bytes());
 }
 
-pub(super) fn read_string(
+pub(in crate::implementation) fn read_string(
     reader: &mut WireReader<'_>,
     field: InterfaceValidationField,
 ) -> Result<Arc<str>, InterfaceValidationError> {

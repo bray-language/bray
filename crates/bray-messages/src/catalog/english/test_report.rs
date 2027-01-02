@@ -1,3 +1,5 @@
+use bray_source::DocumentPosition;
+
 use crate::{ProgressField, TestReportActivity, TestReportLineKind, TestReportOutcome, TestReportSummaryStatus};
 
 const WAITING_RESULT_FIELDS: &[ProgressField] = &[ProgressField::Operation, ProgressField::Subject];
@@ -83,6 +85,17 @@ pub(crate) fn host_exit_code(identity: &str, code: i32) -> String {
 
 pub(crate) fn host_signal(identity: &str, signal: i64) -> String {
     format!("Test {identity}: host terminated by signal {signal}")
+}
+
+pub(crate) fn failure(identity: &str, source: Option<&DocumentPosition>, message: &str) -> String {
+    match source {
+        Some(source) => format!("Test {identity}: {source}: {message}"),
+        None => format!("Test {identity}: {message}"),
+    }
+}
+
+pub(crate) fn assertion_failure(identity: &str, source: &DocumentPosition, message: Option<&str>) -> String {
+    failure(identity, Some(source), message.unwrap_or("assertion failed"))
 }
 
 pub(crate) fn worker_failure(identity: &str, report: &bray_test_protocol::TestPanicReport) -> Option<String> {

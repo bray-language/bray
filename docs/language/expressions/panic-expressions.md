@@ -48,7 +48,8 @@ captured by that boundary and observed as `RunResult.Panicked(report)`.
 propagation, not exception throwing or a try-catch statement. An enclosing `catch` can then convert the forwarded panic
 into `Result.Error(report)`.
 
-If a panic reaches the program root without being caught, the program terminates.
+If a panic reaches the program root without being caught, the program reports it and terminates. What it reports includes
+the panic message and the source location of the expression that panicked.
 
 ## Navigation
 

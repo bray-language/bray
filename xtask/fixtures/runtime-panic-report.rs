@@ -1,9 +1,8 @@
 // Independent C-layout mirror used to check the linked archive ABI.
 #[repr(C)]
 struct PanicReport {
-    source: [u32; 4],
-    source_version: u64,
-    source_package: [u8; 32],
+    source_file: usize,
+    source_position: u64,
     cause: u32,
     primary_present: u32,
     worker_stage: u32,
@@ -25,9 +24,8 @@ struct PanicReport {
 impl PanicReport {
     const fn empty() -> Self {
         Self {
-            source: [0; 4],
-            source_version: 0,
-            source_package: [0; 32],
+            source_file: 0,
+            source_position: 0,
             cause: 0,
             primary_present: 0,
             worker_stage: 0,

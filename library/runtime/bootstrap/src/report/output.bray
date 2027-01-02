@@ -37,13 +37,90 @@ trusted internal func primary(
     return trusted unlock(trusted primary_text(value, copy));
 }
 
+// Writes what failed and where: `panic at src/main.bray:5:12: division by zero`.
 trusted internal func primary_text(
+    pos value: &bray.runtime.bootstrap.ReportPrimary,
+    pos copy: bray.runtime.bootstrap.PanicMessageCopy?
+) -> u32
+    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
+{
+    let mut status = write(&b"panic"[..]);
+
+    if status == bray.runtime.bootstrap.STATUS_SUCCESS
+    {
+        status = location(value);
+    }
+
+    // An explicit panic with an empty message has nothing more to say.
+    if status == bray.runtime.bootstrap.STATUS_SUCCESS && (value.cause != 0 || value.message_length != 0)
+    {
+        status = write(&b": "[..]);
+
+        if status == bray.runtime.bootstrap.STATUS_SUCCESS
+        {
+            status = trusted cause_text(value, copy);
+        }
+    }
+
+    if status != bray.runtime.bootstrap.STATUS_SUCCESS
+    {
+        return status;
+    }
+
+    return write(&b"\n"[..]);
+}
+
+trusted internal func location(pos value: &bray.runtime.bootstrap.ReportPrimary) -> u32
+{
+    if let ?source = bray.runtime.bootstrap.report_source(value)
+    {
+        let mut status = write(&b" at "[..]);
+
+        if status == bray.runtime.bootstrap.STATUS_SUCCESS
+        {
+            status = write(source.path.as_bytes());
+        }
+
+        for position in [source.line, source.column]
+        {
+            if status == bray.runtime.bootstrap.STATUS_SUCCESS
+            {
+                status = write(&b":"[..]);
+            }
+
+            if status == bray.runtime.bootstrap.STATUS_SUCCESS
+            {
+                status = number(position as u64);
+            }
+        }
+
+        return status;
+    }
+
+    return bray.runtime.bootstrap.STATUS_SUCCESS;
+}
+
+trusted internal func cause_text(
     pos value: &bray.runtime.bootstrap.ReportPrimary,
     pos copy: bray.runtime.bootstrap.PanicMessageCopy?
 ) -> u32
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
     uses(intrinsic, foreign_call)
 {
+    if value.message_length == 0
+    {
+        return match value.cause
+        {
+            case 1 { yield write(&b"assertion failed"[..]); }
+            case 2 { yield write(&b"explicit test failure"[..]); }
+            case 3 { yield write(&b"runtime panic"[..]); }
+            case 4 { yield write(&b"allocation failure"[..]); }
+            case 5 { yield write(&b"entry failure"[..]); }
+            case 6 { yield worker_failure(value); }
+            case _ { trusted core.target.abort(); }
+        };
+    }
+
     let mut offset: usize = 0;
 
     if let ?callback = copy
@@ -79,27 +156,7 @@ trusted internal func primary_text(
         }
     }
 
-    if value.message_length == 0
-    {
-        let status: u32 = match value.cause
-        {
-            case 0 { yield write(&b"panic"[..]); }
-            case 1 { yield write(&b"assertion failed"[..]); }
-            case 2 { yield write(&b"explicit test failure"[..]); }
-            case 3 { yield write(&b"runtime panic"[..]); }
-            case 4 { yield write(&b"allocation failure"[..]); }
-            case 5 { yield write(&b"entry failure"[..]); }
-            case 6 { yield worker_failure(value); }
-            case _ { trusted core.target.abort(); }
-        };
-
-        if status != bray.runtime.bootstrap.STATUS_SUCCESS
-        {
-            return status;
-        }
-    }
-
-    return write(&b"\n"[..]);
+    return bray.runtime.bootstrap.STATUS_SUCCESS;
 }
 
 // Every platform provider writes a stream only while its lock is held. A report holds it for all of its text.

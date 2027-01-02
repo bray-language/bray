@@ -102,11 +102,10 @@ pub enum CodegenDefinitionVisibility {
     Public,
 }
 
-/// Per-definition symbol and source identities retained inside a generated unit.
+/// Per-definition symbol identities retained inside a generated unit.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct CodegenPartitionCompatibility {
     package: PackageIdentity,
-    source_namespace: [u8; 32],
     linkage: CodegenLinkage,
     visibility: CodegenDefinitionVisibility,
     native_selection_boundary: bool,
@@ -114,16 +113,14 @@ pub struct CodegenPartitionCompatibility {
 }
 
 impl CodegenPartitionCompatibility {
-    /// Creates one exact package, source, linkage, and visibility identity.
+    /// Creates one exact package, linkage, and visibility identity.
     pub const fn new(
         package: PackageIdentity,
-        source_namespace: [u8; 32],
         linkage: CodegenLinkage,
         visibility: CodegenDefinitionVisibility,
     ) -> Self {
         Self {
             package,
-            source_namespace,
             linkage,
             visibility,
             native_selection_boundary: false,
@@ -158,11 +155,6 @@ impl CodegenPartitionCompatibility {
     /// Returns the package whose generated definitions are being partitioned.
     pub const fn package(&self) -> &PackageIdentity {
         &self.package
-    }
-
-    /// Returns the namespace of source IDs emitted by this product.
-    pub const fn source_namespace(&self) -> [u8; 32] {
-        self.source_namespace
     }
 
     /// Returns the selected linkage of this definition.

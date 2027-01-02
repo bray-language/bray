@@ -167,6 +167,7 @@ impl Compilation {
                 native_libraries: Mutex::new(None),
                 options,
                 sources,
+                source_names: OnceLock::new(),
                 source_diagnostics: diagnostics,
                 package_interface_export,
                 profile_product,

@@ -127,6 +127,8 @@ impl<'project> ProjectCompiler<'project> {
 
         action.add_arguments(&mut request, product, runtime, self.linker_map);
 
+        request.arg("--source-root").arg(self.workspace_root);
+
         request.args(
             product
                 .sources()

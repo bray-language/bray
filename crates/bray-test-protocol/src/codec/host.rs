@@ -6,13 +6,14 @@ use bray_diagnostics::{
     DiagnosticTestProtocolLimit as Limit, DiagnosticTestProtocolLimitExceeded,
     DiagnosticTestProtocolMalformedCause as Cause,
 };
+use bray_source::DocumentPosition;
 
 use crate::{
     AssertionFailure, CapturedStream, CapturedStreamPolicy, ExplicitTestFailure, TestCancellationSource,
     TestCaptureLimits, TestCapturePolicy, TestCatalogDigest, TestCatalogEntryId, TestCleanupFailures, TestDuration,
     TestHostCommand, TestHostCommandId, TestHostControl, TestHostResult, TestHostTermination,
     TestInfrastructureFailure, TestInfrastructureFailureKind, TestOutcome, TestPanicCause, TestPanicReport,
-    TestSourceAnchor, TestStreamFailure, TestStreamFailureKind, TestTimeoutPolicy,
+    TestStreamFailure, TestStreamFailureKind, TestTimeoutPolicy,
 };
 
 use super::support::{
@@ -198,7 +199,7 @@ fn encode_outcome(encoder: &mut Encoder, outcome: &TestOutcome) -> Result<(), Te
         TestOutcome::ReturnedError { error_type, source, formatted_value } => {
             encoder.u8(1);
             encoder.string(Field::ErrorType, error_type.as_str())?;
-            encode_optional_source(encoder, *source)?;
+            encode_optional_source(encoder, source.as_ref())?;
             encode_optional_string(encoder, Field::FormattedValue, formatted_value.as_deref())?;
         }
         TestOutcome::ExplicitFailure(failure) => {
@@ -412,7 +413,7 @@ fn decode_stream(decoder: &mut Decoder<'_>) -> Result<CapturedStream, TestProtoc
     Err(decoder.malformed(cause))
 }
 
-fn encode_optional_source(encoder: &mut Encoder, source: Option<TestSourceAnchor>) -> Result<(), TestProtocolError> {
+fn encode_optional_source(encoder: &mut Encoder, source: Option<&DocumentPosition>) -> Result<(), TestProtocolError> {
     match source {
         Some(source) => {
             encoder.u8(1);
@@ -424,7 +425,7 @@ fn encode_optional_source(encoder: &mut Encoder, source: Option<TestSourceAnchor
     Ok(())
 }
 
-fn decode_optional_source(decoder: &mut Decoder<'_>) -> Result<Option<TestSourceAnchor>, TestProtocolError> {
+fn decode_optional_source(decoder: &mut Decoder<'_>) -> Result<Option<DocumentPosition>, TestProtocolError> {
     if decoder.present(Field::Source)? {
         decode_source(decoder).map(Some)
     } else {
@@ -668,14 +669,13 @@ mod tests {
     use crate::{
         CapturedStream, ExplicitTestFailure, TestCaptureLimits, TestCapturePolicy, TestCatalogDigest,
         TestCatalogEntryId, TestDuration, TestErrorTypeIdentity, TestHostCommand, TestHostCommandId, TestHostControl,
-        TestHostResult, TestInfrastructureFailureKind, TestOutcome, TestPanicCause, TestPanicReport, TestSourceAnchor,
-        TestTimeoutPolicy,
+        TestHostResult, TestInfrastructureFailureKind, TestOutcome, TestPanicCause, TestPanicReport, TestTimeoutPolicy,
     };
     use bray_diagnostics::{
         DiagnosticTestProtocolContext as Context, DiagnosticTestProtocolField as Field,
         DiagnosticTestProtocolMalformedCause as Cause,
     };
-    use bray_source::{SourceId, SourceVersion, TextRange, TextSize, TextSpan};
+    use bray_source::DocumentPosition;
 
     #[test]
     fn infrastructure_failures_preserve_causes_and_native_termination() {
@@ -756,11 +756,7 @@ mod tests {
 
         assert_eq!(decoded_command, command);
 
-        let source = TestSourceAnchor::new(
-            [0; 32],
-            TextSpan::new(SourceId::new(3), TextRange::new(TextSize::new(4), TextSize::new(9))),
-            SourceVersion::new(2),
-        );
+        let source = DocumentPosition::try_new("tests/3.bray", 4, 9).expect("the position must be valid");
 
         let result = TestHostResult::after_cleanup(
             command.id(),
@@ -838,23 +834,19 @@ mod tests {
 
     #[test]
     fn suppression_preserves_every_cause_in_encounter_order() {
-        let source = TestSourceAnchor::new(
-            [9; 32],
-            TextSpan::new(SourceId::new(2), TextRange::new(TextSize::new(3), TextSize::new(7))),
-            SourceVersion::new(11),
-        );
+        let source = DocumentPosition::try_new("tests/2.bray", 3, 7).expect("the position must be valid");
 
         let result = TestHostResult::after_cleanup(
             TestHostCommandId::from_bytes([3; 32]),
             TestCatalogDigest::from_bytes([4; 32]),
-            TestOutcome::Panicked(TestPanicReport::new(TestPanicCause::Message, Some(source), "body")),
+            TestOutcome::Panicked(TestPanicReport::new(TestPanicCause::Message, Some(source.clone()), "body")),
             CapturedStream::discarded(),
             CapturedStream::discarded(),
         )
         .with_suppressed(vec![
             TestOutcome::ReturnedError {
                 error_type: TestErrorTypeIdentity::from_digest([29; 32]),
-                source: Some(source),
+                source: Some(source.clone()),
                 formatted_value: None,
             },
             TestOutcome::Panicked(TestPanicReport::new(TestPanicCause::Assertion, Some(source), "destruction")),

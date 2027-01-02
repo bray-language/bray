@@ -108,14 +108,12 @@ pub(super) fn inspection_source_anchor(
             owner: InspectionSymbolIdentity::from_symbol(symbols, key.owner()),
             template: key.template().raw(),
         },
-        MirSourceAnchor::ImportedSource { owner, namespace, span, version } => InspectionMirSource::ImportedSource {
+        MirSourceAnchor::ImportedSource { owner, position } => InspectionMirSource::ImportedSource {
             owner: InspectionSymbolIdentity::from_symbol(symbols, owner.owner()),
             template: owner.template().raw(),
-            namespace: *namespace,
-            source: span.source_id().raw(),
-            start: span.start().bytes(),
-            end: span.end().bytes(),
-            version: version.raw(),
+            document: position.document().as_str().to_owned(),
+            line: position.position().line(),
+            column: position.position().column(),
         },
     }
 }

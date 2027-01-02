@@ -399,7 +399,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let cause = self.types.context().i32_type().const_int(u64::from(cause.code()), false).into();
 
-        let (file, range) = self.panic_source(operation);
+        let (file, position) = self.panic_source(operation);
 
         let message_field_count = message.into_struct_value().get_type().count_fields();
 
@@ -425,7 +425,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             panic!("checked MIR effect translation violated an established compiler contract");
         }
 
-        let arguments = [cause, file.into(), range.into()]
+        let arguments = [cause, file.into(), position.into()]
             .into_iter()
             .chain(message_fields)
             .collect::<Vec<_>>();

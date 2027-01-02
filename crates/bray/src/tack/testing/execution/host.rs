@@ -566,15 +566,15 @@ fn command_id(result_path: &Path, admission: &TestAdmission) -> TestHostCommandI
 mod tests {
     use std::num::NonZeroUsize;
 
-    use bray_source::{SourceId, SourceVersion, TextRange, TextSize, TextSpan};
+    use bray_source::DocumentPosition;
     use bray_symbols::{CallableExecution, ModulePathKey, SymbolName, TestExecutionConstraint, TestResultShape};
     use bray_test_protocol::{
         CapturedStream, CapturedStreamPolicy, TestAdmission, TestAdmissionSchedule, TestCaptureLimits,
         TestCapturePolicy, TestCatalog, TestCatalogDigest, TestCatalogEntryId, TestCommandReport, TestDeclarationPath,
         TestDuration, TestEntryMetadata, TestExecutionMode, TestExecutionPlan, TestHostCommand, TestHostCommandId,
         TestHostResult, TestHostTermination, TestIdentity, TestInfrastructureFailureKind, TestInvocationPlan,
-        TestOutcome, TestProductReport, TestSelection, TestSelectionQuery, TestSelectionSummary, TestSourceAnchor,
-        TestTimeoutPolicy, write_host_result,
+        TestOutcome, TestProductReport, TestSelection, TestSelectionQuery, TestSelectionSummary, TestTimeoutPolicy,
+        write_host_result,
     };
 
     use super::super::super::report::{TestBuildProvenance, render_report};
@@ -625,11 +625,7 @@ mod tests {
             ),
         );
 
-        let source = TestSourceAnchor::new(
-            [0; 32],
-            TextSpan::new(SourceId::new(0), TextRange::new(TextSize::ZERO, TextSize::ZERO)),
-            SourceVersion::new(0),
-        );
+        let source = DocumentPosition::try_new("src/main.bray", 3, 1).expect("the position must be valid");
 
         let entry = TestEntryMetadata::new(
             identity.clone(),

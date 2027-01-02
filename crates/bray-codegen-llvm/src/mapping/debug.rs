@@ -26,9 +26,9 @@ impl<'context> LlvmDebugInfo<'context> {
         linkage_name: &str,
         source: &MirSourceAnchor,
     ) -> Option<DISubprogram<'context>> {
-        let location = self.mappings.debug_location(source)?;
-        let file = self.builder.create_file(location.file().path(), "");
-        let line = location.line().get();
+        let position = self.mappings.debug_location(source)?.position();
+        let file = self.builder.create_file(position.document().as_str(), "");
+        let line = position.position().line();
 
         let function_type = self.builder.create_subroutine_type(file, None, &[], DIFlags::ZERO);
 
@@ -63,10 +63,12 @@ impl<'context> LlvmDebugInfo<'context> {
             return;
         };
 
+        let position = location.position().position();
+
         let location = self.builder.create_debug_location(
             self.context,
-            location.line().get(),
-            location.column().get(),
+            position.line(),
+            position.column(),
             scope.as_debug_info_scope(),
             None,
         );
@@ -94,7 +96,7 @@ pub(crate) fn create_debug_metadata<'context>(
     let source_file = mappings
         .debug_locations()
         .first()
-        .map(|location| location.file().path())
+        .map(|location| location.position().document().as_str())
         .unwrap_or("generated.bray");
 
     let emission = match mode {

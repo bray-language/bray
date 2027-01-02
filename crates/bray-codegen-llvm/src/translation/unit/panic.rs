@@ -1,5 +1,6 @@
 use bray_codegen::{CodegenCallableSignature, CodegenFailure, CodegenResultMapping};
 use bray_ir::{MirCallReportEdge, MirEdge, MirOperand, MirOperation, MirSourceAnchor};
+use bray_source::DocumentPosition;
 use inkwell::basic_block::BasicBlock;
 use inkwell::module::Linkage;
 use inkwell::values::{BasicValueEnum, FunctionValue, IntValue, PointerValue, UnnamedAddress};
@@ -30,7 +31,7 @@ pub(super) fn incoming_panic_report_context<'context>(
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
     /// Returns the constant that describes the source file of an operation, and where in it the operation is.
     ///
-    /// The lower half of the range is the start and the upper half the end, so that both fit into one register.
+    /// The lower half of the position is the line and the upper half the column, so that both fit into one register.
     pub(in crate::translation::unit) fn panic_source(
         &self,
         operation: bray_ir::MirOperationId,
@@ -42,49 +43,33 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .expect("checked MIR effect translation requires an established mapping or value");
 
         let source = match source {
-            MirSourceAnchor::Source(_) => {
-                let namespace = self
-                    .request
-                    .unit()
-                    .compatibility(self.instance.key())
-                    .expect("translated instance must have a package compatibility")
-                    .source_namespace();
-
-                let (span, version) = self
-                    .request
+            MirSourceAnchor::Source(_) => Some(
+                self.request
                     .mappings()
                     .operation(self.instance.key(), operation)
                     .and_then(bray_codegen::CodegenOperationMapping::source)
-                    .expect("an operation that reports its source has the text of that source");
-
-                Some((namespace, span, version))
-            }
-            MirSourceAnchor::ImportedSource { namespace, span, version, .. } => Some((*namespace, *span, *version)),
+                    .expect("an operation that reports its source has the position of that source"),
+            ),
+            MirSourceAnchor::ImportedSource { position, .. } => Some(position),
             MirSourceAnchor::ExecutableHost(_)
             | MirSourceAnchor::GeneratedHelper(_)
             | MirSourceAnchor::CompilerProvidedCallable(_)
             | MirSourceAnchor::ImportedExecutable(_) => None,
         };
 
-        let file = source.map(|(namespace, span, version)| crate::native::PanicSourceFile {
-            namespace,
-            source: span.source_id(),
-            version,
-        });
-
-        let range = source.map_or(0, |(_, span, _)| {
-            u64::from(span.start().bytes()) | u64::from(span.end().bytes()) << 32
+        let position = source.map_or(0, |source| {
+            u64::from(source.position().line()) | u64::from(source.position().column()) << 32
         });
 
         let file = crate::native::publish_panic_source(
             self.types.context(),
             self.module,
             self.request.target(),
-            file,
+            source.map(DocumentPosition::document),
             crate::mapping::provider::descriptor(self.module, self.types),
         );
 
-        (file, self.types.context().i64_type().const_int(range, false))
+        (file, self.types.context().i64_type().const_int(position, false))
     }
 
     /// Reports a cleanup failure that no code receives. The runtime reads the failure in its place, which keeps it.

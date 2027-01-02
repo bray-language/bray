@@ -41,7 +41,7 @@ pub use execution::{
 };
 pub use failure::{AssertionFailure, ExplicitTestFailure};
 pub use filter::{TestFilter, TestSelection, TestSelectionQuery, TestShard};
-pub use identity::{TestDeclarationPath, TestIdentity, TestSourceAnchor};
+pub use identity::{TestDeclarationPath, TestIdentity};
 pub use report::{TestCommandReport, TestOutcomeCounts, TestProductReport, TestSelectionSummary};
 pub use scheduling::{
     TestAdmission, TestAdmissionSchedule, TestExecutionMode, TestExecutionPlan, TestExecutionPlanBuildError,

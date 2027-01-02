@@ -1,6 +1,7 @@
 mod construction;
 mod context;
 mod inputs;
+mod source_names;
 
 pub(super) use construction::{ParsedSource, surface_tree};
 pub use context::Compilation;

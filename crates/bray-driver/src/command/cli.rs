@@ -507,6 +507,8 @@ mod tests {
             "native/release/example.application",
             "--linker-map-output",
             "out/example.map",
+            "--source-root",
+            "project",
             "main.bray",
         ])
         .unwrap_or_else(|error| panic!("build invocation should parse: {error:?}"));
@@ -522,6 +524,11 @@ mod tests {
         assert_eq!(invocation.options().compilation().product_kind(), ProductKind::Executable);
 
         assert_eq!(invocation.options().compilation().target(), NativeTarget::X86_64LinuxGnu.into());
+
+        assert_eq!(
+            invocation.options().compilation().source_root(),
+            Some(std::path::Path::new("project"))
+        );
 
         assert_eq!(configuration.backend(), DriverBackend::Llvm);
 

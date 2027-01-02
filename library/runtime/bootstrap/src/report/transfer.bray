@@ -248,15 +248,8 @@ trusted internal func restore_report(pos mut chain: ReportRecords) -> PanicRepor
     {
         return
         {
-            source_present = primary.source_present,
-            source_identity = primary.source_identity,
-            source_start = primary.source_start,
-            source_end = primary.source_end,
-            source_version = primary.source_version,
-            source_namespace_word_0 = primary.source_namespace_word_0,
-            source_namespace_word_1 = primary.source_namespace_word_1,
-            source_namespace_word_2 = primary.source_namespace_word_2,
-            source_namespace_word_3 = primary.source_namespace_word_3,
+            source_file = primary.source_file,
+            source_position = primary.source_position,
             cause = primary.cause,
             primary_present = primary.primary_present,
             worker_stage = primary.worker_stage,

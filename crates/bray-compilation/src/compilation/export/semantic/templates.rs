@@ -9,7 +9,7 @@ use bray_package_interface::{
     InterfaceConstantTermId, InterfaceConstantValueId, InterfaceGenericSubstitutionId,
     InterfaceImplementationInstanceId, InterfaceSymbolReference, InterfaceTraitApplicationId, InterfaceTypeId,
 };
-use bray_source::{SourceVersion, TextSpan};
+use bray_source::DocumentPosition;
 use bray_symbols::{
     AnySymbolId, ConstantTermData, ConstantTermId, ConstantValueId, GenericSubstitutionId, ImplementationInstanceId,
     ImplementationRequirementKey, TraitApplicationId, TypeId,
@@ -39,8 +39,8 @@ impl<'export, 'compilation> ExecutableTemplateExporter<'export, 'compilation> {
 impl bray_package_interface::ExecutableTemplateEncodeContext for ExecutableTemplateExporter<'_, '_> {
     type Error = PackageInterfaceExportError;
 
-    fn source_text(&self, source: SyntaxAnchor) -> (TextSpan, SourceVersion) {
-        self.semantic.compilation.anchor_text(source)
+    fn source_position(&self, source: SyntaxAnchor) -> DocumentPosition {
+        self.semantic.compilation.anchor_position(source)
     }
 
     fn type_id(&mut self, id: TypeId) -> Result<InterfaceTypeId, Self::Error> {

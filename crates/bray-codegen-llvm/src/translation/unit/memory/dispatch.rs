@@ -325,19 +325,18 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
 #[cfg(test)]
 mod tests {
-    use std::num::{NonZeroU16, NonZeroU32, NonZeroU64};
+    use std::num::{NonZeroU16, NonZeroU64};
 
     use bray_bound_tree::{
         AtomicFetchKind, CheckedMemoryOperationKind, MemoryAddressKind, MemoryCopyKind, MemoryLayoutQueryKind,
         MemoryOffsetUnit, MemoryOrder, MemoryReadKind, PointerAddressComparison, VolatileAddressSpace,
     };
-    use bray_codegen::test_support::{codegen_request_for_unit, codegen_target_with_profile};
+    use bray_codegen::test_support::{codegen_request_for_unit, codegen_target_with_profile, test_document_position};
     use bray_codegen::{
         CodeGenerator, CodegenCallableSignature, CodegenDebugLocation, CodegenFieldLayout, CodegenHelperMapping,
         CodegenInstance, CodegenInstanceDependency, CodegenInstanceKey, CodegenLinkage, CodegenMappings,
-        CodegenOperationMapping, CodegenParameterMapping, CodegenResultMapping, CodegenSourceFile, CodegenSymbolKey,
-        CodegenSymbolMapping, CodegenTypeKind, CodegenTypeMapping, CodegenUnionVariantLayout, CodegenUnit,
-        TargetAddressSpaceKind,
+        CodegenOperationMapping, CodegenParameterMapping, CodegenResultMapping, CodegenSymbolKey, CodegenSymbolMapping,
+        CodegenTypeKind, CodegenTypeMapping, CodegenUnionVariantLayout, CodegenUnit, TargetAddressSpaceKind,
     };
     use bray_ir::{
         MirAggregate, MirAggregateKind, MirBlockKind, MirCallReportEdge, MirEdge, MirHelperReference,
@@ -2188,11 +2187,7 @@ mod tests {
             (!helpers.is_empty()).then(|| CodegenOperationMapping::new(instance.key().clone(), id, helpers))
         });
 
-        let Some(file) = CodegenSourceFile::try_new("memory-operations.bray") else {
-            panic!("memory test source file must be valid");
-        };
-
-        let debug = CodegenDebugLocation::new(source, file, NonZeroU32::MIN, NonZeroU32::MIN);
+        let debug = CodegenDebugLocation::new(source, test_document_position("memory-operations.bray"));
 
         let atomic_symbols = instance
             .mir()

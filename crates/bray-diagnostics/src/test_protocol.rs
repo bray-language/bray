@@ -58,11 +58,9 @@ define_test_protocol_fields! {
     StreamFailureKind => "stream_failure_kind", "Kind of capture failure of an output stream.";
     PlatformCode => "platform_code", "Platform code of a capture failure.";
     Source => "source", "Source location of a test or failure.";
-    SourcePackage => "source_package", "Package digest of a source location.";
-    SourceFile => "source_file", "Source file identity of a source location.";
-    SourceStart => "source_start", "Start offset of a source range.";
-    SourceEnd => "source_end", "End offset of a source range.";
-    SourceVersion => "source_version", "Source version of a source location.";
+    SourceDocument => "source_document", "File name of a source location.";
+    SourceLine => "source_line", "Line of a source location.";
+    SourceColumn => "source_column", "Column of a source location.";
     PackageName => "package_name", "Package name of a test product.";
     ProductName => "product_name", "Product name of a test product.";
     Entries => "entries", "List of test catalog entries.";
@@ -258,17 +256,12 @@ pub enum DiagnosticTestProtocolMalformedCause {
         /// Name field.
         field: DiagnosticTestProtocolField,
     },
-    /// A source range starts after its end.
-    ReversedSourceRange {
-        /// Start offset.
-        start: u32,
-        /// End offset.
-        end: u32,
-    },
-    /// A source file identity is in the range reserved for generated sources.
-    GeneratedSourceFile {
-        /// Raw source file identity.
-        actual: u32,
+    /// A source location has a line or a column of zero, although both count from one.
+    ZeroSourcePosition {
+        /// Stored line.
+        line: u32,
+        /// Stored column.
+        column: u32,
     },
     /// A text field is not valid UTF-8.
     InvalidUtf8 {

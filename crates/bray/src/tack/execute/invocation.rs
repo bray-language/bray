@@ -1291,6 +1291,11 @@ mod tests {
 
             assert!(has_argument_pair(&request.arguments, "--artifact", artifact));
 
+            // Reports of a program name its files as seen from the workspace.
+            let workspace_root = std::path::absolute(workspace.path()).expect("the workspace path must be absolute");
+
+            assert!(has_argument_pair(&request.arguments, "--source-root", workspace_root));
+
             let standard_library = std::path::absolute(&toolchain)
                 .unwrap_or_else(|error| panic!("test toolchain path should resolve: {error:?}"))
                 .join("lib")

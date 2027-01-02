@@ -13,7 +13,7 @@ mod unused;
 
 pub use abi::{CodegenAbiPiece, CodegenAbiScalar, CodegenAggregateCoercion};
 pub use constant::{CodegenConstantCallableMapping, CodegenConstantMapping, CodegenConstantTermMapping};
-pub use debug::{CodegenDebugLocation, CodegenSourceFile};
+pub use debug::CodegenDebugLocation;
 pub use demand::{ConstantDemands, child_constants, demanded_constants};
 pub use model::{
     CodegenMappings, DemandedCallableInstance, demanded_callable_instance_for_call, demanded_callable_instances,

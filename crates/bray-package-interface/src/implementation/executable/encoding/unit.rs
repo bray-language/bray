@@ -1,12 +1,12 @@
 use std::hash::Hash;
 use std::sync::Arc;
 
-use bray_base::StableDigestHasher;
+use bray_base::{NonEmptySharedStr, StableDigestHasher};
 use bray_declarations::SyntaxAnchor;
 
 use bray_bound_tree::BoundUnitKey;
 use bray_ir::{MirBlockKind, MirOperationKind, MirSourceAnchor, MirStorageKind, MirUnit, MirUnitKind, MirValueOrigin};
-use bray_source::{SourceVersion, TextSpan};
+use bray_source::DocumentPosition;
 use bray_symbols::{
     AnySymbolId, ConstantTermId, ConstantValueId, GenericSubstitutionId, ImplementationInstanceId,
     ImplementationRequirementKey, TraitApplicationId, TypeId,
@@ -23,6 +23,7 @@ use crate::{
 };
 use bray_base::WireEncoder;
 
+use super::super::super::codec::write_string;
 use super::super::support::{ExecutableTemplateReferences, FORMAT_VERSION, TemplateTable, write_count, write_optional};
 
 /// Maps compilation-local semantic identities into one package interface's tables.
@@ -72,7 +73,7 @@ pub trait ExecutableTemplateEncodeContext {
     fn nested_executable_id(&mut self, key: &BoundUnitKey) -> Result<bray_ir::MirExecutableTemplateId, Self::Error>;
 
     /// Returns the text of one source anchor and the version of its source.
-    fn source_text(&self, source: SyntaxAnchor) -> (TextSpan, SourceVersion);
+    fn source_position(&self, source: SyntaxAnchor) -> DocumentPosition;
 }
 
 /// Failure while encoding one checked executable template.
@@ -87,10 +88,9 @@ pub enum ExecutableTemplateEncodeError<E> {
 /// Encodes one checked generic MIR unit using package-interface semantic references.
 pub fn encode_executable_template<C: ExecutableTemplateEncodeContext>(
     unit: &MirUnit,
-    source_namespace: [u8; 32],
     context: &mut C,
 ) -> Result<Arc<[u8]>, ExecutableTemplateEncodeError<C::Error>> {
-    encode_unit(unit, source_namespace, context, EncodingPurpose::InterfaceTemplate)
+    encode_unit(unit, context, EncodingPurpose::InterfaceTemplate)
 }
 
 /// Encodes complete MIR structure using caller-supplied semantic reference identities.
@@ -98,7 +98,7 @@ pub fn encode_codegen_mir<C: ExecutableTemplateEncodeContext>(
     unit: &MirUnit,
     context: &mut C,
 ) -> Result<Arc<[u8]>, ExecutableTemplateEncodeError<C::Error>> {
-    encode_unit(unit, [0; 32], context, EncodingPurpose::CodegenContent)
+    encode_unit(unit, context, EncodingPurpose::CodegenContent)
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -109,7 +109,6 @@ pub(super) enum EncodingPurpose {
 
 fn encode_unit<C: ExecutableTemplateEncodeContext>(
     unit: &MirUnit,
-    source_namespace: [u8; 32],
     context: &mut C,
     purpose: EncodingPurpose,
 ) -> Result<Arc<[u8]>, ExecutableTemplateEncodeError<C::Error>> {
@@ -171,6 +170,12 @@ fn encode_unit<C: ExecutableTemplateEncodeContext>(
         }
     }
 
+    let document = encoder.report_document(unit);
+
+    write_optional(&mut encoder.wire, document.as_ref(), |wire, document| {
+        write_string(wire, document.as_str());
+    });
+
     write_count(&mut encoder.wire, unit.operations().len());
 
     for operation in unit.operations() {
@@ -180,26 +185,14 @@ fn encode_unit<C: ExecutableTemplateEncodeContext>(
 
         encoder.operation(operation.kind())?;
 
-        // The mappings of a code generation unit hold the position of a report.
-        if purpose == EncodingPurpose::InterfaceTemplate && matches!(operation.kind(), MirOperationKind::PanicReport(_))
-        {
-            let source = match operation.source() {
-                MirSourceAnchor::Source(origin) => {
-                    let (span, version) = encoder.context.source_text(origin.source_anchor());
+        if document.is_some() && matches!(operation.kind(), MirOperationKind::PanicReport(_)) {
+            let position = encoder
+                .source_position(operation.source())
+                .expect("all reports of a source body have a position")
+                .position();
 
-                    Some((source_namespace, span, version))
-                }
-                MirSourceAnchor::ImportedSource { namespace, span, version, .. } => Some((*namespace, *span, *version)),
-                _ => None,
-            };
-
-            write_optional(&mut encoder.wire, source, |wire, (namespace, span, version)| {
-                wire.write_bytes(&namespace);
-                wire.write_number(span.source_id().raw());
-                wire.write_number(span.start().bytes());
-                wire.write_number(span.end().bytes());
-                wire.write_u64(version.raw());
-            });
+            encoder.wire.write_number(position.line());
+            encoder.wire.write_number(position.column());
         }
     }
 
@@ -277,6 +270,34 @@ pub(super) struct Encoder<'context, C> {
 }
 
 impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
+    /// Returns the source file that the panic reports of an interface template name.
+    ///
+    /// A body lies in one file. The mappings of a code generation unit hold the positions of its reports.
+    fn report_document(&self, unit: &MirUnit) -> Option<NonEmptySharedStr> {
+        if self.purpose == EncodingPurpose::CodegenContent {
+            return None;
+        }
+
+        // The clone shares the name of the file.
+        unit.operations()
+            .iter()
+            .find(|operation| matches!(operation.kind(), MirOperationKind::PanicReport(_)))
+            .and_then(|operation| self.source_position(operation.source()))
+            .map(|position| position.document().clone())
+    }
+
+    fn source_position(&self, source: &MirSourceAnchor) -> Option<DocumentPosition> {
+        match source {
+            MirSourceAnchor::Source(origin) => Some(self.context.source_position(origin.source_anchor())),
+            // The clone shares the name of the file.
+            MirSourceAnchor::ImportedSource { position, .. } => Some(position.clone()),
+            MirSourceAnchor::CompilerProvidedCallable(_)
+            | MirSourceAnchor::ExecutableHost(_)
+            | MirSourceAnchor::GeneratedHelper(_)
+            | MirSourceAnchor::ImportedExecutable(_) => None,
+        }
+    }
+
     fn target(&mut self, target: &bray_ir::MirTargetContract) {
         self.wire.write_bytes(&target.compatibility_digest());
     }

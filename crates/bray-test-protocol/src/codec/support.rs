@@ -1,13 +1,14 @@
 use std::io::{Read, Write};
 
+use bray_base::NonEmptySharedStr;
 use bray_diagnostics::{
     DiagnosticTestProtocolContext as Context, DiagnosticTestProtocolField as Field,
     DiagnosticTestProtocolLimit as Limit, DiagnosticTestProtocolLimitExceeded, DiagnosticTestProtocolMalformed,
     DiagnosticTestProtocolMalformedCause as Cause, DiagnosticTestProtocolPart as Part,
 };
-use bray_source::{SourceId, SourceVersion, TextRange, TextSize, TextSpan};
+use bray_source::{DocumentPosition, LineColumn};
 
-use crate::{TestErrorTypeIdentity, TestSourceAnchor};
+use crate::TestErrorTypeIdentity;
 
 pub(super) const PROTOCOL_VERSION: u32 = 1;
 pub(super) const MAX_FRAME_BYTES: usize = 16 * 1024 * 1024;
@@ -293,38 +294,27 @@ pub(super) fn decode_error_type(decoder: &mut Decoder<'_>) -> Result<TestErrorTy
     TestErrorTypeIdentity::try_new(decoder.string(field)?).ok_or_else(|| decoder.malformed(Cause::Empty { field }))
 }
 
-pub(super) fn encode_source(encoder: &mut Encoder, source: TestSourceAnchor) -> Result<(), TestProtocolError> {
-    let span = source.span();
-
-    encoder.bytes(Field::SourcePackage, &source.package())?;
-    encoder.u32(span.source_id().raw());
-    encoder.u32(span.start().bytes());
-    encoder.u32(span.end().bytes());
-    encoder.u64(source.version().raw());
+pub(super) fn encode_source(encoder: &mut Encoder, source: &DocumentPosition) -> Result<(), TestProtocolError> {
+    encoder.string(Field::SourceDocument, source.document().as_str())?;
+    encoder.u32(source.position().line());
+    encoder.u32(source.position().column());
 
     Ok(())
 }
 
-pub(super) fn decode_source(decoder: &mut Decoder<'_>) -> Result<TestSourceAnchor, TestProtocolError> {
-    let package = decoder.digest(Field::SourcePackage)?;
-    let raw = decoder.u32(Field::SourceFile)?;
+pub(super) fn decode_source(decoder: &mut Decoder<'_>) -> Result<DocumentPosition, TestProtocolError> {
+    let field = Field::SourceDocument;
 
-    let source = SourceId::stored(raw).ok_or_else(|| decoder.malformed(Cause::GeneratedSourceFile { actual: raw }))?;
+    let document =
+        NonEmptySharedStr::try_new(decoder.string(field)?).ok_or_else(|| decoder.malformed(Cause::Empty { field }))?;
 
-    let start = decoder.u32(Field::SourceStart)?;
-    let end = decoder.u32(Field::SourceEnd)?;
+    let line = decoder.u32(Field::SourceLine)?;
+    let column = decoder.u32(Field::SourceColumn)?;
 
-    if start > end {
-        return Err(decoder.malformed(Cause::ReversedSourceRange { start, end }));
-    }
+    let position = LineColumn::try_new(line, column)
+        .ok_or_else(|| decoder.malformed(Cause::ZeroSourcePosition { line, column }))?;
 
-    let range = TextRange::new(TextSize::new(start), TextSize::new(end));
-
-    Ok(TestSourceAnchor::new(
-        package,
-        TextSpan::new(source, range),
-        SourceVersion::new(decoder.u64(Field::SourceVersion)?),
-    ))
+    Ok(DocumentPosition::new(document, position))
 }
 
 pub(super) fn write_frame(writer: &mut impl Write, payload: &[u8]) -> Result<(), TestProtocolError> {
