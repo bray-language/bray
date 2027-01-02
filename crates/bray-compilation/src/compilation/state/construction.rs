@@ -7,7 +7,7 @@ use bray_checker::RepresentationTypes;
 use bray_codegen::CodegenConfiguration;
 use bray_declarations::{DeclarationChunkResult, SyntaxAnchor, discover_source_unit_declarations};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
-use bray_parser::{SourceUnitSyntaxResult, SyntaxTreeResult, parse_source_unit};
+use bray_parser::{SourceUnitSyntaxResult, SyntaxTreeResult, parse_source_unit_in_parts};
 use bray_source::{SourceId, SourceInput, SourceLoadError, SourceSnapshot, SourceStore};
 use bray_symbols::{PackageIdentity, SemanticValueStore};
 use bray_syntax::SyntaxTree;
@@ -296,7 +296,7 @@ impl Compilation {
                 .source(source_id)
                 .unwrap_or_else(|| panic!("source query cache should match source store"));
 
-            ParsedSource::new(snapshot, self.state.fact_runtime.profile())
+            ParsedSource::new(snapshot, &self.state.fact_runtime)
         }))
     }
 
@@ -611,11 +611,8 @@ pub(in crate::compilation) struct ParsedSource {
 }
 
 impl ParsedSource {
-    pub(in crate::compilation) fn new(
-        source: &SourceSnapshot,
-        profile: Option<&crate::profile::ProfileSession>,
-    ) -> Self {
-        let result = parse_profiled_source(source, profile);
+    pub(in crate::compilation) fn new(source: &SourceSnapshot, runtime: &FactRuntime) -> Self {
+        let result = parse_profiled_source(source, runtime);
 
         // The tree shares the immutable nodes of the result.
         let tree = SyntaxTree::compilation_unit([result.source_unit().clone()])
@@ -634,13 +631,15 @@ impl ParsedSource {
 }
 
 /// Parses one source and reports its size to the profile.
-fn parse_profiled_source(
-    source: &SourceSnapshot,
-    profile: Option<&crate::profile::ProfileSession>,
-) -> SourceUnitSyntaxResult {
-    let result = parse_source_unit(source);
+fn parse_profiled_source(source: &SourceSnapshot, runtime: &FactRuntime) -> SourceUnitSyntaxResult {
+    let result = parse_source_unit_in_parts(source, &|parts, parse| {
+        crate::compilation::boundary::expect_uncancelled_query(
+            "parse_source_unit_in_parts",
+            runtime.map_indexed(parts, parse),
+        );
+    });
 
-    if let Some(profile) = profile {
+    if let Some(profile) = runtime.profile() {
         let mut tokens = 0_u64;
 
         bray_syntax::walk_source_unit(result.source_unit(), |event| {
