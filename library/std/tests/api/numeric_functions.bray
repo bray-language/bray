@@ -1,5 +1,6 @@
 module bray.standard_library_tests.numeric_functions;
 
+using core.format;
 using core.numeric;
 using std.testing;
 
@@ -26,9 +27,9 @@ func numbers_lose_their_sign()
 
     std.testing.assert_equal(&(-2.5 as r32).abs(), &2.5);
     std.testing.assert_equal(&(-2.5 as r64).abs(), &2.5);
-    std.testing.assert_equal(&f"{(-0.0 as r64).abs()}", &"0");
-    std.testing.assert_equal(&f"{(-infinity()).abs()}", &"inf");
-    std.testing.assert_equal(&f"{(-1.0 as r64).sqrt().abs()}", &"nan");
+    std.testing.assert_equal(&f"{(-0.0 as r64).abs()}".to_string(), &"0");
+    std.testing.assert_equal(&f"{(-infinity()).abs()}".to_string(), &"inf");
+    std.testing.assert_equal(&f"{(-1.0 as r64).sqrt().abs()}".to_string(), &"nan");
 }
 
 @test
@@ -56,10 +57,10 @@ func the_order_of_reals_keeps_nan_and_the_first_zero()
 {
     let nan: r64 = (-1.0 as r64).sqrt();
 
-    std.testing.assert_equal(&f"{nan.min(1.0)} {nan.max(1.0)}", &"nan nan");
-    std.testing.assert_equal(&f"{(1.0 as r64).min(nan)} {(1.0 as r64).max(nan)}", &"nan nan");
-    std.testing.assert_equal(&f"{nan.clamp(min = 0.0, max = 1.0)}", &"nan");
-    std.testing.assert_equal(&f"{(-0.0 as r64).min(0.0)} {(-0.0 as r64).max(0.0)}", &"-0 -0");
+    std.testing.assert_equal(&f"{nan.min(1.0)} {nan.max(1.0)}".to_string(), &"nan nan");
+    std.testing.assert_equal(&f"{(1.0 as r64).min(nan)} {(1.0 as r64).max(nan)}".to_string(), &"nan nan");
+    std.testing.assert_equal(&f"{nan.clamp(min = 0.0, max = 1.0)}".to_string(), &"nan");
+    std.testing.assert_equal(&f"{(-0.0 as r64).min(0.0)} {(-0.0 as r64).max(0.0)}".to_string(), &"-0 -0");
     assert((catch { yield opaque_real(1.0).clamp(min = opaque_real(nan), max = 1.0); }) matches .Error(_));
 }
 
@@ -69,10 +70,10 @@ func roots_of_reals()
     std.testing.assert_equal(&ROOT, &1.4142135623730951);
     std.testing.assert_equal(&(2.0 as r64).sqrt(), &ROOT);
     std.testing.assert_equal(&(2.25 as r32).sqrt(), &1.5);
-    std.testing.assert_equal(&f"{(-0.0 as r64).sqrt()}", &"-0");
-    std.testing.assert_equal(&f"{infinity().sqrt()}", &"inf");
-    std.testing.assert_equal(&f"{(-4.0 as r64).sqrt()}", &"nan");
-    std.testing.assert_equal(&f"{(-infinity()).sqrt()}", &"nan");
+    std.testing.assert_equal(&f"{(-0.0 as r64).sqrt()}".to_string(), &"-0");
+    std.testing.assert_equal(&f"{infinity().sqrt()}".to_string(), &"inf");
+    std.testing.assert_equal(&f"{(-4.0 as r64).sqrt()}".to_string(), &"nan");
+    std.testing.assert_equal(&f"{(-infinity()).sqrt()}".to_string(), &"nan");
 }
 
 @test
@@ -97,9 +98,9 @@ func reals_are_rounded_to_whole_numbers()
 @test
 func a_rule_selects_the_whole_number()
 {
-    std.testing.assert_equal(&(2.25 as r64).round(rule = RoundingRule.AwayFromZero), &3.0);
-    std.testing.assert_equal(&(-2.25 as r64).round(rule = RoundingRule.AwayFromZero), &-3.0);
-    std.testing.assert_equal(&(-2.75 as r64).round(rule = RoundingRule.TowardZero), &-2.0);
+    std.testing.assert_equal(&(2.25 as r64).round(rule = core.numeric.RoundingRule.AwayFromZero), &3.0);
+    std.testing.assert_equal(&(-2.25 as r64).round(rule = core.numeric.RoundingRule.AwayFromZero), &-3.0);
+    std.testing.assert_equal(&(-2.75 as r64).round(rule = core.numeric.RoundingRule.TowardZero), &-2.0);
 }
 
 func rounded(pos value: r64) -> string

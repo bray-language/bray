@@ -1,5 +1,6 @@
 module bray.standard_library_tests.order;
 
+using core.format;
 using core.order;
 using std.order;
 using std.testing;
@@ -89,7 +90,7 @@ func each_ordered_value_finds_the_smaller_and_the_larger_one()
     std.testing.assert_equal(&speed.min(9).max(4), &7);
 
     std.testing.assert_equal(&'a'.max('b'), &'b');
-    std.testing.assert_equal(&(&"pear").min(&"apple"), &&"apple");
+    std.testing.assert_equal((&"pear").min(&"apple"), &"apple");
     std.testing.assert_equal(&both_ends<i32>(3, 5), &(3, 5));
     std.testing.assert_equal(&both_ends<i32>(5, 3), &(3, 5));
 }
@@ -110,21 +111,21 @@ func a_value_stays_within_its_limits()
 @test
 func equal_values_leave_the_first_one()
 {
-    let first = Ranked { rank = 1, name = "first" };
-    let second = Ranked { rank = 1, name = "second" };
+    let first = Ranked { rank = 1, name = &"first" };
+    let second = Ranked { rank = 1, name = &"second" };
 
-    std.testing.assert_equal(&first.min(second).name, &"first");
-    std.testing.assert_equal(&first.max(second).name, &"first");
+    std.testing.assert_equal(first.min(second).name, &"first");
+    std.testing.assert_equal(first.max(second).name, &"first");
 }
 
 @test
 func owned_values_move_into_the_choice()
 {
-    let apple = "apple".to_string();
-    let pear = "pear".to_string();
+    let apple = "apple";
+    let pear = "pear";
 
     std.testing.assert_equal(&apple.max(pear), &"pear");
-    std.testing.assert_equal(&"b".to_string().clamp(min = "c".to_string(), max = "d".to_string()), &"c");
+    std.testing.assert_equal(&"b".clamp(min = "c", max = "d"), &"c");
 }
 
 @test
