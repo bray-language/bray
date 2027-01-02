@@ -106,7 +106,7 @@
     {
       "name": "construction",
       "production": [{ "path": "crates/bray-compilation/src/compilation/operation/construction/query.rs", "item": "Compilation::resolve_construction_operation" }],
-      "diagnostic_source_tests": ["invalid_source_construction_reports_incompatible_candidate"],
+      "diagnostic_source_tests": ["a_missing_or_unknown_argument_is_reported_with_the_names"],
       "valid_source_tests": ["construction_selections_retain_struct_and_union_targets"],
       "boundary_tests": ["construction_maps_named_inputs_then_declaration_order_defaults"],
       "published": [{ "path": "crates/bray-bound-tree/src/selection/operation/construction.rs", "item": "SelectedConstruction" }]

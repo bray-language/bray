@@ -144,6 +144,7 @@ pub(in crate::output::diagnostic::json) enum DiagnosticArgValueJson {
         value: String,
         target: DiagnosticTypeJson,
     },
+    InputNames(Vec<String>),
     NamedArgument {
         name: String,
         value: String,
@@ -345,6 +346,9 @@ impl DiagnosticArgValueJson {
                 value: value.structured_output_source().to_owned(),
                 target: DiagnosticTypeJson::from_type(target),
             },
+            DiagnosticArgValue::InputNames(names) => {
+                Self::InputNames(names.iter().map(|name| name.as_str().to_owned()).collect())
+            }
             DiagnosticArgValue::NamedArgument { name, value } => Self::NamedArgument {
                 name: name.as_str().to_owned(),
                 value: value.structured_output_source().to_owned(),

@@ -211,10 +211,6 @@ fn a_missing_member_is_reported_with_the_type_of_its_value() {
             "func test(pos queues: [Queue; 2]) -> i32 { return queues[1].size(); }",
             "'queues[1]' has the type app.Queue",
         ),
-        (
-            "func test<T>(pos value: &T) -> i32 { return value.size(); }",
-            "'value' has the type &T",
-        ),
     ] {
         let source = format!("{DECLARATIONS}{function}\n    }}");
 
@@ -222,6 +218,31 @@ fn a_missing_member_is_reported_with_the_type_of_its_value() {
             notes_in(&source),
             [(RenderedDiagnosticNoteKind::Note, named.to_owned())],
             "{function}"
+        );
+    }
+}
+
+#[test]
+fn a_member_of_a_type_parameter_needs_a_trait() {
+    const MEMBERS: &str =
+        "T stands for many types, so a value of it only has the members that a `with(...)` clause promises. ";
+
+    for (body, note) in [
+        (
+            "return value.size();",
+            "Ask for a trait that has this member, as in `with(T: Trait)`.",
+        ),
+        ("return value.pixel_count();", "This trait has the member: 'app.Sized'"),
+    ] {
+        let source = format!("{DECLARATIONS}func test<T>(pos value: &T) -> i32 {{ {body} }}\n    }}");
+
+        assert_eq!(
+            notes_in(&source),
+            [
+                (RenderedDiagnosticNoteKind::Note, "'value' has the type &T".to_owned()),
+                (RenderedDiagnosticNoteKind::Note, format!("{MEMBERS}{note}")),
+            ],
+            "{body}"
         );
     }
 }

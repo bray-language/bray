@@ -197,13 +197,9 @@ mod tests {
             ("pos storage: i32", "42, storage = 1", None),
             ("storage: i32?", "42, storage = supplied()", None),
             ("storage: i32? = none", "42", None),
-            ("storage: i32", "42", Some(DiagnosticKind::CheckingIncompatibleCandidate)),
+            ("storage: i32", "42", Some(DiagnosticKind::CheckingMissingInput)),
             ("storage: i32", "42, 1", Some(DiagnosticKind::CheckingUnnamedArgument)),
-            (
-                "storage: i32",
-                "42, unknown = 1",
-                Some(DiagnosticKind::CheckingIncompatibleCandidate),
-            ),
+            ("storage: i32", "42, unknown = 1", Some(DiagnosticKind::CheckingUnknownInput)),
             (
                 "storage: i32",
                 "42, storage = 1, storage = 2",

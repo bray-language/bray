@@ -128,11 +128,14 @@ where
                 actual: crate::diagnostic::diagnostic_type(request.context(), *actual)?,
             }
         }
-        SelectionCallableArgumentRejection::Missing { name, ordinal, expected } => {
+        SelectionCallableArgumentRejection::Missing(missing) => {
+            // A candidate among several needs only one reason.
+            let first = missing.first().expect("a rejection names what is missing");
+
             DiagnosticCallableArgumentRejection::Missing {
-                name: name.clone(),
-                ordinal: *ordinal,
-                expected: crate::diagnostic::diagnostic_type(request.context(), *expected)?,
+                name: first.name.clone(),
+                ordinal: first.ordinal,
+                expected: crate::diagnostic::diagnostic_type(request.context(), first.expected)?,
             }
         }
     };
@@ -171,11 +174,14 @@ where
                 actual: crate::diagnostic::diagnostic_type(request.context(), *actual)?,
             }
         }
-        SelectionConstructionInputRejection::Missing { name, ordinal, expected } => {
+        SelectionConstructionInputRejection::Missing(missing) => {
+            // A candidate among several needs only one reason.
+            let first = missing.first().expect("a rejection names what is missing");
+
             DiagnosticConstructionInputRejection::Missing {
-                name: name.clone(),
-                ordinal: *ordinal,
-                expected: crate::diagnostic::diagnostic_type(request.context(), *expected)?,
+                name: first.name.clone(),
+                ordinal: first.ordinal,
+                expected: crate::diagnostic::diagnostic_type(request.context(), first.expected)?,
             }
         }
     };

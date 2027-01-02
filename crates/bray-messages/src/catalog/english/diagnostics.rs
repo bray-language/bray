@@ -873,6 +873,17 @@ const CHECKING_UNNAMED_ARGUMENT: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(" needs its name"),
 ];
 
+const CHECKING_MISSING_INPUT: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("no value is given for "),
+    MessageTemplatePart::Arg(DiagnosticArgName::InputNames),
+];
+
+const CHECKING_UNKNOWN_INPUT: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("there is no parameter or field with the name "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
+    MessageTemplatePart::Text(" here"),
+];
+
 const CHECKING_INCOMPATIBLE_CANDIDATE: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("the supplied expressions don't fit this "),
     MessageTemplatePart::Arg(DiagnosticArgName::SelectionKind),
@@ -2832,6 +2843,9 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::DocumentFailureLocation
         | DiagnosticNoteKind::FalseAssertedCondition
         | DiagnosticNoteKind::TypeWithoutMember
+        | DiagnosticNoteKind::TypeParameterWithoutMember
+        | DiagnosticNoteKind::AskForTraitWithMember
+        | DiagnosticNoteKind::SupplyInput
         | DiagnosticNoteKind::TypeWithoutEnter => RenderedDiagnosticNoteKind::Note,
         _ => RenderedDiagnosticNoteKind::Help,
     }
@@ -3513,6 +3527,8 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingAmbiguousCandidate => MessageTemplate::new(CHECKING_AMBIGUOUS_CANDIDATE),
         DiagnosticKind::CheckingIncompatibleCandidate => MessageTemplate::new(CHECKING_INCOMPATIBLE_CANDIDATE),
         DiagnosticKind::CheckingUnnamedArgument => MessageTemplate::new(CHECKING_UNNAMED_ARGUMENT),
+        DiagnosticKind::CheckingMissingInput => MessageTemplate::new(CHECKING_MISSING_INPUT),
+        DiagnosticKind::CheckingUnknownInput => MessageTemplate::new(CHECKING_UNKNOWN_INPUT),
         DiagnosticKind::CheckingNoUnnamedConstructor => MessageTemplate::new(&[MessageTemplatePart::Text(
             "this type has no constructor without a name",
         )]),
@@ -3891,6 +3907,8 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::SimilarName
         | DiagnosticNoteKind::BraySpelling
         | DiagnosticNoteKind::NameVariantByUnion
+        | DiagnosticNoteKind::TypeParameterWithoutMember
+        | DiagnosticNoteKind::AskForTraitWithMember
         | DiagnosticNoteKind::ReadMemberWithoutCall
         | DiagnosticNoteKind::FindElementByMember
         | DiagnosticNoteKind::TypeWithoutMember
@@ -4061,6 +4079,8 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::StatePortableCondition => MessageTemplate::new(NOTE_STATE_PORTABLE_CONDITION),
         DiagnosticNoteKind::StateConditionWithoutCycle => MessageTemplate::new(NOTE_STATE_CONDITION_WITHOUT_CYCLE),
         DiagnosticNoteKind::NameArgument
+        | DiagnosticNoteKind::SupplyInput
+        | DiagnosticNoteKind::UseInputName
         | DiagnosticNoteKind::ConvertNumber
         | DiagnosticNoteKind::TypeNumber
         | DiagnosticNoteKind::LendValue
@@ -4183,6 +4203,15 @@ const fn argument_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
             MessageTemplatePart::Text(" to use the value behind the borrow."),
         ]),
         DiagnosticNoteKind::NameArgument => MessageTemplate::new(NOTE_NAME_ARGUMENT),
+        DiagnosticNoteKind::SupplyInput => MessageTemplate::new(&[
+            MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
+            MessageTemplatePart::Text(" has the type "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ExpectedType),
+        ]),
+        DiagnosticNoteKind::UseInputName => MessageTemplate::new(&[
+            MessageTemplatePart::Text("possible names: "),
+            MessageTemplatePart::Arg(DiagnosticArgName::InputNames),
+        ]),
         _ => panic!("only a note about how a value is written has a template here"),
     }
 }
@@ -4367,6 +4396,19 @@ const fn module_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
             MessageTemplatePart::Arg(DiagnosticArgName::TokenText),
             MessageTemplatePart::Text(" has the type "),
             MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
+        ]),
+        DiagnosticNoteKind::TypeParameterWithoutMember => MessageTemplate::new(&[
+            MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
+            MessageTemplatePart::Text(
+                " stands for many types, so a value of it only has the members that a `with(...)` clause promises. Ask for a trait that has this member, as in `with(T: Trait)`.",
+            ),
+        ]),
+        DiagnosticNoteKind::AskForTraitWithMember => MessageTemplate::new(&[
+            MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
+            MessageTemplatePart::Text(
+                " stands for many types, so a value of it only has the members that a `with(...)` clause promises. This trait has the member: ",
+            ),
+            MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
         ]),
         DiagnosticNoteKind::TakePresentValue => MessageTemplate::new(&[
             MessageTemplatePart::Arg(DiagnosticArgName::TokenText),

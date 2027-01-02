@@ -1,10 +1,7 @@
 use super::support::fixtures::{assert_source_errors, source_errors};
-use super::support::selection::selection_rejections;
 use crate::test_support::{compilation, source_callable_body_key};
 use bray_bound_tree::{ConstructionTarget, SelectedOperation, SemanticSelection};
-use bray_diagnostics::{
-    DiagnosticConstructionInputRejection, DiagnosticKind, DiagnosticNoteKind, DiagnosticSelectionRejectionReason,
-};
+use bray_diagnostics::{DiagnosticKind, DiagnosticNoteKind};
 use bray_messages::DiagnosticRenderer;
 use bray_testing::assert_goal_state_diagnostic_kind;
 
@@ -69,58 +66,6 @@ fn construction_selections_retain_struct_and_union_targets() {
     );
 
     assert!(selections.diagnostics().is_empty(), "{:?}", selections.diagnostics());
-}
-
-#[test]
-fn invalid_source_construction_reports_incompatible_candidate() {
-    let compilation = compilation(concat!(
-        "module app;\n",
-        "struct Point\n",
-        "{\n",
-        "    x: i32;\n",
-        "}\n",
-        "func main()\n",
-        "{\n",
-        "    let point = Point { y = 1 };\n",
-        "}\n",
-    ));
-
-    let key = source_callable_body_key(&compilation);
-
-    let selections = match compilation.semantic_selections(key) {
-        Ok(selections) => selections,
-        Err(error) => panic!("invalid construction selections must recover: {error:?}"),
-    };
-
-    assert_eq!(
-        selections
-            .diagnostics()
-            .by_kind(DiagnosticKind::CheckingIncompatibleCandidate)
-            .count(),
-        1,
-        "{:?}",
-        selections.diagnostics()
-    );
-
-    assert_goal_state_diagnostic_kind(selections.diagnostics(), DiagnosticKind::CheckingIncompatibleCandidate);
-
-    let diagnostic = selections
-        .diagnostics()
-        .by_kind(DiagnosticKind::CheckingIncompatibleCandidate)
-        .next()
-        .unwrap_or_else(|| panic!("incompatible construction diagnostic must exist"));
-
-    let rejections = selection_rejections(diagnostic);
-
-    assert_eq!(rejections.rejections().len(), 1);
-    assert_eq!(rejections.omitted_count(), 0);
-
-    assert!(matches!(
-        rejections.rejections()[0].reason(),
-        DiagnosticSelectionRejectionReason::ConstructionInput(
-            DiagnosticConstructionInputRejection::UnknownName { provided, accepted }
-        ) if provided == "y" && accepted.as_ref() == [bray_testing::diagnostic_name("x")]
-    ));
 }
 
 #[test]

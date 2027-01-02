@@ -25,7 +25,8 @@ pub use model::{
     IterationSourceSelectionRequest, OperationCandidate, OperationCandidateState, OperationSelectionRequest,
     ReceiverCapability, ReceiverSelection, SelectionCallableArgumentRejection, SelectionCandidateKey,
     SelectionCandidateRejectionReason, SelectionCandidateSignature, SelectionConstructionInputRejection,
-    SelectionFailure, SelectionFailureCandidate, SelectionInaccessibility, SelectionRejectedCandidate,
+    SelectionFailure, SelectionFailureCandidate, SelectionInaccessibility, SelectionMissingInput,
+    SelectionRejectedCandidate,
 };
 pub use operation::{
     built_in_conversion_plan, built_in_conversion_plan_for_context, built_in_operator_supported,

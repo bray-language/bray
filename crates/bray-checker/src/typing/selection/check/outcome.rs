@@ -7,13 +7,14 @@ use bray_diagnostics::{
 use bray_symbols::ReceiverMode;
 
 use super::candidate::{diagnostic_candidate, selection_candidate_locations};
+use super::input::input_diagnostic;
 use super::rejection::{diagnostic_rejection, failure_candidates};
-use crate::diagnostic::{borrow_note, expression_snippet, expression_span};
+use crate::diagnostic::{borrow_note, expression_span};
 use crate::typing::selection::{
-    CandidateSelection, SelectionCallableArgumentRejection, SelectionCandidateRejectionReason,
-    SelectionConstructionInputRejection, SelectionFailure, SelectionRejectedCandidate,
+    CandidateSelection, SelectionCallableArgumentRejection, SelectionCandidateRejectionReason, SelectionFailure,
+    SelectionRejectedCandidate,
 };
-use crate::{CheckerOutcome, CheckerQueryError, CheckerQueryResult, CheckerRequestContext, CheckerUnitView};
+use crate::{CheckerOutcome, CheckerQueryResult, CheckerRequestContext, CheckerUnitView};
 
 pub(super) fn complete<C, T>(
     request: CheckerUnitView<'_, C>,
@@ -36,7 +37,7 @@ where
     if let SelectionFailure::Incompatible(rejections) = failure
         && let [rejection] = rejections.as_ref()
     {
-        match unnamed_argument_diagnostic(request, expression, rejection) {
+        match input_diagnostic(request, expression, rejection) {
             Ok(Some(diagnostic)) => return CheckerOutcome::complete(selection, DiagnosticBag::single(diagnostic)),
             Ok(None) => {}
             Err(error) => return CheckerOutcome::from_query_error(error),
@@ -206,57 +207,6 @@ where
     }
 
     Ok(None)
-}
-
-/// Reports the first argument without a name when the only candidate takes that argument only by name.
-fn unnamed_argument_diagnostic<C>(
-    request: CheckerUnitView<'_, C>,
-    expression: BoundExpressionId,
-    rejection: &SelectionRejectedCandidate,
-) -> Result<Option<Diagnostic>, CheckerQueryError<C::UpstreamError>>
-where
-    C: CheckerRequestContext + ?Sized,
-{
-    let (SelectionCandidateRejectionReason::CallableArgument(
-        SelectionCallableArgumentRejection::PositionalUnavailable { ordinal, name: Some(name) },
-    )
-    | SelectionCandidateRejectionReason::ConstructionInput(
-        SelectionConstructionInputRejection::PositionalUnavailable { ordinal, name: Some(name) },
-    )) = rejection.reason()
-    else {
-        return Ok(None);
-    };
-
-    let ordinal = usize::try_from(*ordinal).expect("an argument has a position in memory");
-
-    let argument = match request.view().expression(expression) {
-        Some(BoundExpression::Call(call)) => call.arguments()[ordinal].expression(),
-        Some(BoundExpression::StructConstruction(construction)) => construction.fields()[ordinal].expression(),
-        Some(BoundExpression::BoxConstruction(construction)) => construction.arguments()[ordinal].expression(),
-        bound => panic!("an expression with arguments must be a call or a construction: {bound:?}"),
-    };
-
-    let span = expression_span(request, argument);
-
-    let mut diagnostic = Diagnostic::new(DiagnosticKind::CheckingUnnamedArgument, SeverityKind::Error)
-        .with_primary_span(span)
-        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnnamedArgument, span))
-        .with_arg(DiagnosticArg::referenced_name(name.clone()))
-        .with_note(
-            DiagnosticNote::new(DiagnosticNoteKind::NameArgument).with_arg(DiagnosticArg::named_argument(
-                name.clone(),
-                expression_snippet(request, argument),
-            )),
-        );
-
-    for location in selection_candidate_locations(request, std::slice::from_ref(rejection.candidate()), span)? {
-        diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(
-            DiagnosticRelatedLocationKind::SelectionCandidate,
-            location,
-        ));
-    }
-
-    Ok(Some(diagnostic))
 }
 
 const fn failure_diagnostic_kind(failure: &SelectionFailure) -> Option<DiagnosticKind> {
