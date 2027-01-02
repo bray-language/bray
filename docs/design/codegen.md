@@ -47,6 +47,9 @@ to inline it. A function that no other unit refers to is local to its unit, so t
 The units of a library are small, so that a product links only what it uses. They receive more copies, because a product
 links their native code as it is.
 
+Which copies a unit receives depends on the functions around it, not on the size of the program. Copies that the backend
+doesn't inline take no further part in optimization.
+
 A rare large part, such as the growth of a buffer, stays apart from the short function that calls it. The backend can
 then still copy the short function into its callers. A longer function takes in a part that nothing else calls.
 

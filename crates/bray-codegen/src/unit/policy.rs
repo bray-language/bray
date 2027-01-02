@@ -201,7 +201,8 @@ impl CodegenPartitionPolicy {
     pub const NATIVE_OPTIMIZED: Self = Self {
         identity: 3,
         revision: 4,
-        // The element access of a list has a path of 111.
+        // This only chooses between inlining a function before and during link-time optimization. The element access of
+        // a list has a path of 111.
         copied_path_bound: CodegenWork::new(130),
         ..Self::NATIVE_BALANCED
     };
@@ -223,6 +224,8 @@ impl CodegenPartitionPolicy {
     ///
     /// The units are small and a product can link them as they are, so nothing else inlines the calls between them.
     pub const OPTIMIZED_LIBRARY_PUBLICATION: Self = Self {
+        // This only chooses between inlining a function and calling it. The gain for the standard library and the
+        // runtime ends at about 512 for one function, and the bound leaves room for what that function calls.
         copied_path_bound: CodegenWork::new(1_000),
         ..Self::NATIVE_LIBRARY_PUBLICATION
     };
