@@ -365,6 +365,9 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
             CheckedTemplateOperation::ArrayElement { .. } => {
                 panic!("checked array element is lowered only under its transform binding")
             }
+            CheckedTemplateOperation::PartsBuilder(_) | CheckedTemplateOperation::FromParts { .. } => {
+                panic!("only evaluated code constructs a value from its parts: {node:?}")
+            }
             CheckedTemplateOperation::ArrayTransform { subject, element, value } => {
                 self.array_transform(block, *subject, *element, *value, ty)?
             }

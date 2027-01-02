@@ -1,12 +1,14 @@
 //! The copies of the body of each loop over parts, one for each part.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Range;
 
 use bray_mir_construction::MirConstructionCapability;
 use bray_symbols::{BorrowKind, CallableDefinitionId, SemanticValueStore, TypeData, TypeId};
 
+use super::builder::{BuilderStep, Builders};
 use super::identities::{CopyIds, Position, replace_operation, replace_terminator};
-use super::model::{MirPart, MirParts, MirPartsError};
+use super::model::{MirPart, MirParts, MirPartsCase, MirPartsError};
 use super::semantics::PartSemantics;
 use super::steps::{Changing, Step, frame_state, operations, result_type, steps};
 use crate::unit::direct_completion::renumber_frame_states;
@@ -28,13 +30,15 @@ pub fn repeat_for_parts(
     unit: &MirUnit,
     parts: &MirParts,
 ) -> Result<MirUnit, MirPartsError> {
-    let steps = steps(unit, parts.next);
-
-    if steps.is_empty() {
+    if steps(unit, parts.next).is_empty() {
         // A shared unit is cheap to clone.
         return Ok(unit.clone());
     }
 
+    let builders = Builders::find(unit);
+    let split = builders.with_separate_ends(capability, unit)?;
+    let unit = split.as_ref().unwrap_or(unit);
+    let steps = steps(unit, parts.next);
     let cursor = steps.values().next().expect("a unit with loops has a step").cursor.ty();
 
     let borrowed = [BorrowKind::Shared, BorrowKind::Mutable]
@@ -49,14 +53,32 @@ pub fn repeat_for_parts(
 
     probe.finish()?;
 
-    let flat = parts.cases.iter().flat_map(|case| &case.parts).collect::<Vec<_>>();
+    // A loop has nothing to do for a case without parts, but there is a value to build for it.
+    let cases = parts
+        .cases
+        .iter()
+        .filter(|case| !builders.is_empty() || !case.parts.is_empty())
+        .collect::<Vec<_>>();
 
-    let mut semantics = BTreeMap::from([
-        (Position::Start, PartSemantics::new(values, None, &kept)),
-        (Position::Exhausted, PartSemantics::new(values, None, &kept)),
-    ]);
+    let mut flat = Vec::new();
+    let mut case_parts = Vec::with_capacity(cases.len());
 
-    for (index, part) in flat.iter().enumerate() {
+    for (index, case) in cases.iter().enumerate() {
+        let start = flat.len();
+
+        flat.extend(case.parts.iter().map(|part| (index, part)));
+        case_parts.push(start..flat.len());
+    }
+
+    let mut semantics = BTreeMap::from([(Position::Start, PartSemantics::new(values, None, &kept))]);
+
+    let exhausted = (0..cases.len()).map(Some).filter(|_| !builders.is_empty());
+
+    for case in exhausted.chain([None]) {
+        semantics.insert(Position::Exhausted(case), PartSemantics::new(values, None, &kept));
+    }
+
+    for (index, (_, part)) in flat.iter().enumerate() {
         semantics.insert(
             Position::Part(index),
             PartSemantics::new(values, Some(part.substitution), &kept),
@@ -67,7 +89,10 @@ pub fn repeat_for_parts(
         unit,
         values,
         parts,
+        cases,
+        case_parts,
         flat,
+        builders,
         steps,
         changing,
         cursor,
@@ -77,6 +102,7 @@ pub fn repeat_for_parts(
         storages: BTreeMap::new(),
         results: BTreeMap::new(),
         entries: BTreeMap::new(),
+        outside: BTreeSet::new(),
         states: BTreeMap::new(),
         next_state: 0,
         pending: Vec::new(),
@@ -103,27 +129,33 @@ impl MirUnit {
     }
 }
 
-struct Copies<'a> {
-    unit: &'a MirUnit,
-    values: &'a SemanticValueStore,
-    parts: &'a MirParts,
-    /// The parts of all cases.
-    flat: Vec<&'a MirPart>,
-    steps: BTreeMap<MirBlockId, Step>,
-    changing: Changing,
-    cursor: TypeId,
-    semantics: BTreeMap<Position, PartSemantics<'a>>,
+pub(super) struct Copies<'a> {
+    pub(super) unit: &'a MirUnit,
+    pub(super) values: &'a SemanticValueStore,
+    pub(super) parts: &'a MirParts,
+    pub(super) cases: Vec<&'a MirPartsCase>,
+    /// The positions of the parts of each case among those of all cases.
+    pub(super) case_parts: Vec<Range<usize>>,
+    /// The parts of all cases, each with the case that it belongs to.
+    pub(super) flat: Vec<(usize, &'a MirPart)>,
+    pub(super) builders: Builders,
+    pub(super) steps: BTreeMap<MirBlockId, Step>,
+    pub(super) changing: Changing,
+    pub(super) cursor: TypeId,
+    pub(super) semantics: BTreeMap<Position, PartSemantics<'a>>,
     /// Holds the original blocks too. Those that changed have no predecessor in the end.
-    builder: MirUnitBuilder,
-    blocks: BTreeMap<(MirBlockId, Position), MirBlockId>,
-    storages: BTreeMap<(MirStorageId, Position), MirStorageId>,
-    results: BTreeMap<(MirValueId, Position), MirValueId>,
+    pub(super) builder: MirUnitBuilder,
+    pub(super) blocks: BTreeMap<(MirBlockId, Position), MirBlockId>,
+    pub(super) storages: BTreeMap<(MirStorageId, Position), MirStorageId>,
+    pub(super) results: BTreeMap<(MirValueId, Position), MirValueId>,
     /// Where each step gives the part of a position.
-    entries: BTreeMap<(MirBlockId, Position), MirBlockId>,
+    pub(super) entries: BTreeMap<(MirBlockId, Position), MirBlockId>,
+    /// The frame states without a part, which keep their identities.
+    pub(super) outside: BTreeSet<MirFrameStateId>,
     /// The frame states of the copies.
-    states: BTreeMap<(MirFrameStateId, Position), MirFrameStateId>,
-    next_state: u32,
-    pending: Vec<(MirBlockId, Position)>,
+    pub(super) states: BTreeMap<(MirFrameStateId, Position), MirFrameStateId>,
+    pub(super) next_state: u32,
+    pub(super) pending: Vec<(MirBlockId, Position)>,
 }
 
 impl Copies<'_> {
@@ -153,12 +185,9 @@ impl Copies<'_> {
         for state in outside {
             let state = frame_state(unit, state);
 
-            for block in [state.entry(), state.retention().broadcast()] {
-                assert!(
-                    !self.changing.blocks.contains(&block),
-                    "a frame that isn't suspended in a loop over parts has no part: {block:?}"
-                );
+            self.outside.insert(state.state());
 
+            for block in [state.entry(), state.retention().broadcast()] {
                 self.reach(block, Position::Start)?;
             }
         }
@@ -176,7 +205,7 @@ impl Copies<'_> {
     }
 
     /// Returns the copy of a block for a position, which exists from now on.
-    fn reach(&mut self, block: MirBlockId, position: Position) -> Result<MirBlockId, MirPartsError> {
+    pub(super) fn reach(&mut self, block: MirBlockId, position: Position) -> Result<MirBlockId, MirPartsError> {
         let position = self.position_of(block, position);
 
         if let Some(copy) = self.blocks.get(&(block, position)) {
@@ -240,11 +269,23 @@ impl Copies<'_> {
             }
         }
 
-        let kind = self.copied_terminator(original, position)?;
-
         // A block that doesn't change can still lead to one that does.
         if !changes {
             self.builder.take_terminator(copy);
+        }
+
+        self.end_copy(copy, original, position)
+    }
+
+    /// Ends the copy of a block with what follows it at a position.
+    fn end_copy(&mut self, copy: MirBlockId, original: &MirBlock, position: Position) -> Result<(), MirPartsError> {
+        let kind = self.copied_terminator(original, position)?;
+        let last = operations(self.unit, original).last();
+
+        if let Some(operation) = last
+            && let Some(BuilderStep::End(builder)) = self.builders.step(operation)
+        {
+            return self.end_kept(copy, operation, builder, position, &kind);
         }
 
         self.builder.set_terminator(copy, original.terminator().source().clone(), kind);
@@ -252,12 +293,29 @@ impl Copies<'_> {
         Ok(())
     }
 
+    /// Adds the copy of an operation to a block.
     fn copy_operation(
         &mut self,
         copy: MirBlockId,
         operation: &MirOperation,
         position: Position,
     ) -> Result<(), MirPartsError> {
+        if let Some(step) = self.builders.step(operation) {
+            return self.copy_builder_step(copy, operation, step, position);
+        }
+
+        let kind = self.copied_kind(operation, position)?;
+        let ty = result_type(self.unit, operation).map(|ty| self.semantics[&position].ty(ty));
+
+        self.push_result(copy, operation, kind, ty, position)
+    }
+
+    /// Returns what an operation does at a position.
+    pub(super) fn copied_kind(
+        &mut self,
+        operation: &MirOperation,
+        position: Position,
+    ) -> Result<MirOperationKind, MirPartsError> {
         let mut kind = operation.kind().clone();
 
         let mut retained = Vec::new();
@@ -286,8 +344,17 @@ impl Copies<'_> {
             *state = self.copied_state(*state, position);
         }
 
-        let ty = result_type(self.unit, operation).map(|ty| self.semantics[&position].ty(ty));
+        Ok(kind)
+    }
 
+    pub(super) fn push_result(
+        &mut self,
+        copy: MirBlockId,
+        operation: &MirOperation,
+        kind: MirOperationKind,
+        ty: Option<TypeId>,
+        position: Position,
+    ) -> Result<(), MirPartsError> {
         let result = self
             .builder
             .push_operation(copy, operation.source().clone(), kind, ty)?
@@ -300,7 +367,7 @@ impl Copies<'_> {
         Ok(())
     }
 
-    fn copied_terminator(
+    pub(super) fn copied_terminator(
         &mut self,
         original: &MirBlock,
         position: Position,
@@ -373,6 +440,12 @@ impl Copies<'_> {
             return state;
         }
 
+        if position == Position::Start {
+            self.outside.insert(state);
+
+            return state;
+        }
+
         *self.states.entry((state, position)).or_insert_with(|| {
             let copy = MirFrameStateId::new(self.next_state);
 
@@ -390,6 +463,7 @@ impl Copies<'_> {
         for storage in storages {
             if position == Position::Start
                 || !self.changing.storages.contains(&storage)
+                || self.builders.has(storage)
                 || self.storages.contains_key(&(storage, position))
             {
                 continue;
@@ -409,7 +483,7 @@ impl Copies<'_> {
         Ok(())
     }
 
-    fn ids(&self, position: Position) -> CopyIds<'_> {
+    pub(super) fn ids(&self, position: Position) -> CopyIds<'_> {
         CopyIds {
             semantics: &self.semantics[&position],
             position,
@@ -426,27 +500,15 @@ impl Copies<'_> {
         let next = match position {
             Position::Start => return self.choose_case(block, copy, &source),
             Position::Part(index) => {
-                let mut start = 0;
+                let case = self.case_of(index);
 
-                let end = self
-                    .parts
-                    .cases
-                    .iter()
-                    .map(|case| {
-                        start += case.parts.len();
-
-                        start
-                    })
-                    .find(|end| index < *end)
-                    .expect("a part belongs to a case");
-
-                if index + 1 < end {
+                if index + 1 < self.case_parts(case).end {
                     Position::Part(index + 1)
                 } else {
-                    Position::Exhausted
+                    self.exhausted(case)
                 }
             }
-            Position::Exhausted => Position::Exhausted,
+            Position::Exhausted(_) => position,
         };
 
         let target = self.part_entry(block, next)?;
@@ -465,16 +527,20 @@ impl Copies<'_> {
         source: &MirSourceAnchor,
     ) -> Result<(), MirPartsError> {
         let mut current = copy;
-        let mut first = 0;
 
-        for case in &self.parts.cases {
-            let target = self.part_entry(block, Position::Part(first))?;
+        for (index, case) in self.cases.clone().into_iter().enumerate() {
+            let position = if case.parts.is_empty() {
+                self.exhausted(index)
+            } else {
+                Position::Part(self.case_parts(index).start)
+            };
 
-            first += case.parts.len();
+            let target = self.part_entry(block, position)?;
 
-            let Some(variant) = case.variant else {
-                assert_eq!(self.parts.cases.len(), 1, "a type with several cases has a variant for each");
+            // A unit that builds a value has all cases, so that no test is left for the last one.
+            let is_certain = !self.builders.is_empty() && index + 1 == self.cases.len();
 
+            let Some(variant) = case.variant.filter(|_| !is_certain) else {
                 self.builder
                     .set_terminator(current, source.clone(), MirTerminatorKind::Goto(MirEdge::new(target, [])));
 
@@ -498,12 +564,36 @@ impl Copies<'_> {
             current = other;
         }
 
-        let exhausted = self.part_entry(block, Position::Exhausted)?;
+        // There is no value of a type without cases.
+        if !self.builders.is_empty() {
+            self.builder
+                .set_terminator(current, source.clone(), MirTerminatorKind::Unreachable);
+
+            return Ok(());
+        }
+
+        let exhausted = self.part_entry(block, Position::Exhausted(None))?;
 
         self.builder
             .set_terminator(current, source.clone(), MirTerminatorKind::Goto(MirEdge::new(exhausted, [])));
 
         Ok(())
+    }
+
+    /// Returns the case that a part belongs to.
+    pub(super) fn case_of(&self, part: usize) -> usize {
+        self.flat[part].0
+    }
+
+    /// Returns the positions of the parts of a case among those of all cases.
+    pub(super) fn case_parts(&self, case: usize) -> Range<usize> {
+        // A range is two numbers.
+        self.case_parts[case].clone()
+    }
+
+    /// Returns the position after the last part of a case.
+    fn exhausted(&self, case: usize) -> Position {
+        Position::Exhausted((!self.builders.is_empty()).then_some(case))
     }
 
     /// Returns the value whose parts the loop of a step is over.
@@ -554,7 +644,7 @@ impl Copies<'_> {
         self.entries.insert((block, position), entry);
 
         let value = if let Position::Part(index) = position {
-            let part = self.flat[index];
+            let (_, part) = self.flat[index];
 
             let borrow = self
                 .values
@@ -593,6 +683,10 @@ impl Copies<'_> {
 
         self.results.insert((result, position), value);
 
+        if matches!(position, Position::Part(_)) {
+            self.start_round(entry, source)?;
+        }
+
         for operation in operations(unit, original).skip(self.steps[&block].position + 1) {
             self.copy_operation(entry, operation, position)?;
         }
@@ -608,28 +702,30 @@ impl Copies<'_> {
             original.source().clone(),
             original.kind(),
             Vec::new(),
-            Vec::new(),
+            original.operations().to_vec(),
             crate::MirTerminator::new(source.clone(), kind),
         );
 
-        let kind = self.copied_terminator(&continuation, position)?;
-
-        self.builder.set_terminator(entry, source.clone(), kind);
+        self.end_copy(entry, &continuation, position)?;
 
         Ok(entry)
     }
 
     fn finish(mut self, entry: MirBlockId) -> MirUnit {
         if let Some(descriptor) = self.unit.frame_descriptor() {
-            let copied = self.states.iter().map(|((state, position), copy)| {
-                let state = frame_state(self.unit, *state);
-                let block = |block| self.ids(*position).block(block);
+            let copied_state = |state: &MirFrameState, position, copy| {
+                let block = |block| self.ids(position).block(block);
 
                 // The execution requirements are shared by all copies.
                 let retention = state.retention().clone().with_broadcast(block(state.retention().broadcast()));
 
-                MirFrameState::new(*copy, block(state.entry()), retention)
-            });
+                MirFrameState::new(copy, block(state.entry()), retention)
+            };
+
+            let copied = self
+                .states
+                .iter()
+                .map(|((state, position), copy)| copied_state(frame_state(self.unit, *state), *position, *copy));
 
             let mut copied = copied.collect::<Vec<_>>();
 
@@ -638,13 +734,20 @@ impl Copies<'_> {
             let removed = descriptor
                 .states()
                 .iter()
-                .filter(|state| self.changing.has_state(state))
+                .filter(|state| self.changing.has_state(state) && !self.outside.contains(&state.state()))
                 .map(MirFrameState::state)
                 .collect::<BTreeSet<_>>();
 
-            let (descriptor, renumbered) = descriptor
-                .with_states(descriptor.states().iter().cloned().chain(copied))
-                .without_states(&removed);
+            let originals = descriptor.states().iter().map(|state| {
+                if self.outside.contains(&state.state()) {
+                    copied_state(state, Position::Start, state.state())
+                } else {
+                    // Another state has no copy, or its copies take its place.
+                    state.clone()
+                }
+            });
+
+            let (descriptor, renumbered) = descriptor.with_states(originals.chain(copied)).without_states(&removed);
 
             let blocks = (0..u32::try_from(self.builder.block_count()).expect("the blocks of a unit have ids"))
                 .map(|slot| MirBlockId::from_slot(self.unit.unit(), slot));

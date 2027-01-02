@@ -1,9 +1,11 @@
 trusted module std.collection;
 
 using core.memory;
+using std.clone;
 using std.hash;
 using internal std.iteration;
 
+@parts(std.clone.Cloneable)
 internal struct MapItem<Key, Value>
 {
     key: Key;
@@ -20,6 +22,7 @@ impl MapItemKey = MapItem<Key, Value>(KeyedItem<Key>)
 }
 
 /// Values that are found by a key in constant expected time.
+@parts(std.clone.Cloneable)
 struct HashMap<Key, Value>
 {
     internal mut table: HashTable<MapItem<Key, Value>>;

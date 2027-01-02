@@ -257,6 +257,7 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
                 BoundStructuredExpressionKind::Catch => self.catch(expression, ty),
                 BoundStructuredExpressionKind::Loop => self.endless_loop(expression, ty),
                 BoundStructuredExpressionKind::ArrayGenerator => self.array_generator(expression_id, expression, ty),
+                BoundStructuredExpressionKind::PartsConstruction => self.parts_construction(expression_id, expression),
                 BoundStructuredExpressionKind::Conditional => self.conditional(expression, ty),
                 BoundStructuredExpressionKind::NullablePropagation
                 | BoundStructuredExpressionKind::ResultPropagation => self.propagation(expression_id, expression),

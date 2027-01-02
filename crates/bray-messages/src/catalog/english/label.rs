@@ -404,6 +404,9 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::UnprovenArrayGeneratorCardinality => {
             MessageTemplate::new(UNPROVEN_ARRAY_GENERATOR_CARDINALITY)
         }
+        DiagnosticLabelKind::PartsConstruction => {
+            MessageTemplate::new(&[MessageTemplatePart::Text("this construction")])
+        }
         DiagnosticLabelKind::UnsupportedTargetRequirement => MessageTemplate::new(UNSUPPORTED_TARGET_REQUIREMENT),
         DiagnosticLabelKind::RecursiveCondition => MessageTemplate::new(RECURSIVE_CONDITION),
         DiagnosticLabelKind::GrowingType => MessageTemplate::new(&[MessageTemplatePart::Text(

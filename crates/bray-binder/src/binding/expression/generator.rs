@@ -3,7 +3,7 @@ use bray_bound_tree::{
     BoundStructuredExpressionKind,
 };
 use bray_declarations::SyntaxAnchor;
-use bray_symbols::{LocalScopeBoundary, LocalScopeId};
+use bray_symbols::{LocalScopeBoundary, LocalScopeId, TypeId};
 use bray_syntax::{
     GeneratorIterationExpressionSyntax, SourceSyntaxNode, SyntaxNodeView, SyntaxWalkRoot, syntax_node_view,
 };
@@ -21,6 +21,7 @@ impl ExpressionBinder {
         syntax: &S,
         iteration: &GeneratorIterationExpressionSyntax,
         kind: BoundStructuredExpressionKind,
+        ty: Option<TypeId>,
     ) -> BindingResult<BoundExpressionId, C::UpstreamError>
     where
         C: BindingQueryContext + ?Sized,
@@ -31,13 +32,14 @@ impl ExpressionBinder {
 
         binder.push_control_target(target);
 
-        let iteration = self.bind_generator_iteration(binder, scope, iteration);
+        let builds_parts = kind == BoundStructuredExpressionKind::PartsConstruction;
+        let iteration = self.bind_generator_iteration(binder, scope, iteration, builds_parts);
 
         if binder.pop_control_target() != Some(target) {
             return Err(crate::binding::BindingError::ControlTargetMismatch);
         }
 
-        self.push_generator_region(binder, syntax_node_view(syntax), iteration?, kind)
+        self.push_generator_region(binder, syntax_node_view(syntax), iteration?, kind, ty)
     }
 
     pub(super) fn bind_generator_iteration<C>(
@@ -45,11 +47,13 @@ impl ExpressionBinder {
         binder: &mut Binder<'_, C>,
         scope: LocalScopeId,
         syntax: &GeneratorIterationExpressionSyntax,
+        builds_parts: bool,
     ) -> BindingResult<BoundExpressionId, C::UpstreamError>
     where
         C: BindingQueryContext + ?Sized,
     {
-        let source = self.bind_iteration_source(binder, scope, &syntax.iteration_source(), false)?;
+        let source = self.bind_iteration_source(binder, scope, &syntax.iteration_source(), builds_parts)?;
+        let was_in_parts_loop = self.is_in_parts_loop;
 
         let pattern_syntax = syntax.irrefutable_pattern();
 
@@ -74,7 +78,11 @@ impl ExpressionBinder {
 
         binder.push_control_target(target);
 
+        self.is_in_parts_loop |= source.has_parts;
+
         let body = binder.bind_non_yielding_block(pattern_scope, &syntax.block_expression(), self);
+
+        self.is_in_parts_loop = was_in_parts_loop;
 
         if binder.pop_control_target() != Some(target) {
             return Err(crate::binding::BindingError::ControlTargetMismatch);
@@ -107,21 +115,15 @@ impl ExpressionBinder {
         syntax: SyntaxNodeView<'_>,
         iteration: BoundExpressionId,
         kind: BoundStructuredExpressionKind,
+        ty: Option<TypeId>,
     ) -> BindingResult<BoundExpressionId, C::UpstreamError>
     where
         C: BindingQueryContext + ?Sized,
     {
         let is_recovered = syntax.is_recovered() || binder.expression_is_recovered(iteration);
 
-        let expression = BoundStructuredExpression::new(
-            binder.source_origin(&syntax),
-            kind,
-            [iteration],
-            [],
-            [],
-            None,
-            is_recovered,
-        );
+        let expression =
+            BoundStructuredExpression::new(binder.source_origin(&syntax), kind, [iteration], [], [], ty, is_recovered);
 
         self.push(binder, BoundExpression::Structured(expression))
     }

@@ -1,5 +1,5 @@
 use crate::node::define_source_syntax_node;
-use crate::{ExpressionSyntax, SyntaxKind};
+use crate::{ExpressionSyntax, GeneratorIterationExpressionSyntax, SyntaxKind};
 
 define_source_syntax_node! {
     /// Struct field initializer entry.
@@ -92,6 +92,14 @@ define_source_syntax_node! {
                 push_field_initializer;
                 ty: StructFieldInitializerSyntax;
                 kind: SyntaxKind::StructFieldInitializer;
+            },
+            {
+                /// Returns the iteration that builds the parts of the value, if there is one.
+                generator_iteration_expressions;
+                /// Appends the iteration that builds the parts of the value.
+                push_generator_iteration_expression;
+                ty: GeneratorIterationExpressionSyntax;
+                kind: SyntaxKind::GeneratorIterationExpression;
             }
         ],
     }

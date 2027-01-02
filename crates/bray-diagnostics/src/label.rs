@@ -182,6 +182,8 @@ define_diagnostic_categories! {
     IncompatiblePropagationBoundary,
     /// Label for a fixed-array generator whose output length is not provable.
     UnprovenArrayGeneratorCardinality,
+    /// Label for the construction of a value from its parts.
+    PartsConstruction,
     /// Label for a requirement rejected by the selected compilation target.
     UnsupportedTargetRequirement,
     /// Label for the unit whose refinement analysis exceeds a configured capacity.
@@ -436,6 +438,7 @@ impl DiagnosticLabelKind {
             Self::InvalidTypeRepresentationContract => "invalid_type_representation_contract",
             Self::IncompatiblePropagationBoundary => "incompatible_propagation_boundary",
             Self::UnprovenArrayGeneratorCardinality => "unproven_array_generator_cardinality",
+            Self::PartsConstruction => "parts_construction",
             Self::UnsupportedTargetRequirement => "unsupported_target_requirement",
             Self::CompilerCapacityExceeded => "compiler_capacity_exceeded",
             Self::RecursiveCondition => "recursive_condition",

@@ -12,6 +12,7 @@ mod configuration;
 mod constant;
 mod contribution_gate;
 mod declaration_body;
+mod declared_type_conditions;
 mod diagnostics;
 mod directive;
 mod emission;

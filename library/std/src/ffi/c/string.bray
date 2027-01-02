@@ -98,6 +98,7 @@ internal func borrow_narrow_string(pos units: &[u8]) -> Result<BorrowedNarrowStr
 }
 
 /// A C string of narrow characters in memory of its own.
+@parts(std.clone.Cloneable)
 struct OwnedNarrowString
 {
     internal storage: std.collection.List<u8>;
@@ -133,17 +134,6 @@ struct OwnedNarrowString
         return
         {
             units = self.storage.as_slice(),
-        };
-    }
-}
-
-impl OwnedNarrowStringCloneable = OwnedNarrowString(std.clone.Cloneable)
-{
-    func clone() -> OwnedNarrowString
-    {
-        return
-        {
-            storage = self.storage.clone(),
         };
     }
 }

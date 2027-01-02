@@ -1515,3 +1515,81 @@ fn assert_boolean_specialization_dependencies(
         assert_eq!(instance.dependencies().len(), usize::from(*enabled));
     }
 }
+
+#[test]
+#[ignore = "tier:native"]
+fn the_early_exits_of_a_construction_share_the_end_of_its_parts() {
+    let cleanups = |parts: usize| {
+        let fields = (0..parts).map(|index| format!("part{index}: Owner;")).collect::<String>();
+
+        let values = (0..parts)
+            .map(|index| format!("part{index} = Owner {{ number = 1 }},"))
+            .collect::<String>();
+
+        let source = format!(
+            r#"
+            module app;
+
+            trait Twin {{ func twin() -> Self; }}
+
+            struct Owner {{ number: u32; destruct() {{}} }}
+
+            impl OwnerTwin = Owner(Twin)
+            {{
+                func twin() -> Owner
+                {{
+                    if self.number == 0
+                    {{
+                        panic("nothing to copy");
+                    }}
+
+                    return {{ number = self.number }};
+                }}
+            }}
+
+            @parts
+            impl TwinParts = T(Twin)
+            {{
+                func twin() -> T {{ return T {{ each part in parts self {{ yield part.twin(); }} }}; }}
+            }}
+
+            @parts(Twin) struct Whole {{ {fields} }}
+
+            func main()
+            {{
+                let whole = Whole {{ {values} }};
+
+                _ = whole.twin();
+            }}
+            "#
+        );
+
+        let (_, compilation) = codegen_compilation(source_request_with_runtime(
+            &[&source],
+            CompilationOptions::new(WorkerBudget::serial(), ProductKind::Executable, SelectedTarget::baseline()),
+        ));
+
+        assert!(
+            !compilation.check_diagnostics().has_errors(),
+            "{:?}",
+            compilation.check_diagnostics()
+        );
+
+        let reachability =
+            product_codegen_reachability(&compilation, crate::BuildConfiguration::Development.codegen_options())
+                .expect("fixture product must resolve code-generation reachability");
+
+        reachability
+            .graph()
+            .instances()
+            .iter()
+            .flat_map(|instance| instance.mir().operations())
+            .filter(|operation| matches!(operation.kind(), MirOperationKind::Cleanup { .. }))
+            .count()
+    };
+
+    let [four, eight, sixteen] = [4, 8, 16].map(cleanups);
+
+    assert!(four < eight);
+    assert_eq!(sixteen - eight, 2 * (eight - four));
+}

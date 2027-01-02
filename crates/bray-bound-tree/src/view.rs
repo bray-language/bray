@@ -1,7 +1,9 @@
+use bray_symbols::TypeId;
+
 use crate::{
     AnyBoundNodeId, BoundBlock, BoundBlockId, BoundCallableBody, BoundCallableBodyId, BoundCallableBodyKind,
-    BoundExpression, BoundExpressionId, BoundPattern, BoundPatternId, BoundTree, BoundTreeBuilder, BoundUnitId,
-    BoundUnitKey, BoundUnitKind,
+    BoundExpression, BoundExpressionId, BoundGenericArgument, BoundPattern, BoundPatternId, BoundTree,
+    BoundTreeBuilder, BoundUnitId, BoundUnitKey, BoundUnitKind,
 };
 
 /// A read-only view of available bound structure.
@@ -33,6 +35,24 @@ impl<'unit> BoundUnitView<'unit> {
         match self.storage {
             BoundUnitStorageView::Building(builder) => builder.unit(),
             BoundUnitStorageView::Published(tree) => tree.unit(),
+        }
+    }
+
+    /// Returns the type of a part when an expression of this unit iterates over the parts of a value.
+    pub fn iterated_part(self, expression: &BoundExpression) -> Option<TypeId> {
+        let source = match expression {
+            BoundExpression::For(looped) => looped.source(),
+            BoundExpression::Generator(iteration) => iteration.source(),
+            _ => return None,
+        };
+
+        // Only the call that makes the cursor over the parts has an argument that the source doesn't write.
+        match self.expression(source)? {
+            BoundExpression::Call(call) => match call.generic_arguments() {
+                [BoundGenericArgument::Type(part)] => Some(*part),
+                _ => None,
+            },
+            _ => None,
         }
     }
 

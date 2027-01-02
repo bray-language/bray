@@ -367,6 +367,8 @@ define_diagnostic_categories! {
     BindingMisplacedParts,
     /// A loop over the parts of a value is inside another one.
     BindingNestedParts,
+    /// A construction of a value from its parts stands where none is possible.
+    BindingConstructionWithoutParts,
     /// An asserted postcondition uses `old`.
     BindingOldInAssertedPostcondition,
     /// A path has `self` after a name other than `old`.
@@ -596,6 +598,8 @@ define_diagnostic_categories! {
     CheckingDuplicateModuleContributionDirective,
     /// A fixed-size array generator's required element count cannot be proven.
     CheckingArrayGeneratorCardinalityNotProvable,
+    /// A construction of a value from its parts might get no value or several values for a part.
+    CheckingPartValueNotProvable,
     /// A stored field or payload does not have a valid finite outer representation.
     CheckingInvalidStoredType,
     /// A declared type contains an inline representation cycle.
@@ -1113,6 +1117,7 @@ impl DiagnosticKind {
             Self::BindingOldCalled => 6028,
             Self::BindingMisplacedParts => 6037,
             Self::BindingNestedParts => 6038,
+            Self::BindingConstructionWithoutParts => 6039,
             Self::BindingOldInAssertedPostcondition => 6029,
             Self::BindingSelfMemberOutsideOld => 6030,
             Self::BindingYieldWithoutRegion => 6032,
@@ -1236,6 +1241,7 @@ impl DiagnosticKind {
             Self::CheckingUnreachablePatternAlternative => 7027,
             Self::CheckingDuplicateModuleContributionDirective => 7025,
             Self::CheckingArrayGeneratorCardinalityNotProvable => 7026,
+            Self::CheckingPartValueNotProvable => 7328,
             Self::CheckingInvalidStoredType => 7028,
             Self::CheckingRecursiveTypeRepresentation => 7029,
             Self::CheckingRecursiveCondition => 7143,
@@ -1584,6 +1590,7 @@ impl DiagnosticKind {
             Self::BindingOldCalled => "binding_old_called",
             Self::BindingMisplacedParts => "binding_misplaced_parts",
             Self::BindingNestedParts => "binding_nested_parts",
+            Self::BindingConstructionWithoutParts => "binding_construction_without_parts",
             Self::BindingOldInAssertedPostcondition => "binding_old_in_asserted_postcondition",
             Self::BindingSelfMemberOutsideOld => "binding_self_member_outside_old",
             Self::BindingYieldWithoutRegion => "binding_yield_without_region",
@@ -1701,6 +1708,7 @@ impl DiagnosticKind {
             Self::CheckingUnreachablePatternAlternative => "checking_unreachable_pattern_alternative",
             Self::CheckingDuplicateModuleContributionDirective => "checking_duplicate_module_contribution_directive",
             Self::CheckingArrayGeneratorCardinalityNotProvable => "checking_array_generator_cardinality_not_provable",
+            Self::CheckingPartValueNotProvable => "checking_part_value_not_provable",
             Self::CheckingInvalidStoredType => "checking_invalid_stored_type",
             Self::CheckingRecursiveTypeRepresentation => "checking_recursive_type_representation",
             Self::CheckingRecursiveCondition => "checking_recursive_condition",

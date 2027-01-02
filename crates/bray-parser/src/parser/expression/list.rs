@@ -163,7 +163,15 @@ impl Parser {
         let mut builder = StructConstructionBodySyntax::builder(self.syntax_source(), start);
 
         builder.push_open_brace_token(self.expect(SyntaxKind::OpenBraceToken));
-        self.parse_separated_list(&mut builder, spec, Parser::parse_struct_field_initializer);
+
+        if self.at(SyntaxKind::EachKeyword) {
+            builder.push_generator_iteration_expression(self.parse_generator_iteration_expression());
+
+            self.recover_until(&mut builder, &[SyntaxKind::CloseBraceToken, SyntaxKind::EndOfFileToken]);
+        } else {
+            self.parse_separated_list(&mut builder, spec, Parser::parse_struct_field_initializer);
+        }
+
         builder.push_close_brace_token(self.expect(SyntaxKind::CloseBraceToken));
 
         builder.build()

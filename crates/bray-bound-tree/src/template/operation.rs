@@ -203,6 +203,16 @@ pub enum CheckedTemplateOperation<I: SemanticIds = SymbolIds> {
         /// The element evaluated once, including for an empty array.
         value: CheckedTemplateNodeId,
     },
+    /// What the construction of a value from its parts has so far: nothing without operands, or what the first operand
+    /// has and the value for one more part.
+    #[semantic(tag = 40)]
+    PartsBuilder(Arc<[CheckedTemplateNodeId]>),
+    /// The value with the parts that a builder has. The loop over the parts that ended last says where they belong.
+    #[semantic(tag = 41)]
+    FromParts {
+        /// The builder that has a value for each part.
+        builder: CheckedTemplateNodeId,
+    },
     /// The element snapshot bound only while an array transform evaluates its body.
     #[semantic(tag = 23)]
     ArrayElement {
@@ -544,7 +554,7 @@ impl<I: SemanticIds> CheckedTemplateOperation<I> {
                     *argument = map(*argument);
                 }
             }
-            Self::Tuple(arguments) | Self::Array(arguments) => {
+            Self::Tuple(arguments) | Self::Array(arguments) | Self::PartsBuilder(arguments) => {
                 for argument in Arc::make_mut(arguments) {
                     *argument = map(*argument);
                 }
@@ -594,6 +604,7 @@ impl<I: SemanticIds> CheckedTemplateOperation<I> {
                 *completed = map(*completed);
             }
             Self::RepeatedArray { value } => *value = map(*value),
+            Self::FromParts { builder } => *builder = map(*builder),
             Self::ArrayElement { subject } => *subject = map(*subject),
             Self::Sequence { before, value } => {
                 *before = map(*before);
@@ -670,7 +681,7 @@ impl<I: SemanticIds> CheckedTemplateOperation<I> {
                     visit(*argument)?;
                 }
             }
-            Self::Tuple(arguments) | Self::Array(arguments) => {
+            Self::Tuple(arguments) | Self::Array(arguments) | Self::PartsBuilder(arguments) => {
                 for argument in arguments.iter() {
                     visit(*argument)?;
                 }
@@ -718,6 +729,7 @@ impl<I: SemanticIds> CheckedTemplateOperation<I> {
                 visit(*completed)?;
             }
             Self::RepeatedArray { value } => visit(*value)?,
+            Self::FromParts { builder } => visit(*builder)?,
             Self::ArrayElement { subject } => visit(*subject)?,
             Self::Sequence { before, value } => {
                 visit(*before)?;

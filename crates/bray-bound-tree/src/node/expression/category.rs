@@ -326,6 +326,8 @@ pub enum BoundStructuredExpressionKind {
     Range,
     /// A fixed-size array produced by one generator iteration.
     ArrayGenerator,
+    /// The construction of a value from one value for each of its parts, as `T { each part in parts self { ... } }`.
+    PartsConstruction,
     /// A lazy sequence produced by one generator iteration.
     GeneralGenerator,
     /// A conditional branch.
@@ -504,6 +506,7 @@ impl BoundStructuredExpressionKind {
             Self::RepeatedArray => "repeated_array",
             Self::Range => "range",
             Self::ArrayGenerator => "array_generator",
+            Self::PartsConstruction => "parts_construction",
             Self::GeneralGenerator => "general_generator",
             Self::Conditional => "conditional",
             Self::PatternTest => "pattern_test",

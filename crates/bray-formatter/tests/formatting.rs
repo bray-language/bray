@@ -1382,6 +1382,36 @@ func last() {}
 }
 
 #[test]
+fn a_construction_from_parts_breaks_like_other_constructions() {
+    assert_formats_to(
+        r#"
+module app;
+
+@parts
+impl TwinParts = T(Twin) { func twin() -> T { return T { each part in parts self { yield part.twin(); } }; } }
+"#,
+        r#"
+module app;
+
+@parts
+impl TwinParts = T(Twin)
+{
+    func twin() -> T
+    {
+        return T
+        {
+            each part in parts self
+            {
+                yield part.twin();
+            }
+        };
+    }
+}
+"#,
+    );
+}
+
+#[test]
 fn callable_alias_directives_take_their_own_line() {
     assert_formats_to(
         r#"

@@ -1,7 +1,9 @@
 trusted module std.collection;
 
 using core.memory;
+using std.clone;
 
+@parts(std.clone.Cloneable)
 internal struct OrderedMapItem<Key, Value>
 {
     key: Key;
@@ -18,6 +20,7 @@ impl OrderedMapTreeItem = OrderedMapItem<Key, Value>(OrderedTreeItem<Key>)
 }
 
 /// Values that are found by a key in logarithmic time and read in the order of their keys.
+@parts(std.clone.Cloneable)
 struct OrderedMap<Key, Value>
 {
     internal mut tree: OrderedTree<OrderedMapItem<Key, Value>>;

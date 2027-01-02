@@ -57,17 +57,17 @@ pub enum MirRequiredProof {
         /// The type of the array.
         array: TypeId,
     },
-    /// The iteration of an array generator that ends with the block added exactly one element.
+    /// The round of an iteration that ends with the block yielded exactly one value.
     OneYield {
-        /// The storage that counts the elements of the iteration.
+        /// The storage that counts the values of the round.
         yields: MirStorageId,
-        /// The type of the generated array.
-        array: TypeId,
+        /// The type of the array or of the value with parts that the rounds fill.
+        whole: TypeId,
     },
-    /// Control never reaches the block, which ends an array generator with a `break`.
+    /// Control never reaches the block, which ends an iteration with a `break` before every element or part has a value.
     NoBreak {
-        /// The type of the generated array.
-        array: TypeId,
+        /// The type of the array or of the value with parts that the rounds fill.
+        whole: TypeId,
     },
     /// Control only reaches the block on a failing exit. The block is where the `exit` of a `with` expression returned an
     /// error that the code after the body doesn't receive.

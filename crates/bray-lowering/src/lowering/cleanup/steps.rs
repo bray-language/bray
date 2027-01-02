@@ -149,6 +149,13 @@ impl Lowerer<'_> {
                 if temporary.is_value() {
                     run.push(Self::retained_place(&temporary.place));
 
+                    // The values for the parts end in a block of their own, so that what follows can be shared.
+                    if temporary.has_parts()
+                        && let Some(step) = CleanupStep::candidates(&mut run)
+                    {
+                        visit(self, step)?;
+                    }
+
                     continue;
                 }
 

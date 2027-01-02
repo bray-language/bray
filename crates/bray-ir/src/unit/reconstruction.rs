@@ -319,11 +319,11 @@ fn keep_marks(
             source: *source,
             array: *array,
         },
-        MirRequiredProof::OneYield { yields, array } => MirRequiredProof::OneYield {
+        MirRequiredProof::OneYield { yields, whole } => MirRequiredProof::OneYield {
             yields: mappings
                 .storage(*yields)
                 .expect("a reconstruction keeps the storage that counts the yields of an iteration"),
-            array: *array,
+            whole: *whole,
         },
         MirRequiredProof::NoLostExitError { binding, capability, returned } => MirRequiredProof::NoLostExitError {
             binding: *binding,

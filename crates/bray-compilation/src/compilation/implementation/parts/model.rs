@@ -31,6 +31,9 @@ pub(in crate::compilation) struct PartsImplementation {
     application: TraitApplicationId,
     /// What each part has to implement, in terms of the parameter for a part.
     needed: TraitApplicationId,
+    /// Whether tuples get the trait too. An implementation that constructs a value from its parts names the type of that
+    /// value, and a tuple has no name.
+    pub(in crate::compilation::implementation) is_for_tuples: bool,
 }
 
 impl PartsImplementation {
@@ -265,6 +268,31 @@ impl Compilation {
         }
     }
 
+    /// Returns the type whose parts a type stands for, when it is the parameter for a part of a marked implementation of
+    /// this package.
+    pub(in crate::compilation) fn whole_of_part(
+        &self,
+        ty: TypeId,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<TypeId>, FactQueryError> {
+        let values = self.semantic_value_store()?;
+
+        let TypeData::TypeParameter(parameter) = *values.type_data(ty) else {
+            return Ok(None);
+        };
+
+        let owner = self.symbol_graph()?.containing_symbol(parameter.into());
+
+        let parts = match owner.and_then(ImplementationSymbolId::try_from_any) {
+            Some(implementation) => self.as_parts_implementation(implementation, cancellation)?,
+            None => None,
+        };
+
+        Ok(parts
+            .filter(|parts| parts.has_own_part() && parts.part_type(values) == ty)
+            .map(|parts| parts.whole_type(values, parts.identity)))
+    }
+
     /// Returns what an implementation for types that get its trait from their parts says, or nothing for another one.
     pub(in crate::compilation::implementation) fn as_parts_implementation(
         &self,
@@ -312,6 +340,7 @@ impl Compilation {
             part: GenericParameterSymbolId::Type(part),
             application,
             needed,
+            is_for_tuples: !self.implemented_traits(cancellation)?.value().constructs_from_parts(symbol),
         }))
     }
 }

@@ -161,6 +161,64 @@ mutable access paths permitted by [storage and access paths](../ownership-and-bo
 [Construction evaluation order](expression-evaluation-order.md#construction-and-scoped-use) defines the ordering of
 supplied fields and omitted defaults.
 
+## Constructing a value from its parts
+
+In a member of a [marked implementation](../declarations/directives.md#marked-implementations), the braces after the
+type can contain an `each` over `parts self` in place of the field initializers:
+
+```bray
+trait Duplicable
+{
+    func duplicate() -> Self;
+}
+
+@parts
+impl DuplicableParts = T(Duplicable)
+{
+    func duplicate() -> T
+    {
+        return T
+        {
+            each part in parts self
+            {
+                yield part.duplicate();
+            }
+        };
+    }
+}
+```
+
+The expression constructs a value of the type that the implementation is for, whose name is the subject or `Self`. It
+has the same shape as `self`: a struct of the same type, or the variant of a union that is active in `self`.
+
+The iteration gives each part of `self` once, as a
+[loop over the parts](for-expressions.md#loops-over-the-parts-of-a-value) does. The value that an iteration yields becomes
+the part at the same place in the new value, so it has the type of that part. The construction gives internal fields
+their values too. It is valid wherever the implementation is, because its code belongs to the type.
+
+Every reachable path from the start of an iteration body to its end, or to a `continue` that targets the iteration, must
+pass exactly one `yield` to the construction. A reachable `break` that targets the iteration is rejected. A path that
+leaves the construction, such as `return`, `try` or a panic, can pass one or none. A second `yield` is rejected there too,
+because no part is left for its value.
+
+The new value exists when the last iteration is complete. If control leaves the construction earlier, the values that
+were already yielded are destroyed, the last one first. As for other values, a successful exit needs their types to be
+[disposable](../lifecycle/finalization.md). They are when the implementation states `with(disposable<T>())` for its type
+`T`.
+
+A tuple has no construction with a type name. So an implementation with such a construction in any of its members is for
+structs and unions only, and tuples don't get the trait from it.
+
+A type without parts has no iteration, and the expression constructs its only value. The same holds for a variant without
+payload fields.
+
+These are rejected:
+
+- a construction with `each` outside a member of a marked implementation,
+- a source other than `parts self`,
+- a type other than the one that the implementation is for, or no type before the braces,
+- a construction inside the body of a loop over parts.
+
 ## Navigation
 
 - [Language index](../index.md)

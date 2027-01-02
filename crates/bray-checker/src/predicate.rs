@@ -33,7 +33,9 @@ pub fn predicate_block_diagnostics<C: CheckerRequestContext + ?Sized>(
             BoundExpression::Structured(expression)
                 if matches!(
                     expression.kind(),
-                    BoundStructuredExpressionKind::ArrayGenerator | BoundStructuredExpressionKind::GeneralGenerator
+                    BoundStructuredExpressionKind::ArrayGenerator
+                        | BoundStructuredExpressionKind::GeneralGenerator
+                        | BoundStructuredExpressionKind::PartsConstruction
                 ) =>
             {
                 nodes.skip_children();

@@ -32,9 +32,11 @@ pub struct MirParts {
     pub next: CallableDefinitionId,
     /// The field of the cursor that borrows the whole value.
     pub whole_field: StructFieldSymbolId,
+    /// The type of a truth value.
+    pub boolean: TypeId,
     /// Replaces the parameter for the type of a part with any other type. What this changes needs a copy for each part.
     pub probe: GenericSubstitutionId,
-    /// The cases that have parts.
+    /// The cases of the type. A struct or a tuple has one.
     pub cases: Vec<MirPartsCase>,
 }
 

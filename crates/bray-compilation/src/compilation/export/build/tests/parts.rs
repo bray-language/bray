@@ -41,6 +41,49 @@ const SIZES: &str = r#"
         }
     }
 
+    trait Next
+    {
+        const func next() -> Self;
+    }
+
+    impl NumberNext = u32(Next)
+    {
+        const func next() -> u32 { return self + 1; }
+    }
+
+    @parts
+    impl NextParts = T(Next)
+    {
+        const func next() -> T
+        {
+            return T
+            {
+                each part in parts self
+                {
+                    yield part.next();
+                }
+            };
+        }
+    }
+
+    trait Twin
+    {
+        func twin() -> Self;
+    }
+
+    impl CopyableTwin = T(Twin)
+        with(T: Copyable)
+    {
+        func twin() -> T { return self; }
+    }
+
+    @parts
+    impl TwinParts = T(Twin)
+    {
+        func twin() -> T { return T { each part in parts self { yield part.twin(); } }; }
+    }
+
+    @parts(Next)
     internal struct Hidden
     {
         internal amount: u32;
@@ -51,7 +94,7 @@ const SIZES: &str = r#"
         const func size() -> u32 { return self.amount + 1; }
     }
 
-    @parts(Size)
+    @parts(Size, Next)
     struct Ticket
     {
         internal number: u32;
@@ -194,6 +237,61 @@ fn a_type_gets_a_trait_of_another_package_from_its_parts() {
     });
 
     assert_eq!(values, [Some(34), Some(54), Some(165)]);
+}
+
+#[test]
+fn a_type_is_constructed_by_an_implementation_of_another_package() {
+    let source = r#"
+        @parts(SIZES.Next)
+        union Entry
+        {
+            Empty;
+            Sold(ticket: SIZES.Ticket, count: u32);
+        }
+
+        const func sold_size(pos entry: Entry) -> u32
+        {
+            return match entry
+            {
+                case Empty { yield 0; }
+                case Sold(ticket, count) { yield ticket.size() * 100 + count; }
+            };
+        }
+
+        const SIZE: u32 = sold_size(Entry.Sold(ticket = SIZES.ticket(3), count = 7).next());
+    "#;
+
+    let valid = consumer(source);
+
+    assert_goal_state_diagnostic_outcome(valid.check_diagnostics(), None, source);
+
+    // Each number of the ticket is one more, and the count is too.
+    assert!(matches!(
+        source_constant_value(&valid, "SIZE").kind(),
+        ConstantValueKind::Integer(value) if value.to_u64() == Some(4508)
+    ));
+
+    for (more, expected) in [
+        (
+            "func next(pos pair: &(u32, u32)) -> (u32, u32) { return pair.next(); }",
+            DiagnosticKind::BindingUnresolvedName,
+        ),
+        (
+            "@parts(SIZES.Next) struct Crate { pair: (u32, u32); }",
+            DiagnosticKind::CheckingPartLacksTrait,
+        ),
+        // The implementation for copyable types covers this one already.
+        (
+            "@parts(Copyable, SIZES.Twin) struct Crate { value: u32; }",
+            DiagnosticKind::CheckingOverlappingImplementation,
+        ),
+    ] {
+        assert_goal_state_diagnostic_outcome(
+            consumer(&format!("{source}\n{more}")).check_diagnostics(),
+            Some(expected),
+            more,
+        );
+    }
 }
 
 #[test]

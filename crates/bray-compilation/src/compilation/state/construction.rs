@@ -278,6 +278,13 @@ impl Compilation {
         self.parsed_source(source_id).map(ParsedSource::result)
     }
 
+    /// Returns the whole syntax of one source. A result that reads it depends on everything in the source.
+    pub(in crate::compilation) fn source_tree(&self, source_id: SourceId) -> &SyntaxTree {
+        self.parsed_source(source_id)
+            .map(ParsedSource::tree)
+            .unwrap_or_else(|| panic!("the syntax belongs to loaded sources, not {source_id:?}"))
+    }
+
     fn parsed_source(&self, source_id: SourceId) -> Option<&ParsedSource> {
         self.state.sources.get(source_id)?;
 

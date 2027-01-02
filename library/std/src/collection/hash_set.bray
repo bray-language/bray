@@ -1,9 +1,11 @@
 trusted module std.collection;
 
 using core.memory;
+using std.clone;
 using std.hash;
 using internal std.iteration;
 
+@parts(std.clone.Cloneable)
 internal struct SetItem<Value>
 {
     value: Value;
@@ -19,6 +21,7 @@ impl SetItemKey = SetItem<Value>(KeyedItem<Value>)
 }
 
 /// Different values, each of which is found in constant expected time.
+@parts(std.clone.Cloneable)
 struct HashSet<Value>
 {
     internal mut table: HashTable<SetItem<Value>>;

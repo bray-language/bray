@@ -5,6 +5,7 @@ mod conditions;
 mod copies;
 mod model;
 mod named;
+mod repeated;
 mod requirements;
 mod substitutions;
 

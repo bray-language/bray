@@ -215,6 +215,7 @@ impl ExpressionBinder {
                 &generator,
                 &generator.generator_iteration_expression(),
                 BoundStructuredExpressionKind::GeneralGenerator,
+                None,
             );
         }
 
@@ -316,6 +317,7 @@ impl ExpressionBinder {
                     &array,
                     &iteration,
                     BoundStructuredExpressionKind::ArrayGenerator,
+                    None,
                 );
             }
 

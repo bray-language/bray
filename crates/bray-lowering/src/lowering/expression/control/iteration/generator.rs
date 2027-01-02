@@ -235,26 +235,20 @@ impl Lowerer<'_> {
         ))
     }
 
-    /// Counts the elements of an iteration from zero when it is the one of an array generator.
+    /// Counts what a round of an iteration yields from zero when each round has to yield one value.
     fn start_filling(
         &mut self,
         iteration: BoundExpressionId,
         item: MirBlockId,
         source: &MirSourceAnchor,
     ) -> Result<Option<FilledArray>, LoweringError> {
-        let Some(YieldTarget::Generator {
-            region, destination, array_counts: Some(counts), ..
-        }) = self.yield_targets.last()
-        else {
+        let counted = self.yield_targets.last().and_then(|target| target.counted_yields(iteration));
+
+        let Some((yields, ty)) = counted else {
             return Ok(None);
         };
 
-        if *region != iteration {
-            return Ok(None);
-        }
-
-        let ty = destination.ty();
-        let yields = Self::retained_place(&counts.yields);
+        let yields = Self::retained_place(yields);
         let zero = crate::operand::integer_constant(self.input.semantic_values(), yields.ty(), 0)?;
         let filled = FilledArray { yields: yields.storage(), ty };
 

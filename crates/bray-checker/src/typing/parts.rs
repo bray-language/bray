@@ -1,13 +1,10 @@
 //! Loops over the parts of a value.
 
-use bray_bound_tree::{
-    AnyBoundNodeId, BoundExpression, BoundExpressionId, BoundGenericArgument, BoundUnitView, CheckedExpressionTypes,
-};
+use bray_bound_tree::{AnyBoundNodeId, BoundExpression, BoundExpressionId, CheckedExpressionTypes};
 use bray_diagnostics::{
     Diagnostic, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
     DiagnosticNoteKind, SeverityKind,
 };
-use bray_symbols::TypeId;
 
 use crate::diagnostic::expression_span;
 use crate::{CheckerRequestContext, CheckerUnitView};
@@ -31,7 +28,7 @@ where
         .unit()
         .tree()
         .expressions()
-        .find_map(|(_, expression)| part_type(request.view(), expression))?;
+        .find_map(|(_, expression)| request.view().iterated_part(expression))?;
 
     // The first value explains the others, which get their type from it.
     let expression = outside_loops(request, |expression| {
@@ -75,30 +72,15 @@ where
 
             let expression = view.expression(id).expect("a visited expression is committed");
 
-            if let BoundExpression::For(looped) = expression
-                && part_type(view, expression).is_some()
-            {
+            if view.iterated_part(expression).is_some() {
                 nodes.skip_children();
-                roots.extend(looped.else_body().map(AnyBoundNodeId::from));
+
+                if let BoundExpression::For(looped) = expression {
+                    roots.extend(looped.else_body().map(AnyBoundNodeId::from));
+                }
             }
         }
     }
 
     None
-}
-
-/// Returns the type of a part when an expression is a loop over the parts of a value.
-fn part_type(view: BoundUnitView<'_>, expression: &BoundExpression) -> Option<TypeId> {
-    let BoundExpression::For(looped) = expression else {
-        return None;
-    };
-
-    // Only the call that makes the cursor over the parts has an argument that the source doesn't write.
-    match view.expression(looped.source())? {
-        BoundExpression::Call(call) => match call.generic_arguments() {
-            [BoundGenericArgument::Type(part)] => Some(*part),
-            _ => None,
-        },
-        _ => None,
-    }
 }
