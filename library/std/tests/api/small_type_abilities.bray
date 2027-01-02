@@ -1,0 +1,62 @@
+module bray.standard_library_tests.small_type_abilities;
+
+using core.format;
+using core.string;
+using std.channel;
+using std.clone;
+using std.collection;
+using std.dynamic;
+using std.fs;
+using std.hash;
+using std.net;
+using std.path;
+using std.process;
+using std.testing;
+
+/// Uses a value as the key of a map, and expects to find it again.
+internal func assert_key<Key>(pos key: Key)
+    with(Key: Equatable<Key>, Key: std.hash.Hashable<std.collection.KeyHasher>, Key: std.clone.Cloneable)
+{
+    let map = std.collection.HashMap<Key, i32>.from([(key.clone(), 1)]);
+
+    assert(map.contains(&key));
+}
+
+@test
+func the_choices_of_an_operation_work_as_keys()
+{
+    assert_key(std.dynamic.LoadPolicy.LocalLazy);
+    assert_key(std.dynamic.SystemLibrary.CRuntime);
+    assert_key(std.process.ChildStreamPolicy.Piped);
+    assert_key(std.process.EnvironmentPolicy.Empty);
+    std.testing.assert_equal(&f"{std.process.ChildStreamPolicy.Piped}".to_string(), &"Piped");
+    std.testing.assert_equal(&f"{std.process.EnvironmentPolicy.Empty}".to_string(), &"Empty");
+}
+
+@test
+func results_that_describe_something_can_be_copied_and_kept()
+{
+    assert_key(std.channel.SendError<i32>.Closed(1));
+    assert_key(std.channel.SendNowError<i32>.Full(2));
+
+    assert_key(
+        std.net.Datagram
+        {
+            sender = std.net.Address(std.net.IpAddress.V4(std.net.Ipv4Address.loopback()), port = 80),
+            length = 3,
+            is_truncated = false
+        }
+    );
+}
+
+@test
+func a_fixed_sink_tells_its_length_between_two_writes()
+{
+    let mut storage: bytes<8> = [0; 8];
+    let mut sink = core.format.FixedSink(&mut storage[..]);
+
+    std.testing.assert_ok<unit, core.format.FixedSinkError>(sink.write_text(&"ab"));
+    std.testing.assert_equal(&sink.length(), &2);
+    std.testing.assert_ok<unit, core.format.FixedSinkError>(sink.write_text(&"cde"));
+    std.testing.assert_equal(&sink.length(), &5);
+}

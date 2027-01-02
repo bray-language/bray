@@ -50,7 +50,7 @@ func c_scalar_wrappers_preserve_values_and_layouts()
     assert(!core.ffi.c.Boolean(false).value());
     assert(value == checked && value != wrapped && wrapped < value);
     assert(core.ffi.c.Double(0.5) < core.ffi.c.Double(1.0));
-    assert(core.ffi.c.Boolean(true) == core.ffi.c.Boolean(true));
+    assert(core.ffi.c.Boolean(false) < core.ffi.c.Boolean(true));
 }
 
 @test
