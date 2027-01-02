@@ -59,8 +59,8 @@ impl TargetArchitecture {
 /// a field or over the cells of a small matrix as it is, although the program then takes up to half as long again.
 ///
 /// The limit only chooses between two correct ways to run a loop. Among limits from 150 to 340, this one is the smallest
-/// that reached every gain in 45 programs for texts, collections, numbers, matrices and files. They didn't grow with it.
-/// Programs built for size keep LLVM's own limit.
+/// that reached every gain in 45 programs for texts, collections, numbers, matrices and files. They grew by less than 0.1
+/// percent. Programs built for size keep LLVM's own limit.
 pub const LLVM_UNROLLING_OPTION: &str = "-unroll-threshold-default=285";
 
 /// The LLVM option for the largest function that the linker looks at in another unit when it optimizes a caller.
