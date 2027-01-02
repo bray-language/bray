@@ -126,9 +126,10 @@ at src/weight.bray:30:18..30:29
 30 |         total += thing.weight();
    |                  ^^^^^^^^^^^^ selection fails here
    > note: 'thing' has the type &T
+   > note: T stands for many types, so a value of it only has the members that a `with(...)` clause promises. This trait has the member: 'weight.Weighable'
 ```
 
-`T` could be anything. It could be a number, or a text, and those have no weight. The function has to say what it needs:
+`T` could be anything. It could be a number, or a text, and those have no weight. The function has to say what it needs, and the last note already knows what that is:
 
 ```bray
 func total_weight<T>(pos things: &std.collection.List<T>) -> i32

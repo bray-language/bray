@@ -46,7 +46,7 @@ To create one, list the fields and their values between braces. Bray knows from 
 If you know Python or JavaScript, this may look like a dictionary or an object with a few entries. The difference is that a struct always has exactly the fields that its type names. Leave out the line with `sacks = 3,` and run `bray check`:
 
 ```text
-error E7012: the supplied expressions don't fit this construction operation: Delivery (structure in deliveries::app) with signature (string, i32) -> app.Delivery: required input sacks at position 2 with type i32 is missing
+error E7329: no value is given for 'sacks'
 
 at src/main.bray:14:5..16:5
    |
@@ -55,10 +55,11 @@ at src/main.bray:14:5..16:5
 15 |         customer = "Ada",
    |         ^^^^^^^^^^^^^^^^^
 16 |     };
-   |     ^ selection fails here
+   |     ^ this needs more values
+   > note: 'sacks' has the type i32
 ```
 
-It's a long message, but the end of the first line has it. The `sacks` are missing. There's no delivery without a number, and nobody finds out three functions later that the number is `undefined`. Put the line back.
+There's no delivery without a number, and nobody finds out three functions later that the number is `undefined`. Put the line back.
 
 ## Change a field
 
