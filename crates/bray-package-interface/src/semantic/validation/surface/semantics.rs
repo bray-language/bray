@@ -126,8 +126,9 @@ impl InterfaceSemantics {
 
         match member {
             InterfaceSymbolReference::CompilerKnown(_) => Ok(false),
-            // Only the interface of its own package says which trait the owner refines.
-            InterfaceSymbolReference::Dependency { .. } => Ok(true),
+            // Only the interface of its own package says which trait the owner refines. A dependency can't refine a trait
+            // of this package.
+            InterfaceSymbolReference::Dependency { .. } => Ok(!matches!(refined, InterfaceSymbolReference::Local(_))),
             InterfaceSymbolReference::Local(_) => {
                 for refinement in &self.trait_refinements {
                     let refines = self

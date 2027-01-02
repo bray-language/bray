@@ -5,11 +5,11 @@ use bray_symbols::InterfaceSymbolId;
 use crate::semantic::codec::decoding::surface;
 use crate::semantic::codec::traversal::decode_value;
 use crate::semantic::model::{
-    InterfaceAbiDependency, InterfaceCallFacts, InterfaceCallableContract, InterfaceCallableParameterDefault,
-    InterfaceCallableSignature, InterfaceConstraint, InterfaceDeclarationTemplate, InterfaceDeclaredType,
-    InterfaceGenericDeclaration, InterfaceGenericNeeds, InterfaceImplementationRecord, InterfacePredicateDefinition,
-    InterfaceSemanticRecordKind, InterfaceTargetPropertyDependency, InterfaceTraitRefinement,
-    InterfaceTypeRequirements,
+    InterfaceAbiDependency, InterfaceCallFacts, InterfaceCallableContract, InterfaceCallableInstance,
+    InterfaceCallableParameterDefault, InterfaceCallableSignature, InterfaceConstraint, InterfaceDeclarationTemplate,
+    InterfaceDeclaredType, InterfaceGenericDeclaration, InterfaceGenericNeeds, InterfaceImplementationRecord,
+    InterfacePredicateDefinition, InterfaceSemanticRecordKind, InterfaceTargetPropertyDependency,
+    InterfaceTraitRefinement, InterfaceTypeRequirements,
 };
 use crate::{InterfaceSymbolReference, InterfaceValidationError};
 
@@ -77,15 +77,22 @@ impl SelectionBuilder<'_> {
         Ok(())
     }
 
-    pub(super) fn include_trait_refinement(&mut self, index: u32) -> Result<(), InterfaceValidationError> {
+    pub(super) fn include_trait_refinement(
+        &mut self,
+        index: u32,
+        owner: InterfaceSymbolId,
+    ) -> Result<(), InterfaceValidationError> {
         let record: InterfaceTraitRefinement =
             self.tables
                 .contracts
                 .trait_refinements
                 .decode(index, &mut self.context, decode_value)?;
 
-        if record.owner != self.owner {
-            return Err(self.directory_rule(Rule::DirectoryRecordOwner));
+        if record.owner != InterfaceSymbolReference::Local(owner) {
+            return Err(directory_rule(
+                Rule::DirectoryRecordOwner,
+                &InterfaceSymbolReference::Local(owner),
+            ));
         }
 
         self.include_value(&record);
@@ -351,13 +358,14 @@ impl SelectionBuilder<'_> {
     }
 
     pub(super) fn include_callable_instance(&mut self, index: u32) -> Result<(), InterfaceValidationError> {
-        let value = self
-            .tables
-            .types
-            .callable_instances
-            .decode(index, &mut self.context, decode_value)?;
+        let value: InterfaceCallableInstance =
+            self.tables
+                .types
+                .callable_instances
+                .decode(index, &mut self.context, decode_value)?;
 
         self.include_value(&value);
+        self.enqueue_refinement_of_member(&value.definition())?;
         self.records.callable_instances.insert(index, value);
 
         Ok(())

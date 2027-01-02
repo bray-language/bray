@@ -239,6 +239,103 @@ fn a_const_function_calls_the_member_that_a_refinement_restates() {
 }
 
 #[test]
+fn a_consumer_knows_what_a_call_of_a_restated_member_gives() {
+    let provider = compilation(
+        r#"
+            module api;
+
+            trait Shape
+            {
+                const LIMIT: usize;
+
+                func sides() -> usize?;
+            }
+
+            trait FixedShape = Shape
+            {
+                const func sides() -> usize
+                    ensures(result <= Self.LIMIT);
+            }
+
+            const func counted<S>(pos shape: S) -> usize
+                with(S: FixedShape, S: Copyable)
+            {
+                return shape.sides();
+            }
+
+            func measured<S>(pos shape: S) -> usize
+                with(S: FixedShape, S: Copyable)
+                ensures(result == shape.sides())
+            {
+                return shape.sides();
+            }
+        "#,
+    );
+
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
+
+    for (function, is_proven) in [
+        (
+            "func run() -> usize ensures(result == 4) { return API.counted(Square {}); }",
+            true,
+        ),
+        (
+            "func run() -> usize ensures(result == 5) { return API.counted(Square {}); }",
+            false,
+        ),
+        (
+            "func run() -> usize ensures(result == 4) { return API.measured(Square {}); }",
+            true,
+        ),
+        (
+            "func run() -> usize ensures(result == 5) { return API.measured(Square {}); }",
+            false,
+        ),
+        (
+            "func run<S>(pos shape: &S) -> usize with(S: API.FixedShape) ensures(result <= S.LIMIT) { return shape.sides(); }",
+            true,
+        ),
+        (
+            "func run<S>(pos shape: &S) -> usize with(S: API.FixedShape) ensures(result < S.LIMIT) { return shape.sides(); }",
+            false,
+        ),
+    ] {
+        let source = format!(
+            r#"
+                module app;
+
+                using example.package.api;
+
+                @parts(Copyable)
+                struct Square {{}}
+
+                impl Square(API.Shape)
+                {{
+                    const LIMIT: usize = 4;
+
+                    const func sides() -> usize
+                        ensures(result <= 4)
+                    {{
+                        return 4;
+                    }}
+                }}
+
+                {function}
+            "#
+        )
+        .replace("API", "example.package.api");
+
+        let consumer = execution_consumer(&provider, &source);
+
+        assert_goal_state_diagnostic_outcome(
+            consumer.check_diagnostics(),
+            (!is_proven).then_some(DiagnosticKind::CheckingPostconditionNotProven),
+            function,
+        );
+    }
+}
+
+#[test]
 fn a_view_shows_the_refinement_of_another_package() {
     for (shape, expected) in [
         ("Square", None),
