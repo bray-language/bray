@@ -840,7 +840,9 @@ export b.run;
             using a.missing;
         "#]);
 
-        assert_surface_diagnostic(&missing, "a", DiagnosticKind::BindingUnresolvedName);
+        let missing_diagnostics = assert_surface_diagnostic(&missing, "a", DiagnosticKind::BindingUnresolvedName);
+
+        bray_testing::single_diagnostic(&missing_diagnostics);
 
         let compiler_known = compilation([r#"
             module app;
