@@ -89,7 +89,10 @@ fn an_operation_on_other_values_names_no_requirement() {
          }",
         "struct Pair { left: u32; const func twice() -> u32 { return self.left * 2; } }",
     ] {
-        assert_eq!(help(declaration).0, DiagnosticNoteKind::GuardIntegerOperation, "{declaration}");
+        let (kind, text) = help(declaration);
+
+        assert_eq!(kind, DiagnosticNoteKind::GuardIntegerOperation, "{declaration}");
+        assert!(text.contains("`saturating_add`") && text.contains("`checked_add`"), "{text}");
     }
 }
 

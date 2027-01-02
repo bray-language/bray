@@ -2393,7 +2393,7 @@ const NOTE_REQUIRE_INTEGER_OPERATION: &[MessageTemplatePart] = &[
 ];
 
 const NOTE_GUARD_INTEGER_OPERATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "Compare the operands with a bound first, for example in a requirement or an `if`, calculate with a wider type, or use a method of the number that checks, wraps or saturates, such as `checked_add`.",
+    "Compare the operands with a bound first, for example in a requirement or an `if`, calculate with a wider type, or use a method of the number that says what happens when the result doesn't fit, such as `saturating_add` or `checked_add`. A sum that grows in a loop needs such a method.",
 )];
 
 const NOTE_IMPORT_IMPLEMENTATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
