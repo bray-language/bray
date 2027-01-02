@@ -10,8 +10,8 @@ use inkwell::values::{
     InstructionValue, MetadataValue, PointerValue,
 };
 
+use super::address::{constant_step, intrinsic_starts_with, keeps, user};
 use super::arm::operand;
-use super::outcome::{constant_step, intrinsic_starts_with, keeps, user};
 
 /// Marks each access to storage that only its function can reach, and each access that goes elsewhere.
 ///
