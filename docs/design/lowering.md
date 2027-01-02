@@ -122,6 +122,9 @@ Simplification and inlining demand their inputs while they run. The inliner's wo
 splice exposes new call sites, and the remaining budget decides which callee bodies are needed. Gathering every input
 up front would evaluate queries the rewrite never uses.
 
+A small function keeps the call of a large one when it can return without it. Its own callers can then still take the
+small function in. Calls in a loop use the budget first, because they run more often than the others.
+
 ## Construction authority
 
 `bray-ir` builders and body rewrites require a construction capability from `bray-mir-construction`. Only crates with a

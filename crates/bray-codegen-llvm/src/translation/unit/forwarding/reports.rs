@@ -16,6 +16,8 @@ pub(in crate::translation::unit) struct ForwardedReports {
     parameters: BTreeMap<MirValueId, MirPlace>,
     results: BTreeMap<MirOperationId, ReportDestination>,
     constructed: BTreeMap<MirValueId, MirPlace>,
+    /// The report storages of calls that pass on what the call writes, each with the storage where that rests instead.
+    passed: BTreeSet<(MirStorageId, MirStorageId)>,
     direct_panics: BTreeSet<MirBlockId>,
     moves: BTreeSet<MirOperationId>,
 }
@@ -40,10 +42,16 @@ impl ForwardedReports {
         self.parameters.get(&parameter)
     }
 
-    /// Returns whether a value's report already rests in `destination`, so an edge that
-    /// carries it to a parameter resting there transfers nothing.
-    pub(in crate::translation::unit) fn rests_in(&self, value: MirValueId, destination: &MirPlace) -> bool {
-        self.parameters.get(&value) == Some(destination) || self.constructed.get(&value) == Some(destination)
+    /// Returns whether the report that an edge carries already rests in `destination`, so that an edge to a parameter
+    /// resting there transfers nothing.
+    pub(in crate::translation::unit) fn rests_in(&self, report: &MirOperand, destination: &MirPlace) -> bool {
+        match report {
+            MirOperand::Value(value) => {
+                self.parameters.get(value) == Some(destination) || self.constructed.get(value) == Some(destination)
+            }
+            MirOperand::Move(place) => self.passed.contains(&(place.storage(), destination.storage())),
+            _ => false,
+        }
     }
 
     /// Returns where a report construction writes its report instead of producing a value.
@@ -64,8 +72,9 @@ impl ForwardedReports {
 
 /// Finds report transfers that can initialize their destination directly. A failure
 /// edge forwards when its single-predecessor target moves the otherwise unused edge
-/// report. A report block parameter forwards when its only use initializes a storage, or
-/// propagates it where the resident report may already hold it.
+/// report, or only carries it on to a parameter that forwards. A report block parameter
+/// forwards when its only use initializes a storage, or propagates it where the resident
+/// report may already hold it.
 pub(in crate::translation::unit) fn forwarded_reports(
     unit: &MirUnit,
     is_report: impl Fn(bray_symbols::TypeId) -> bool,
@@ -75,12 +84,60 @@ pub(in crate::translation::unit) fn forwarded_reports(
 
     forward_failure_edges(unit, &mut forwarded);
     forward_parameters(unit, &is_report, resident, &mut forwarded);
+    forward_carried_failures(unit, resident, &mut forwarded);
     forward_constructions(unit, &mut forwarded);
 
     forwarded
 }
 
 fn forward_failure_edges(unit: &MirUnit, forwarded: &mut ForwardedReports) {
+    forward_failures(unit, forwarded, |_, target, report| {
+        let (operation, destination) = first_report_move(unit, target, report)?;
+
+        Some(Failure {
+            target,
+            destination,
+            references: 1,
+            moved: Some(operation),
+        })
+    });
+}
+
+/// Lets a call write its report where the parameters rest that the blocks after its failure carry it to.
+fn forward_carried_failures(unit: &MirUnit, resident: Option<&ResidentReport>, forwarded: &mut ForwardedReports) {
+    forward_failures(unit, forwarded, |forwarded, target, report| {
+        if !unit.block(target)?.parameters().is_empty() {
+            return None;
+        }
+
+        let (destination, references) =
+            carried_destination(unit, forwarded, target, &MirOperand::Move(report.clone()))?;
+
+        (!is_overwritten(unit, resident, target, &destination)).then_some(Failure {
+            target,
+            destination,
+            references,
+            moved: None,
+        })
+    });
+}
+
+/// A block that runs after the failure of a call, and the storage that first receives the report there.
+struct Failure {
+    target: MirBlockId,
+    destination: MirPlace,
+    /// How often the block names the report of the call.
+    references: usize,
+    /// The operation that moves the report. Without one, the edges of the block carry it.
+    moved: Option<MirOperationId>,
+}
+
+/// Forwards the report of each call for which `receive` finds all blocks that receive it.
+fn forward_failures(
+    unit: &MirUnit,
+    forwarded: &mut ForwardedReports,
+    receive: impl Fn(&ForwardedReports, MirBlockId, &MirPlace) -> Option<Failure>,
+) {
     let mut predecessors = BTreeMap::<MirBlockId, usize>::new();
     let mut references = BTreeMap::<MirStorageId, usize>::new();
 
@@ -114,7 +171,7 @@ fn forward_failure_edges(unit: &MirUnit, forwarded: &mut ForwardedReports) {
             continue;
         }
 
-        let mut candidates = Vec::new();
+        let mut candidates = Vec::<Failure>::new();
         let mut terminator_references = 0;
 
         bray_ir::for_each_terminator_storage(block.terminator().kind(), |storage| {
@@ -123,13 +180,13 @@ fn forward_failure_edges(unit: &MirUnit, forwarded: &mut ForwardedReports) {
 
         for target in [panicked.target(), cancelled.target()] {
             if super::super::edge::empty_unreachable_target(unit, target)
-                || candidates.iter().any(|(existing, _, _)| *existing == target)
+                || candidates.iter().any(|existing| existing.target == target)
             {
                 continue;
             }
 
-            let Some((operation, destination)) = (predecessors.get(&target) == Some(&1) && target != unit.entry())
-                .then(|| first_report_move(unit, target, report))
+            let Some(failure) = (predecessors.get(&target) == Some(&1) && target != unit.entry())
+                .then(|| receive(forwarded, target, report))
                 .flatten()
             else {
                 candidates.clear();
@@ -137,19 +194,27 @@ fn forward_failure_edges(unit: &MirUnit, forwarded: &mut ForwardedReports) {
                 break;
             };
 
-            candidates.push((target, operation, destination));
+            candidates.push(failure);
         }
 
-        // Each forwarded move is the edge report's only other reference.
-        let expected = terminator_references + candidates.len();
+        // Nothing else may refer to the report.
+        let expected = terminator_references + candidates.iter().map(|candidate| candidate.references).sum::<usize>();
 
         if candidates.is_empty() || references.get(&report.storage()) != Some(&expected) {
             continue;
         }
 
-        for (target, operation, destination) in candidates {
+        for Failure { target, destination, moved, .. } in candidates {
+            match moved {
+                Some(operation) => {
+                    forwarded.moves.insert(operation);
+                }
+                None => {
+                    forwarded.passed.insert((report.storage(), destination.storage()));
+                }
+            }
+
             forwarded.destinations.insert(target, destination);
-            forwarded.moves.insert(operation);
         }
     }
 }
@@ -221,15 +286,16 @@ fn forward_parameters(
                     continue;
                 }
 
-                let Some(destination) = carried_destination(unit, forwarded, &uses, id, *parameter) else {
+                let Some((destination, references)) =
+                    carried_destination(unit, forwarded, id, &MirOperand::Value(*parameter))
+                else {
                     continue;
                 };
 
-                // Calls in a block outside the resident report's region write to the outcome where it rests.
-                let is_overwritten = resident
-                    .is_some_and(|resident| resident.storage() == destination.storage() && !resident.may_be_live(id));
-
-                if is_overwritten || !is_free(id, index, &destination) {
+                if uses.get(parameter) != Some(&references)
+                    || is_overwritten(unit, resident, id, &destination)
+                    || !is_free(id, index, &destination)
+                {
                     continue;
                 }
 
@@ -242,6 +308,18 @@ fn forward_parameters(
             break;
         }
     }
+}
+
+/// Returns whether a call in `block` can write to the outcome while the report rests there as `destination`. Calls do
+/// that outside the region of the resident report.
+fn is_overwritten(
+    unit: &MirUnit,
+    resident: Option<&ResidentReport>,
+    block: MirBlockId,
+    destination: &MirPlace,
+) -> bool {
+    resident.is_some_and(|resident| resident.storage() == destination.storage() && !resident.may_be_live(block))
+        && unit.block(block).is_some_and(|block| !block.operations().is_empty())
 }
 
 /// Returns whether a terminator touches `destination` only to move it whole into the
@@ -310,16 +388,15 @@ fn touches(unit: &MirUnit, block: &bray_ir::MirBlock, storage: MirStorageId) -> 
     touched
 }
 
-/// Returns the storage a value rests in when its block's terminator only carries it along
-/// edges to parameters that all rest in that storage, and the block never touches it.
+/// Returns the storage a report rests in when its block's terminator only carries it along
+/// edges to parameters that all rest in that storage, and the block never touches it. Also
+/// returns how often the terminator names the report, so that callers can rule out other uses.
 fn carried_destination(
     unit: &MirUnit,
     forwarded: &ForwardedReports,
-    uses: &BTreeMap<MirValueId, usize>,
     block: MirBlockId,
-    value: MirValueId,
-) -> Option<MirPlace> {
-    let operand = MirOperand::Value(value);
+    operand: &MirOperand,
+) -> Option<(MirPlace, usize)> {
     let home = unit.block(block)?;
     let terminator = home.terminator().kind();
     let mut destination: Option<MirPlace> = None;
@@ -330,7 +407,7 @@ fn carried_destination(
         let parameters = unit.block(edge.target()).map(bray_ir::MirBlock::parameters);
 
         for (index, argument) in edge.arguments().iter().enumerate() {
-            if argument != &operand {
+            if argument != operand {
                 continue;
             }
 
@@ -349,13 +426,9 @@ fn carried_destination(
     });
 
     // A panic terminator names its report besides carrying it along its cleanup edge.
-    let named = usize::from(matches!(terminator, MirTerminatorKind::Panic { report, .. } if report == &operand));
+    let named = usize::from(matches!(terminator, MirTerminatorKind::Panic { report, .. } if report == operand));
 
     let destination = destination.filter(|_| consistent)?;
-
-    if uses.get(&value) != Some(&(carried + named)) {
-        return None;
-    }
 
     let mut touched = touches(unit, home, destination.storage());
 
@@ -363,7 +436,7 @@ fn carried_destination(
         touched |= storage == destination.storage();
     });
 
-    (!touched).then_some(destination)
+    (!touched).then_some((destination, carried + named))
 }
 
 fn forward_constructions(unit: &MirUnit, forwarded: &mut ForwardedReports) {
@@ -427,7 +500,8 @@ fn forward_constructions(unit: &MirUnit, forwarded: &mut ForwardedReports) {
 
             // A report that cleanup edges carry to one slot is constructed in that slot.
             if position + 1 == operations.len()
-                && let Some(destination) = carried_destination(unit, forwarded, &uses, id, result)
+                && let Some((destination, references)) = carried_destination(unit, forwarded, id, &value)
+                && uses.get(&result) == Some(&references)
             {
                 forwarded.constructed.insert(result, destination.clone());
 
@@ -572,8 +646,8 @@ fn first_report_move(unit: &MirUnit, target: MirBlockId, report: &MirPlace) -> O
 #[cfg(test)]
 mod tests {
     use bray_ir::{
-        MirBlockId, MirBlockKind, MirEdge, MirOperand, MirOperationKind, MirPlace, MirRuntimeReference,
-        MirSourceAnchor, MirStorageKind, MirStoreKind, MirTerminatorKind, MirUnit, MirValueId,
+        MirBlockId, MirBlockKind, MirCallReportEdge, MirEdge, MirOperand, MirOperationKind, MirPlace,
+        MirRuntimeReference, MirSourceAnchor, MirStorageKind, MirStoreKind, MirTerminatorKind, MirUnit, MirValueId,
     };
     use bray_runtime_interface::RuntimeAbiRole;
 
@@ -999,5 +1073,94 @@ mod tests {
         });
 
         assert_eq!(resting_place(&unit, parameter), None);
+    }
+
+    /// A call whose failure leads to a block that only carries the report on to where `primary` is propagated, after
+    /// `work` in that block. Returns the unit, that block and the report of the call.
+    fn carried_failure(
+        work: impl FnOnce(&mut bray_ir::MirUnitBuilder, MirBlockId, &MirPlace),
+    ) -> (MirUnit, MirBlockId, MirPlace, MirPlace) {
+        let mut carried = None;
+
+        let (unit, _, primary) = propagated_parameter(|builder, exit, primary| {
+            let source = MirSourceAnchor::from(bray_testing::test_bound_unit(612).key().source());
+
+            let [start, failed, unreachable] = std::array::from_fn(|_| {
+                builder
+                    .push_block(source.clone(), MirBlockKind::Ordinary)
+                    .expect("fixture block must fit its identity space")
+            });
+
+            let storage = builder
+                .push_storage(source.clone(), MirStorageKind::Temporary, primary.ty())
+                .expect("fixture storage must fit its identity space");
+
+            let report = MirPlace::new(storage, [], primary.ty());
+            let route = |target| MirCallReportEdge::new(MirEdge::new(target, []), report.clone());
+
+            work(builder, failed, primary);
+
+            builder.set_terminator(unreachable, source.clone(), MirTerminatorKind::Unreachable);
+
+            builder.set_terminator(
+                start,
+                source.clone(),
+                MirTerminatorKind::CheckCallOutcome {
+                    completed: MirEdge::new(unreachable, []),
+                    panicked: route(failed),
+                    cancelled: route(unreachable),
+                    returned_input: None,
+                },
+            );
+
+            builder.set_terminator(
+                failed,
+                source,
+                MirTerminatorKind::Goto(MirEdge::new(exit, [MirOperand::Move(report.clone())])),
+            );
+
+            carried = Some((failed, report));
+        });
+
+        let (failed, report) = carried.expect("the fixture adds the failing call");
+
+        (unit, failed, report, primary)
+    }
+
+    #[test]
+    fn a_failure_writes_its_report_where_the_next_block_expects_it() {
+        let (unit, failed, report, primary) = carried_failure(|_, _, _| {});
+
+        let resident = resident_report(&unit, |_| true, |_| false).expect("the panic route propagates one slot");
+        let reports = forwarded_reports(&unit, |_| true, Some(&resident));
+
+        assert_eq!(reports.destination(failed), Some(&primary));
+        assert!(reports.rests_in(&MirOperand::Move(report), &primary));
+    }
+
+    #[test]
+    fn a_failure_keeps_its_report_apart_while_later_calls_can_overwrite_it() {
+        let (unit, failed, report, primary) = carried_failure(|builder, failed, primary| {
+            let source = MirSourceAnchor::from(bray_testing::test_bound_unit(612).key().source());
+            let runtime = builder.target().runtime_abi();
+
+            builder
+                .push_operation(
+                    failed,
+                    source,
+                    MirOperationKind::AdmitOutgoing {
+                        owner: bray_ir::MirOutgoingOwner::Value(primary.ty()),
+                        runtime: MirRuntimeReference::new(RuntimeAbiRole::OutgoingAdmission, runtime),
+                    },
+                    None,
+                )
+                .expect("fixture operation must fit its identity space");
+        });
+
+        let resident = resident_report(&unit, |_| true, |_| false).expect("the panic route propagates one slot");
+        let reports = forwarded_reports(&unit, |_| true, Some(&resident));
+
+        assert_eq!(reports.destination(failed), None);
+        assert!(!reports.rests_in(&MirOperand::Move(report), &primary));
     }
 }

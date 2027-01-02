@@ -7,10 +7,10 @@ use inkwell::types::{AnyTypeEnum, BasicTypeEnum};
 use inkwell::values::{BasicValue, BasicValueEnum, InstructionOpcode, InstructionValue, IntValue, PhiValue};
 use inkwell::{AtomicOrdering, IntPredicate};
 
+use super::super::address::intrinsic_starts_with;
 use super::super::arm::{Branch, CheckedAddition, branch, int_operand, is_harmless, operand};
 use super::super::choice::{Predecessors, incoming};
 use super::super::elements::Elements;
-use super::super::outcome::intrinsic_starts_with;
 use super::reads::{Read, calculations};
 
 /// The most instructions of a loop that is worth a copy.

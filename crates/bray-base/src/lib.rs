@@ -31,7 +31,7 @@ pub use file_staging::{
     CompletedStagedFile, FileReplacementMode, StagedFile, is_staged_file_name, write_file_atomically,
     write_file_durably,
 };
-pub use graph::{strongly_connected_components, transitive_dependencies};
+pub use graph::{repeated_vertices, strongly_connected_components, transitive_dependencies};
 pub use hex::{decode_lowercase_hex, is_lowercase_hex, lowercase_hex};
 pub use json::{JsonDecodeFailure, JsonDecodeFailureKind};
 pub use path::is_canonical_relative_path;

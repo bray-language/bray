@@ -1,9 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_codegen::CodegenFailure;
-use bray_ir::{
-    MirBlockId, MirCallReportEdge, MirEdge, MirOperand, MirOperationId, MirPlace, MirTerminatorKind, MirUnit,
-};
+use bray_ir::{MirBlockId, MirCallReportEdge, MirEdge, MirOperationId, MirPlace, MirTerminatorKind, MirUnit};
 use bray_runtime_abi::NativeRunState;
 use inkwell::basic_block::BasicBlock;
 use inkwell::context::Context;
@@ -221,7 +219,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .unwrap_or(edge.report())
             .clone();
 
-        // The call took over the reports that moved into it. One of their slots can also receive the report of its failure.
+        // The call took over the reports that moved into it. One of their slots can also receive the report of its
+        // failure.
         self.clear_moved_reports()?;
         self.take_call_report(context, &report)?;
         self.add_edge_arguments(edge.edge())?;
@@ -383,10 +382,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             let ty = self.unit.value(*parameter).expect("block parameter has its checked type").ty();
 
             if let Some(destination) = self.forwarded_reports.parameter(*parameter).cloned() {
-                let rests = matches!(argument, MirOperand::Value(value)
-                    if self.forwarded_reports.rests_in(*value, &destination));
-
-                if !rests {
+                if !self.forwarded_reports.rests_in(argument, &destination) {
                     self.transfer_report(&destination, argument)?;
                 }
 
@@ -438,15 +434,15 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 #[cfg(test)]
 mod tests {
     use bray_ir::{
-        MirBlockKind, MirOperationKind, MirProjection, MirProjectionKind, MirRuntimeReference, MirSourceAnchor,
-        MirStorageKind, MirUnitBuilder, MirUnitKind,
+        MirBlockKind, MirOperand, MirOperationKind, MirProjection, MirProjectionKind, MirRuntimeReference,
+        MirSourceAnchor, MirStorageKind, MirUnitBuilder, MirUnitKind,
     };
     use bray_runtime_interface::RuntimeAbiRole;
     use inkwell::context::Context;
 
     use super::{
-        MirBlockId, MirCallReportEdge, MirEdge, MirOperand, MirPlace, MirTerminatorKind, create_blocks,
-        direct_panic_propagation, reachable_blocks,
+        MirBlockId, MirCallReportEdge, MirEdge, MirPlace, MirTerminatorKind, create_blocks, direct_panic_propagation,
+        reachable_blocks,
     };
 
     #[test]
