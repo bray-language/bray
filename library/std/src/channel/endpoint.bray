@@ -75,61 +75,17 @@ struct Sender<T>
     // happens in functions of its own, so that callers can take in this one.
     internal async func wait_to_send(pos value: T) -> Result<unit, SendError<T>>
     {
-        let (registration, awaited) = self.start_to_send(value);
+        let mut place: WaitRegistration<T> = internal unregistered<T>(&self.owner, kind = WaiterKind.Sender);
+
+        internal register_send<T>(&mut place, value);
 
         // Only a receive that took the message and the end of the receiver signal the event.
-        if let ?event = awaited
+        if place.event != 0
         {
-            internal std.task.wait_for_task_event(event);
+            internal std.task.wait_for_task_event(place.event);
         }
 
-        return self.end_wait_to_send(registration);
-    }
-
-    // Adds a send to the queue of the senders, unless its message has room by now. Also returns the event that it has
-    // to wait for.
-    internal func start_to_send(pos value: T) -> (WaitRegistration<T>, usize?)
-    {
-        let authorize = trusted lambda(pos marker: &std.channel.owner.Marker)
-            ensures(trusted std.channel.owner.access(marker))
-            executes(pure, total) {};
-
-        authorize(&self.owner.instance);
-
-        return trusted internal register_send<T>(trusted internal channel_core<T>(&self.owner), value = value);
-    }
-
-    // Ends a send that waits no longer. Its message is still in the queue if nobody took it.
-    internal func end_wait_to_send(pos place: WaitRegistration<T>) -> Result<unit, SendError<T>>
-    {
-        let authorize = trusted lambda(pos marker: &std.channel.owner.Marker)
-            ensures(trusted std.channel.owner.access(marker))
-            executes(pure, total) {};
-
-        authorize(&self.owner.instance);
-
-        let mut registration: WaitRegistration<T> = place;
-
-        if !registration.active
-        {
-            return Ok(unit);
-        }
-
-        let shared: &ChannelCore<T> = trusted internal channel_core<T>(&self.owner);
-
-        let unsent: T? = trusted internal withdraw_waiter<T>(
-            shared,
-            ticket = registration.ticket,
-            kind = WaiterKind.Sender
-        );
-
-        registration.complete();
-
-        return match consume unsent
-        {
-            case ?message { yield Error(.Closed(message)); }
-            case none { yield Ok(unit); }
-        };
+        return internal finish_send<T>(&mut place);
     }
 
     /// Sends a message if the channel has room for it right now.
@@ -238,95 +194,29 @@ struct Receiver<T>
         ensures(!(result matches none) || trusted core.memory.finished<Receiver<T>>(value = &self))
     {
         // A message that is already there needs no place in the queue.
-        return match consume self.try_receive()
+        if let ?message = self.try_receive()
         {
-            case ?message { yield message; }
-            case none
+            return message;
+        }
+
+        let mut place: WaitRegistration<T> = internal unregistered<T>(&self.owner, kind = WaiterKind.Receiver);
+
+        loop
+        {
+            if let ?message = internal advance_receive<T>(&mut place)
             {
-                // The message stays in the channel until here, because a cancellation can end the receive after its
-                // wait.
-                let place = await self.wait_for_turn();
-
-                yield self.receive_at(place);
+                return message;
             }
-        };
-    }
 
-    // Waits in the queue of the receivers until the channel has a message for this receive, or can't get one anymore.
-    // Everything but the wait happens in functions of its own, so that callers can take in this one.
-    internal async func wait_for_turn() -> WaitRegistration<T>
-    {
-        let (registration, first) = self.start_to_receive();
-        let mut awaited: usize? = first;
+            if !place.active
+            {
+                return none;
+            }
 
-        while let ?event = awaited
-        {
-            internal std.task.wait_for_task_event(event);
-            awaited = self.check_turn(&registration);
+            // The message stays in the channel until the task continues, because a cancellation can end the receive
+            // here.
+            internal std.task.wait_for_task_event(place.event);
         }
-
-        return registration;
-    }
-
-    // Adds a receive to the queue of the receivers. Also returns the event that it has to wait for before its turn.
-    internal func start_to_receive() -> (WaitRegistration<T>, usize?)
-    {
-        let authorize = trusted lambda(pos marker: &std.channel.owner.Marker)
-            ensures(trusted std.channel.owner.access(marker))
-            executes(pure, total) {};
-
-        authorize(&self.owner.instance);
-
-        return trusted internal register_receive<T>(trusted internal channel_core<T>(&self.owner));
-    }
-
-    // Returns the event that a receive has to wait for, or `none` if it has its turn.
-    internal func check_turn(pos registration: &WaitRegistration<T>) -> usize?
-    {
-        let authorize = trusted lambda(pos marker: &std.channel.owner.Marker)
-            ensures(trusted std.channel.owner.access(marker))
-            executes(pure, total) {};
-
-        authorize(&self.owner.instance);
-
-        return trusted internal check_receive<T>(
-            trusted internal channel_core<T>(&self.owner),
-            ticket = registration.ticket
-        );
-    }
-
-    // Ends a receive that has its turn.
-    internal func receive_at(pos place: WaitRegistration<T>) -> T?
-    {
-        let authorize = trusted lambda(pos marker: &std.channel.owner.Marker)
-            ensures(trusted std.channel.owner.access(marker))
-            executes(pure, total) {};
-
-        authorize(&self.owner.instance);
-
-        let mut registration: WaitRegistration<T> = place;
-        let shared: &ChannelCore<T> = trusted internal channel_core<T>(&self.owner);
-        let mut state = shared.state.lock();
-        let channel: &mut ChannelState<T> = state.get_mut();
-
-        let authorize_state = trusted lambda(pos marker: &std.channel.owner.Marker)
-            ensures(trusted std.channel.owner.valid(marker))
-            executes(pure, total) {};
-
-        authorize_state(&channel.instance);
-
-        registration.complete();
-
-        _ = channel.receive_waiters.withdraw(registration.ticket);
-
-        if channel.has_message()
-        {
-            return trusted channel.take_message();
-        }
-
-        channel.receive_waiters.wake_head();
-
-        return none;
     }
 
     /// Returns the next message if there is one right now.

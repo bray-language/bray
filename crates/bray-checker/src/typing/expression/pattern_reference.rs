@@ -105,7 +105,7 @@ where
             continue;
         }
 
-        if let Some(kind) = diagnostic_kind(reference.unresolved_kind(), reference.candidates().is_empty()) {
+        if let Some(kind) = diagnostic_kind(reference.unresolved_kind()) {
             let span = expression_span(request, *expression);
 
             let mut diagnostic = Diagnostic::new(kind, SeverityKind::Error).with_primary_span(span).with_arg(
@@ -170,14 +170,13 @@ where
     )
 }
 
-const fn diagnostic_kind(kind: BoundUnresolvedReferenceKind, has_no_candidates: bool) -> Option<DiagnosticKind> {
+const fn diagnostic_kind(kind: BoundUnresolvedReferenceKind) -> Option<DiagnosticKind> {
     match kind {
         BoundUnresolvedReferenceKind::NotFound => Some(DiagnosticKind::BindingUnresolvedName),
-        BoundUnresolvedReferenceKind::UndeclaredDependency => None,
+        // Another error covers these.
+        BoundUnresolvedReferenceKind::UndeclaredDependency | BoundUnresolvedReferenceKind::Malformed => None,
         BoundUnresolvedReferenceKind::WrongKind => Some(DiagnosticKind::BindingWrongNameKind),
         BoundUnresolvedReferenceKind::Ambiguous => Some(DiagnosticKind::BindingAmbiguousName),
         BoundUnresolvedReferenceKind::Inaccessible => Some(DiagnosticKind::BindingInaccessibleName),
-        BoundUnresolvedReferenceKind::Malformed if has_no_candidates => None,
-        BoundUnresolvedReferenceKind::Malformed => Some(DiagnosticKind::BindingMalformedName),
     }
 }

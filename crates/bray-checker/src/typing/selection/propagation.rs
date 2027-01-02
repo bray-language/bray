@@ -22,9 +22,12 @@ struct ResultBoundary {
     ty: TypeId,
 }
 
+/// Selects where each propagation goes. `is_selected` says whether an operation has a selection, so that one without it
+/// has an error already.
 pub(crate) fn select_propagations<C>(
     request: CheckerUnitView<'_, C>,
     types: &CheckedExpressionTypes,
+    is_selected: impl Fn(BoundExpressionId) -> bool,
 ) -> crate::CheckerQueryResult<Option<(Vec<SemanticSelectionEntry>, DiagnosticBag)>, C::UpstreamError>
 where
     C: CheckerRequestContext + ?Sized,
@@ -73,7 +76,7 @@ where
                 }
             }
             BoundWalkEvent::Enter(AnyBoundNodeId::Expression(expression)) => {
-                let Some(selection) = select_propagation(request, types, expression, &boundaries)? else {
+                let Some(selection) = select_propagation(request, types, expression, &boundaries, &is_selected)? else {
                     continue;
                 };
 
@@ -116,12 +119,60 @@ where
     }
 }
 
+/// Returns whether a `try` applies to a whole operation although the value that it can try is the first operand, as in
+/// `try next() == 0`.
+pub(crate) fn tries_operation<C>(
+    request: CheckerUnitView<'_, C>,
+    types: &CheckedExpressionTypes,
+    operation: BoundExpressionId,
+) -> bool
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let can_try_first = first_operand(request, operation)
+        .and_then(|operand| types.expression(operand))
+        .is_some_and(|operand| {
+            matches!(
+                type_representation(request, operand.ty()),
+                Some(RepresentationRole::Result | RepresentationRole::RunResult)
+            )
+        });
+
+    let parent = |expression: &BoundExpressionId| request.view().expression_parent(*expression);
+
+    let outermost = std::iter::successors(Some(operation), |expression| {
+        parent(expression).filter(|outer| first_operand(request, *outer) == Some(*expression))
+    })
+    .last();
+
+    can_try_first
+        && outermost
+            .as_ref()
+            .and_then(parent)
+            .and_then(|outer| propagation(request, outer))
+            .is_some_and(|outer| outer.kind() == BoundStructuredExpressionKind::ResultPropagation)
+}
+
+/// Returns the first operand of a binary operator or a conversion.
+fn first_operand<C>(request: CheckerUnitView<'_, C>, operation: BoundExpressionId) -> Option<BoundExpressionId>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    match request.view().expression(operation)? {
+        expression @ (BoundExpression::Binary(_) | BoundExpression::Conversion(_)) => {
+            expression.child_expressions().next()
+        }
+        _ => None,
+    }
+}
+
 /// Selects where a propagation goes, or the diagnostic for one whose operand or boundaries don't fit.
 fn select_propagation<C>(
     request: CheckerUnitView<'_, C>,
     types: &CheckedExpressionTypes,
     expression: BoundExpressionId,
     boundaries: &[ResultBoundary],
+    is_selected: &impl Fn(BoundExpressionId) -> bool,
 ) -> Result<Option<Result<SelectedPropagation, Diagnostic>>, CheckerQueryError<C::UpstreamError>>
 where
     C: CheckerRequestContext + ?Sized,
@@ -236,10 +287,18 @@ where
                 )),
             }))
         }
-        _ => operand_diagnostic(
-            DiagnosticKind::CheckingTriedValueNotResult,
-            is_nullable.then_some(DiagnosticNoteKind::PropagateNullableValue),
-        ),
+        _ => {
+            let tried_operation = std::iter::successors(Some(operand), |operation| first_operand(request, *operation))
+                .find(|operation| tries_operation(request, types, *operation));
+
+            let note = match tried_operation {
+                Some(operation) if !is_selected(operation) => return Ok(None),
+                Some(_) => Some(DiagnosticNoteKind::ParenthesizeTriedValue),
+                None => is_nullable.then_some(DiagnosticNoteKind::PropagateNullableValue),
+            };
+
+            operand_diagnostic(DiagnosticKind::CheckingTriedValueNotResult, note)
+        }
     }
 }
 

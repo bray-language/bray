@@ -281,7 +281,17 @@ fn named_path(identity: &DiagnosticInterfaceSymbolIdentity) -> Option<String> {
     use bray_diagnostics::DiagnosticInterfaceSymbolIdentity as Identity;
 
     match identity {
-        Identity::Module { path, .. } => Some(super::super::source::join_text(path, ".")),
+        Identity::Module { owner, path } => {
+            let path = super::super::source::join_text(path, ".");
+
+            match &**owner {
+                // The modules of the standard library already begin with the name of their package.
+                Identity::Package(package) if !format!("{path}.").starts_with(&format!("{package}.")) => {
+                    Some(format!("{package}.{path}"))
+                }
+                _ => Some(path),
+            }
+        }
         Identity::Declaration {
             owner, identity: DeclarationIdentity::Name(name), ..
         } => Some(format!("{}.{name}", named_path(owner)?)),
@@ -310,6 +320,14 @@ fn format_selection_declaration_identity(identity: &DiagnosticInterfaceSymbolIde
         } if is_numbered(owner) => {
             format!("{name} ({})", format_named_declaration(identity))
         }
+        Identity::Declaration {
+            owner,
+            kind,
+            identity: DeclarationIdentity::Ordinal(_),
+        } => match named_path(owner) {
+            Some(path) => format!("{} of {path}", format_english_interface_symbol_kind(*kind)),
+            None => format_named_declaration(identity),
+        },
         _ => format_english_interface_symbol_identity(identity),
     }
 }

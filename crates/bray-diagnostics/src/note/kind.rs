@@ -121,10 +121,18 @@ define_diagnostic_categories! {
     AwaitFuture,
     /// A place needs the value that a `Result` can hold.
     HandleResult,
+    /// A `try` applies to a whole operation although only the first operand can be an error.
+    ParenthesizeTriedValue,
     /// A place needs a `Result`, but the program gives the value or the error alone.
     GiveResult,
     /// A place needs text for a number, a character or a truth value.
     FormatValue,
+    /// A condition is a number.
+    CompareNumber,
+    /// A conversion would have to read a number from a text.
+    ParseNumber,
+    /// A loop goes through a text.
+    IterateOverCharacters,
     /// A function without a result type returns a value.
     DeclareResultType,
     /// Ask for a trait of a type parameter in the `with(...)` clause of the function with the call or around it.
@@ -312,6 +320,8 @@ define_diagnostic_categories! {
     TargetSelectionNeedsIndirection,
     /// Put a comparison in parentheses when `<` was read as the start of a generic argument list.
     ParenthesizeComparison,
+    /// Put the type of an array or a slice in parentheses after `box`, where brackets hold a storage policy.
+    ParenthesizeBoxedArray,
     /// A block at the start of a statement ends at its closing brace, and only parentheses let the expression continue.
     ParenthesizeLeadingBlock,
     /// A `match` gives a value for the rejected case of a pattern, because a `let` has no `else`.
@@ -335,6 +345,8 @@ define_diagnostic_categories! {
     ResolveFinalization,
     /// A name that exists is similar to one that doesn't.
     SimilarName,
+    /// Names the union of a variant that stands alone where nothing expects that union.
+    NameVariantByUnion,
     /// Shows how Bray writes something that other languages have under the written name.
     BraySpelling,
     /// Names the type of a value that has no member with the written name.

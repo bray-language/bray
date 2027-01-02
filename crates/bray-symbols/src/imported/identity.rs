@@ -6,7 +6,7 @@ use super::children::ImportedChildren;
 use super::keys::ImportedKeys;
 use crate::{
     CallablePosition, ExactSymbolId, ExternalSymbolIdentity, ExternalSymbolKey, ImportedInterfaceId, InterfaceSymbolId,
-    MemberVisibility, PackageIdentity, SymbolKind, SymbolOrigin, SymbolRelationshipKind,
+    MemberVisibility, PackageIdentity, SymbolKind, SymbolName, SymbolOrigin, SymbolRelationshipKind,
 };
 
 /// One imported symbol identity record awaiting whole-surface validation.
@@ -21,6 +21,7 @@ pub struct ImportedSymbolIdentityInput {
     visibility: MemberVisibility,
     position: CallablePosition,
     allows_mutation: bool,
+    parameter_name: Option<SymbolName>,
 }
 
 impl ImportedSymbolIdentityInput {
@@ -40,7 +41,20 @@ impl ImportedSymbolIdentityInput {
             visibility,
             position: CallablePosition::NamedOnly,
             allows_mutation: false,
+            parameter_name: None,
         }
+    }
+
+    /// Sets the name of a generic parameter that its place identifies.
+    pub fn with_parameter_name(mut self, name: SymbolName) -> Self {
+        assert!(
+            self.kind().is_generic_parameter() && self.identity.name().is_none(),
+            "only a generic parameter that its place identifies has a name besides its identity: {self:?}"
+        );
+
+        self.parameter_name = Some(name);
+
+        self
     }
 
     /// Permits the mutation of a field after initialization.
@@ -62,6 +76,11 @@ impl ImportedSymbolIdentityInput {
         self.position = position;
 
         self
+    }
+
+    /// Returns what identifies the symbol among the symbols of its container.
+    pub const fn identity(&self) -> &ExternalSymbolIdentity {
+        &self.identity
     }
 
     /// Returns the ordinary Bray symbol kind.
@@ -86,6 +105,11 @@ impl ImportedSymbolIdentity {
     /// Returns what identifies the symbol among the symbols of its container.
     pub const fn identity(&self) -> &ExternalSymbolIdentity {
         &self.input.identity
+    }
+
+    /// Returns the name of the symbol. The name of a generic parameter can stand beside its identity.
+    pub fn name(&self) -> Option<&SymbolName> {
+        self.identity().name().or(self.input.parameter_name.as_ref())
     }
 
     /// Returns the ordinary Bray symbol kind.

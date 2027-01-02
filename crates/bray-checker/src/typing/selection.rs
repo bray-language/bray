@@ -34,4 +34,4 @@ pub use operation::{
     integer_operator_requirements, is_built_in_conversion,
 };
 pub(crate) use operation::{callable_shapes_match, representation_supports_operator};
-pub(crate) use propagation::select_propagations;
+pub(crate) use propagation::{select_propagations, tries_operation};

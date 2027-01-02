@@ -751,6 +751,12 @@ fn a_value_that_needs_another_form_gets_a_help_that_compiles() {
             "Put the value into a template literal",
         ),
         (
+            "func test() -> bool",
+            "return size();",
+            "return size() != 0;",
+            "A number is neither true nor false.",
+        ),
+        (
             "func test()",
             "return size();",
             "_ = size();",

@@ -257,6 +257,12 @@ where
         return Some(DiagnosticNoteKind::FormatValue);
     }
 
+    if representation(expected) == Some(RepresentationRole::ScalarBool)
+        && representation(actual).is_some_and(|role| role.numeric_kind().is_some())
+    {
+        return Some(DiagnosticNoteKind::CompareNumber);
+    }
+
     let is_returned = request.view().expression_parent(value).is_some_and(|parent| {
         matches!(
             request.view().expression(parent),

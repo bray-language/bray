@@ -104,7 +104,7 @@ fn async_methods_of_unresolved_traits_report_unresolved_results() {
 }
 
 #[test]
-fn an_async_result_with_a_malformed_type_is_reported() {
+fn an_async_result_with_a_malformed_type_gives_only_the_error_of_the_type() {
     let checked = compilation(
         r#"
         module app;
@@ -123,7 +123,15 @@ fn an_async_result_with_a_malformed_type_is_reported() {
     "#,
     );
 
-    assert_goal_state_diagnostic_kind(checked.check_diagnostics(), DiagnosticKind::BindingMalformedName);
+    let diagnostics = checked.check_diagnostics();
+
+    assert!(
+        diagnostics.has_errors()
+            && diagnostics
+                .errors()
+                .all(|error| error.kind() == DiagnosticKind::SyntaxExpectedToken),
+        "{diagnostics:?}"
+    );
 }
 
 #[test]

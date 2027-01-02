@@ -21,7 +21,7 @@ use super::surrounding::active_generic_constraints;
 use crate::diagnostic::{diagnostic_applied_trait, diagnostic_type, expression_span};
 use crate::representation::type_representation_for_context;
 use crate::storage::uncopyable_part;
-use crate::typing::selection::failed_operator_note;
+use crate::typing::selection::{failed_operator_note, tries_operation};
 use crate::{
     CallableCandidate, CandidateSelection, CheckerOutcome, CheckerQueryError, CheckerQueryResult,
     CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView, unimported_implementation_diagnostic,
@@ -138,6 +138,17 @@ where
         open_members: Vec::new(),
     };
 
+    if tries_operation(request, types, expression) {
+        return missing_trait_diagnostic(
+            request.context(),
+            expression_span(request, expression),
+            requirement.subject(),
+            requirement.trait_application(),
+            Some(DiagnosticNoteKind::ParenthesizeTriedValue),
+        )
+        .map(Some);
+    }
+
     lacked_trait_diagnostic(request, expression_span(request, expression), &lacked, &active)
 }
 
@@ -173,7 +184,11 @@ where
             // An import for the type itself doesn't help the call, or the search for all of them would have found it.
             Some(_) if lack == (subject, application) => {}
             Some(found) => unimported = unimported.or(Some(found)),
-            None => return missing_trait_diagnostic(request.context(), span, lack.0, lack.1).map(Some),
+            None => {
+                let note = lacked_trait_note(request.context(), lack.0, lack.1)?;
+
+                return missing_trait_diagnostic(request.context(), span, lack.0, lack.1, note).map(Some);
+            }
         }
     }
 
@@ -256,12 +271,13 @@ where
     }
 }
 
-/// Says that a type lacks a trait that the expression at `span` needs, and how the type can get it.
+/// Says that a type lacks a trait that the expression at `span` needs. `note` is what the program can do about it.
 fn missing_trait_diagnostic<C>(
     context: &C,
     span: SourceSpan,
     subject: TypeId,
     application: TraitApplicationId,
+    note: Option<DiagnosticNoteKind>,
 ) -> CheckerQueryResult<Diagnostic, C::UpstreamError>
 where
     C: CheckerRequestContext + ?Sized,
@@ -272,7 +288,7 @@ where
         .with_arg(DiagnosticArg::expected_type(diagnostic_applied_trait(context, application)?))
         .with_arg(DiagnosticArg::actual_type(diagnostic_type(context, subject)?));
 
-    Ok(match lacked_trait_note(context, subject, application)? {
+    Ok(match note {
         Some(note) => diagnostic.with_note(DiagnosticNote::new(note)),
         None => diagnostic,
     })

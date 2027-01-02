@@ -726,7 +726,6 @@ impl DiagnosticKind {
             | Self::BindingUndeclaredDependency
             | Self::BindingAmbiguousName
             | Self::BindingInaccessibleName
-            | Self::BindingMalformedName
             | Self::BindingCyclicModuleExport
             | Self::BindingCyclicTypeDefinition
             | Self::BindingInvalidModuleExportTarget => {

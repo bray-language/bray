@@ -122,31 +122,49 @@ fn source_locations_format_as_line_column_ranges() {
 
 #[test]
 fn imported_candidates_show_the_path_that_source_uses() {
-    let candidate = DiagnosticSelectionCandidate::new(
-        DiagnosticSelectionCandidateIdentity::Declaration(DiagnosticInterfaceSymbolIdentity::Declaration {
-            owner: Box::new(DiagnosticInterfaceSymbolIdentity::Declaration {
-                owner: Box::new(DiagnosticInterfaceSymbolIdentity::Module {
-                    owner: Box::new(DiagnosticInterfaceSymbolIdentity::Package(crate::test_support::name("example"))),
-                    path: ["example", "math"].map(crate::test_support::name).into(),
-                }),
-                kind: DiagnosticInterfaceSymbolKind::Struct,
-                identity: DiagnosticInterfaceDeclarationIdentity::Name(crate::test_support::name("Vector")),
-            }),
-            kind: DiagnosticInterfaceSymbolKind::TypeCallableMember,
-            identity: DiagnosticInterfaceDeclarationIdentity::Name(crate::test_support::name("sum")),
-        }),
-        DiagnosticSelectionCandidateSignature::Callable {
-            parameter_types: Box::new([DiagnosticType::I32]),
-            result_type: DiagnosticType::I32,
-        },
+    let constructor = (
+        DiagnosticInterfaceSymbolKind::Constructor,
+        DiagnosticInterfaceDeclarationIdentity::Ordinal(0),
     );
 
-    assert_eq!(
-        format_value(&DiagnosticArgValue::SelectionCandidates(DiagnosticSelectionCandidates::new([
-            candidate
-        ]))),
-        "example.math.Vector.sum with signature (i32) -> i32"
+    let member = (
+        DiagnosticInterfaceSymbolKind::TypeCallableMember,
+        DiagnosticInterfaceDeclarationIdentity::Name(crate::test_support::name("sum")),
     );
+
+    for (module, (kind, identity), shown) in [
+        (["example", "math"], member.clone(), "example.math.Vector.sum"),
+        (["tools", "math"], member, "example.tools.math.Vector.sum"),
+        (["tools", "math"], constructor, "constructor of example.tools.math.Vector"),
+    ] {
+        let candidate = DiagnosticSelectionCandidate::new(
+            DiagnosticSelectionCandidateIdentity::Declaration(DiagnosticInterfaceSymbolIdentity::Declaration {
+                owner: Box::new(DiagnosticInterfaceSymbolIdentity::Declaration {
+                    owner: Box::new(DiagnosticInterfaceSymbolIdentity::Module {
+                        owner: Box::new(DiagnosticInterfaceSymbolIdentity::Package(crate::test_support::name(
+                            "example",
+                        ))),
+                        path: module.map(crate::test_support::name).into(),
+                    }),
+                    kind: DiagnosticInterfaceSymbolKind::Struct,
+                    identity: DiagnosticInterfaceDeclarationIdentity::Name(crate::test_support::name("Vector")),
+                }),
+                kind,
+                identity,
+            }),
+            DiagnosticSelectionCandidateSignature::Callable {
+                parameter_types: Box::new([DiagnosticType::I32]),
+                result_type: DiagnosticType::I32,
+            },
+        );
+
+        assert_eq!(
+            format_value(&DiagnosticArgValue::SelectionCandidates(DiagnosticSelectionCandidates::new([
+                candidate
+            ]))),
+            format!("{shown} with signature (i32) -> i32")
+        );
+    }
 }
 
 #[test]

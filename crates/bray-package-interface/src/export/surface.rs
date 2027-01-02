@@ -84,6 +84,10 @@ fn canonical_symbols(
                 record = record.with_position(symbol.position);
             }
 
+            if let Some(name) = symbol.parameter_name {
+                record = record.with_parameter_name(name);
+            }
+
             Ok(record)
         })
         .collect::<Result<Vec<_>, PackageInterfaceExportSurfaceError>>()?;
