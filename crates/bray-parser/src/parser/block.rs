@@ -834,7 +834,7 @@ mod tests {
     #[test]
     fn skipped_block_text_is_reported() {
         for (source_text, kind) in [
-            ("{ *target = value; }", DiagnosticKind::SyntaxUnexpectedToken),
+            ("{ / target = value; }", DiagnosticKind::SyntaxUnexpectedToken),
             ("{ = value; }", DiagnosticKind::SyntaxUnexpectedToken),
             ("{ if ready ready {} }", DiagnosticKind::SyntaxExpectedToken),
             ("{ while ready ready {} }", DiagnosticKind::SyntaxExpectedToken),

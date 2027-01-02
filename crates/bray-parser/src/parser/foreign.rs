@@ -26,6 +26,40 @@ impl Parser {
         self.consume().with_kind(kind)
     }
 
+    /// Whether `()` follows, which other languages write for the value that says nothing and for its type.
+    pub(super) fn at_foreign_unit(&self) -> bool {
+        self.at(SyntaxKind::OpenParenToken)
+            && self.lookahead(1).kind() == SyntaxKind::CloseParenToken
+            && self.adjacent_at(2, SyntaxKind::EqualsToken, SyntaxKind::GreaterToken).is_none()
+    }
+
+    /// Reads `()` as the token that Bray has for it, and reports it. Returns the ones to skip and then that token.
+    pub(super) fn take_foreign_unit(&mut self, kind: SyntaxKind) -> (Vec<SyntaxToken>, SyntaxToken) {
+        self.report_foreign_unit(kind);
+
+        (Vec::from_iter(self.skip_one()), self.consume().with_kind(kind))
+    }
+
+    fn report_foreign_unit(&mut self, kind: SyntaxKind) {
+        let source = self.syntax_source();
+        let range = self.peek().range().cover(self.lookahead(1).range());
+
+        self.record_syntax_diagnostic(diagnostic::foreign_token(&source, range, kind));
+    }
+
+    pub(super) fn parse_foreign_unit_type(&mut self) -> TypeExpressionSyntax {
+        let start = self.peek().full_range().start();
+        let mut builder = TypeExpressionSyntax::builder(self.syntax_source(), start);
+
+        self.report_foreign_unit(SyntaxKind::UnitKeyword);
+
+        // Nothing is skipped, so the types around this one keep their meaning.
+        builder.push_unit_keyword(self.consume().with_kind(SyntaxKind::UnitKeyword));
+        builder.push_close_paren_token(self.consume());
+
+        builder.build()
+    }
+
     /// Skips tokens up to one outside all brackets that `is_end` accepts.
     pub(super) fn skip_balanced_until(
         &mut self,
@@ -162,17 +196,26 @@ impl Parser {
         true
     }
 
-    /// Skips a statement that another language starts with a word, such as `throw error;`. Each of these words is a name
-    /// in Bray, where nothing that follows it here could stand.
-    pub(super) fn recover_foreign_statement(&mut self, builder: &mut impl RecoverySyntaxSink) -> bool {
-        if !self.at(SyntaxKind::IdentifierToken) {
-            return false;
-        }
+    /// Whether a value follows that another language reaches through a borrow, as in `*count`.
+    pub(super) fn at_foreign_dereference(&self) -> bool {
+        matches!(self.peek().kind(), SyntaxKind::StarToken | SyntaxKind::StarStarToken)
+            && matches!(
+                self.lookahead(1).kind(),
+                SyntaxKind::IdentifierToken
+                    | SyntaxKind::SelfValueKeyword
+                    | SyntaxKind::OpenParenToken
+                    | SyntaxKind::StarToken
+            )
+    }
 
+    /// Skips a statement such as `*count = 1;` or `throw error;`. Each of these words is a name in Bray, where nothing
+    /// that follows it here could stand.
+    pub(super) fn recover_foreign_statement(&mut self, builder: &mut impl RecoverySyntaxSink) -> bool {
         let next = self.lookahead(1).kind();
         let starts_value = next == SyntaxKind::IdentifierToken || next.is_literal();
 
         let (note, ends_with_block) = match self.peek().text() {
+            _ if self.at_foreign_dereference() => (DiagnosticNoteKind::ReachBorrowedValue, false),
             "throw" | "raise" if starts_value => (DiagnosticNoteKind::ReturnError, false),
             "defer" if starts_value => (DiagnosticNoteKind::EndWithScope, false),
             "do" if next == SyntaxKind::OpenBraceToken => (DiagnosticNoteKind::LoopWithBreak, true),
@@ -377,8 +420,21 @@ mod tests {
                 "elif",
                 DiagnosticNoteKind::WriteElseIf,
             ),
+            ("func f() { return Ok(()); }", "()", DiagnosticNoteKind::BraySpelling),
+            ("func f() -> Result<(), string> {}", "()", DiagnosticNoteKind::BraySpelling),
+            ("func f() -> () {}", "()", DiagnosticNoteKind::BraySpelling),
+            (
+                "func f() { match n { case Ok(()) {} } }",
+                "()",
+                DiagnosticNoteKind::BraySpelling,
+            ),
+            ("func f() { run(() => stop()); }", "() =>", DiagnosticNoteKind::WriteLambda),
             ("func f() { count++; }", "++", DiagnosticNoteKind::WriteStepByOne),
             ("func f() { count--; }", "--", DiagnosticNoteKind::WriteStepByOne),
+            ("func f() { *count = 1; }", "*", DiagnosticNoteKind::ReachBorrowedValue),
+            ("func f() { **count += 1; }", "**", DiagnosticNoteKind::ReachBorrowedValue),
+            ("func f() { g(2 * *count, 1); }", "*", DiagnosticNoteKind::ReachBorrowedValue),
+            ("func f() { let x = *self.count; }", "*", DiagnosticNoteKind::ReachBorrowedValue),
             ("func f() { for i in 1..=3 {} }", "..=", DiagnosticNoteKind::WriteRangeBeforeEnd),
             (
                 "func f() { let x = ready ? 1 : 2; }",
@@ -399,9 +455,14 @@ mod tests {
                 DiagnosticNoteKind::WriteConditionalValue,
             ),
             (
-                "func f() { print!(value); }",
+                "func f() { panic_with!(value); }",
                 "!",
                 DiagnosticNoteKind::CallWithoutExclamationMark,
+            ),
+            (
+                "func f() { println!(\"{}\", value); }",
+                "println!",
+                DiagnosticNoteKind::PrintWithFunction,
             ),
             (
                 "func f() { let x = new Dog(3); }",
