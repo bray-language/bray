@@ -77,10 +77,21 @@ struct Line
 
 func line() -> Line
 {
-    return Line {
-        start = Point { x = 1, y = 2 },
+    return Line
+    {
+        start = Point
+        {
+            x = 1,
+            y = 2
+        },
         numbers = [3, 4, 5],
-        boxed = box(Point { x = 6, y = 7 }),
+        boxed = box(
+            Point
+            {
+                x = 6,
+                y = 7
+            }
+        ),
         name = "ab",
     };
 }
@@ -99,7 +110,12 @@ func a_number_stays_usable_after_a_consuming_call()
 @test
 func a_consuming_method_changes_only_its_copy()
 {
-    let point = Point { x = 1, y = 2 };
+    let point = Point
+    {
+        x = 1,
+        y = 2
+    };
+
     let raised = point.raised(10);
 
     assert(raised.y == 12);
@@ -119,7 +135,12 @@ func a_copy_comes_from_behind_a_borrow()
     assert(again.doubled() == 10);
     assert(borrowed.* == 5);
 
-    let mut point = Point { x = 1, y = 2 };
+    let mut point = Point
+    {
+        x = 1,
+        y = 2
+    };
+
     let changing = &mut point;
 
     assert(changing.raised(5).y == 7);
@@ -185,7 +206,12 @@ func generic_code_copies_or_moves_its_receiver()
 @test
 async func an_async_method_runs_on_its_copy()
 {
-    let mut point = Point { x = 9, y = 4 };
+    let mut point = Point
+    {
+        x = 9,
+        y = 4
+    };
+
     let future = point.later();
 
     point.y = 1;

@@ -108,7 +108,9 @@ fn a_copied_receiver_must_still_hold_a_value() {
     );
 
     assert_eq!(
-        kinds("func run(mut point: Point) -> i32 { let changing = &mut point; let taken = point.taken(); changing.x = 1; return taken; }"),
+        kinds(
+            "func run(mut point: Point) -> i32 { let changing = &mut point; let taken = point.taken(); changing.x = 1; return taken; }"
+        ),
         [DiagnosticKind::CheckingConflictingBorrow]
     );
 }

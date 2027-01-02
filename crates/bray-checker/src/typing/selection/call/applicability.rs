@@ -422,7 +422,10 @@ where
 
     let Some(borrow) = request.semantic_values().implicit_projection(actual_type.ty(), expected.ty()) else {
         return Ok(ReceiverApplicability::Incompatible(
-            SelectionCandidateRejectionReason::ReceiverType { provided: actual_type.ty(), required: expected.ty() },
+            SelectionCandidateRejectionReason::ReceiverType {
+                provided: actual_type.ty(),
+                required: expected.ty(),
+            },
         ));
     };
 
