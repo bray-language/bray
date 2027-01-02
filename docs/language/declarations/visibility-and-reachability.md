@@ -50,8 +50,8 @@ The module that declares the target decides, whichever path reaches it:
 - A `using internal` declaration that brings in an internal [trait
   implementation](../modules-and-packages/using-declarations.md#trait-implementations) of a trusted module uses it.
 
-Generated code, such as the calls behind a template or an implementation from the parts of a type, is no use. It has the
-access of the module that declares it.
+Generated code, such as the calls behind a template or an implementation from the parts of a type, doesn't count as a
+use.
 
 ## Reachability
 
