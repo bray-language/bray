@@ -105,14 +105,14 @@ func assert_invalid_from(pos invalid: &[u8], offset: usize)
     assert(string.from_utf8(&invalid[..offset]) matches Ok(_));
 }
 
-/// Returns `sequence` with `before` plain letters in front of it and `after` behind it.
-func surrounded(pos sequence: &[u8], before: usize, after: usize) -> std.collection.List<u8>
+/// Returns `sequence` with `before` letters in front of it and `after` behind it.
+func surrounded(pos sequence: &[u8], before: usize, after: usize, letter: string = "a") -> std.collection.List<u8>
 {
     let mut result: std.collection.List<u8> = std.collection.List<u8>();
 
     for _ in 0..before
     {
-        result.push(97);
+        result.append(letter.as_bytes());
     }
 
     for byte in sequence.*
@@ -122,14 +122,14 @@ func surrounded(pos sequence: &[u8], before: usize, after: usize) -> std.collect
 
     for _ in 0..after
     {
-        result.push(98);
+        result.append(letter.as_bytes());
     }
 
     return result;
 }
 
-// The standard library handles a word and then blocks of 64 and 16 bytes at a time, so these tests put a sequence at
-// every position of each of them.
+// The standard library handles a word and then blocks of 64 and 16 bytes of ASCII at a time, and two blocks of 16 bytes
+// of other characters. So these tests put a sequence at every position of each of them.
 @test
 func wide_characters_are_found_at_every_position()
 {
@@ -143,7 +143,7 @@ func wide_characters_are_found_at_every_position()
 
         std.testing.assert_equal(&text.length(), &(before + 73));
         assert(text.slice(start = before, end = before + 3) == "é日😀");
-        assert(text.slice(start = before + 3, end = before + 23) == "bbbbbbbbbbbbbbbbbbbb");
+        assert(text.slice(start = before + 3, end = before + 23) == "aaaaaaaaaaaaaaaaaaaa");
         std.testing.assert_equal(&std.testing.assert_present<char>(text.get(before + 2)), &'😀');
 
         std.testing.assert_absent<char>(text.get(before + 73));
@@ -173,20 +173,28 @@ func wide_characters_are_counted_in_long_texts()
     let text: string = std.testing.assert_ok<string, core.string.Utf8Error>(string.from_utf8(buffer.as_slice()));
 
     std.testing.assert_equal(&text.length(), &10003);
-    assert(text.slice(start = 4999, end = 5004) == "aé日😀b");
+    assert(text.slice(start = 4999, end = 5004) == "aé日😀a");
 }
 
 func assert_rejected(pos sequence: &[u8])
 {
     let counts_after: [usize; 11] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 70];
 
-    for before in 0 as usize..90
+    for letter in ["a", "é", "日", "😀"]
     {
-        for after in &counts_after[..]
+        for before in 0 as usize..90
         {
-            let buffer: std.collection.List<u8> = surrounded(sequence, before = before, after = after.*);
+            for after in &counts_after[..]
+            {
+                let buffer: std.collection.List<u8> = surrounded(
+                    sequence,
+                    before = before,
+                    after = after.*,
+                    letter = letter,
+                );
 
-            assert(string.from_utf8(buffer.as_slice()) matches Error(_));
+                assert_invalid_from(buffer.as_slice(), offset = before * letter.as_bytes().length());
+            }
         }
     }
 }
