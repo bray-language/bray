@@ -371,11 +371,16 @@ wrapping, or saturation policy. Those policies require explicit operations.
 one `bool` for each element of a comparison.
 
 ```bray
-let tags = core.simd.Simd<u8, 16>.load(bytes);
-let found = tags.equal_elements(core.simd.Simd<u8, 16>.splat(wanted));
-
-if found.any()
+func position(pos bytes: &[u8], pos wanted: u8) -> u64?
 {
+    let tags = core.simd.Simd<u8, 16>.load(bytes);
+    let found = tags.equal_elements(core.simd.Simd<u8, 16>.splat(wanted));
+
+    if !found.any()
+    {
+        return none;
+    }
+
     return found.bits().count_trailing_zeros();
 }
 ```

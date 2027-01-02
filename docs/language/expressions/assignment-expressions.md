@@ -57,6 +57,7 @@ permit reinitialization.
 
 ```bray
 let mut x: i32 = 1;
+
 x = 2;
 ```
 
@@ -68,7 +69,11 @@ struct Counter
     mut value: i64;
 }
 
-let mut counter: Counter = { value = 0, };
+let mut counter: Counter =
+{
+    value = 0,
+};
+
 counter.value = 1;
 ```
 
@@ -82,16 +87,26 @@ struct Point
     y: r64;
 }
 
-let mut p: Point = { x = 1.0, y = 2.0, };
+let mut p: Point =
+{
+    x = 1.0,
+    y = 2.0,
+};
 ```
 
 The binding `p` has mutable local access authority. The fields `x` and `y` remain immutable after initialization because
 their field declarations do not declare mutation.
 
-Example: after the preceding initialization, this body fragment is rejected:
+Example: this assignment is rejected:
 
 ```bray
-p.x = 2.0;
+let mut p: Point =
+{
+    x = 1.0,
+    y = 2.0,
+};
+
+p.x = 2.0; // rejected
 ```
 
 The mutable binding does not make `x` mutable. In contrast, the earlier assignment to `counter.value` is accepted

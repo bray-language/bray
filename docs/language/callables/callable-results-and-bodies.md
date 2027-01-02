@@ -89,7 +89,7 @@ func missing(pos condition: bool) -> i32
     {
         return 1;
     }
-}
+} // rejected: the false path returns nothing
 ```
 
 Adding `return 2;` after the conditional makes both paths return and accepts the function. Adding a non-returning

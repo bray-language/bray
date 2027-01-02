@@ -270,7 +270,7 @@ struct Cursor {}
 
 impl Buffer(Iterable)
 {
-    type Cursor = Cursor; // invalid: `Cursor` names this binding
+    type Cursor = Cursor; // rejected: `Cursor` names this binding
 }
 ```
 
@@ -532,7 +532,7 @@ This is rejected:
 
 ```bray
 impl BadCloneBuffer = Buffer<i32>(Cloneable)
-    with(T: Cloneable)
+    with(T: Cloneable) // rejected: T is not a parameter
 {
     ...
 }
@@ -556,7 +556,8 @@ arguments that contain the earlier ones, with at least one strictly larger. A us
 is rejected.
 
 ```bray
-impl Wrap<T>(Show) with(Wrap<Wrap<T>>: Show) {}
+impl Wrap<T>(Show)
+    with(Wrap<Wrap<T>>: Show) {}
 ```
 
 Showing that `Wrap<i32>` implements `Show` needs this implementation for `T` as `i32`, then again for `T` as
@@ -619,7 +620,7 @@ trait Iterator
         with(disposable<Element>())
         ensures(result <= count)
     {
-        // Calls `next` up to `count` times.
+        ...
     }
 }
 ```
@@ -662,7 +663,14 @@ impl Countdown(Iterator)
     mut func advance(count: usize) -> usize
         with(disposable<Element>())
     {
-        let passed: usize = if count < self.left { yield count; } else { yield self.left; };
+        let passed: usize = if count < self.left
+        {
+            yield count;
+        }
+        else
+        {
+            yield self.left;
+        };
 
         self.left -= passed;
 
@@ -942,9 +950,7 @@ progress is hard to see in its fields can state its measure by implementing `rem
 over arrays and slices, implement the trait in the standard library like any other cursor, with no special case.
 
 ```bray
-impl CountdownFinite = Countdown(FiniteIterator)
-{
-}
+impl CountdownFinite = Countdown(FiniteIterator) {}
 ```
 
 If `Countdown.next` returns an element only after decreasing its unsigned field `left`, this implementation is valid
@@ -986,18 +992,10 @@ normally, but it can't take part in `total` execution.
 
 ```bray
 const func all<S>(pos values: S) -> bool
-    with(
-        S: Iterable,
-        S(Iterable).Element == bool,
-        S(Iterable).Cursor: FiniteIterator,
-    );
+    with(S: Iterable, S(Iterable).Element == bool, S(Iterable).Cursor: FiniteIterator);
 
 const func any<S>(pos values: S) -> bool
-    with(
-        S: Iterable,
-        S(Iterable).Element == bool,
-        S(Iterable).Cursor: FiniteIterator,
-    );
+    with(S: Iterable, S(Iterable).Element == bool, S(Iterable).Cursor: FiniteIterator);
 ```
 
 `all` returns `true` when every element is `true`, and `true` for an empty sequence. `any` returns `true` when at least
@@ -1192,7 +1190,7 @@ impl BufferCloneItemsReader = Buffer<T>(Reader<Items>)
     ...
 }
 
-impl BufferCopyItemsReader = Buffer<T>(Reader<Items>)
+impl BufferCopyItemsReader = Buffer<T>(Reader<Items>) // rejected
     with(T: Copyable)
 {
     ...
@@ -1230,7 +1228,7 @@ The same exact implementation key cannot appear more than once:
 
 ```bray
 impl BufferBytesReader = Buffer(Reader<Bytes>)
-impl BufferOtherBytesReader = Buffer(Reader<Bytes>) // invalid
+impl BufferOtherBytesReader = Buffer(Reader<Bytes>) // rejected
 ```
 
 If more than one participating implementation for the same implementing subject and generic trait declaration exists in
@@ -1331,11 +1329,8 @@ When a qualified member reference uses a subject that begins with a prefix type 
 Static predicate expressions can also state type equality.
 
 ```bray
-func first_token<I>(mut iter: I) -> Token?
-    with(
-        I: Iterator,
-        I(Iterator).Element == Token,
-    )
+func first_token<I>(pos iter: &mut I) -> Token?
+    with(I: Iterator, I(Iterator).Element == Token)
 {
     return iter.next();
 }
@@ -1345,11 +1340,7 @@ Type equality can relate type-valued members from different constrained types:
 
 ```bray
 func zip_same<A, B>(left: A, right: B)
-    with(
-        A: Iterator,
-        B: Iterator,
-        A(Iterator).Element == B(Iterator).Element,
-    )
+    with(A: Iterator, B: Iterator, A(Iterator).Element == B(Iterator).Element)
 {
     ...
 }
@@ -1365,9 +1356,9 @@ The same constraint set must establish the exact trait application for the type-
 This is rejected:
 
 ```bray
-func first_token<I>(iter: I) -> Token?
+func first_number<I>(iter: I) -> i32?
     with(
-        I(Iterator).Element == Token,
+        I(Iterator).Element == i32, // rejected
     )
 {
     ...
@@ -1435,6 +1426,8 @@ trait Limited<const LIMIT: i32>
     func limit() -> i32;
 }
 
+struct Line {}
+
 impl Line(Limited<N>)
 {
     func limit() -> i32
@@ -1443,8 +1436,11 @@ impl Line(Limited<N>)
     }
 }
 
-line.limit()             // rejected: nothing determines N
-line(Limited<3>).limit() // N is 3
+func read_limits(pos line: &Line)
+{
+    _ = line.limit(); // rejected: nothing determines N
+    _ = line(Limited<3>).limit(); // N is 3
+}
 ```
 
 Inside an implementation, a member that is selected on `Self` belongs to the trait application that the implementation
@@ -1530,7 +1526,7 @@ These implementations have the same exact coherence key and are rejected:
 
 ```bray
 impl BufferBytesReader = Buffer(Reader<Bytes>)
-impl BufferOtherBytesReader = Buffer(Reader<Bytes>)
+impl BufferOtherBytesReader = Buffer(Reader<Bytes>) // rejected
 ```
 
 The implementing subject is also part of the exact coherence key.
@@ -1547,7 +1543,7 @@ These implementations have the same exact coherence key and are rejected:
 
 ```bray
 impl VecReadIterable = &Vec<T>(Iterable)
-impl VecOtherReadIterable = &Vec<T>(Iterable)
+impl VecOtherReadIterable = &Vec<T>(Iterable) // rejected
 ```
 
 An implementation overload family groups multiple exact coherence keys that share an implementing subject and trait
@@ -1585,22 +1581,14 @@ Other `with(...)` entries don't make implementations disjoint, even when they ca
 `Cloneable` and `Copyable` arms in the [overload family example](#trait-implementation-overload-families) overlap.
 
 ```bray
-trait Marked
-{
-}
+trait Marked {}
 
-impl BytesMarked = Bytes(Marked)
-{
-}
+impl BytesMarked = Bytes(Marked) {}
 
 impl MarkedReader = Buffer<T>(Reader<Lines>)
-    with(T: Marked)
-{
-}
+    with(T: Marked) {}
 
-impl LinesReader = Buffer<Lines>(Reader<Lines>)
-{
-}
+impl LinesReader = Buffer<Lines>(Reader<Lines>) {}
 ```
 
 `MarkedReader` and `LinesReader` are disjoint. Unification sets `T` to `Lines`, and no participating implementation
@@ -1611,13 +1599,9 @@ A type with parameters of its own is disjoint from such a rule in the same way:
 
 ```bray
 impl MarkedPrintable = T(Printable)
-    with(T: Marked)
-{
-}
+    with(T: Marked) {}
 
-impl BufferPrintable = Buffer<T>(Printable)
-{
-}
+impl BufferPrintable = Buffer<T>(Printable) {}
 ```
 
 These implementations are disjoint while no participating implementation gives a `Buffer` the trait `Marked`. An
@@ -1634,7 +1618,10 @@ trait Duplicable
 impl CopyableDuplicable = T(Duplicable)
     with(T: Copyable)
 {
-    func duplicated() -> T { return self; }
+    func duplicated() -> T
+    {
+        return self;
+    }
 }
 
 struct Shelf<T>
@@ -1645,7 +1632,13 @@ struct Shelf<T>
 impl ShelfDuplicable = Shelf<T>(Duplicable)
     with(T: Duplicable)
 {
-    func duplicated() -> Shelf<T> { return { item = self.item.duplicated() }; }
+    func duplicated() -> Shelf<T>
+    {
+        return
+        {
+            item = self.item.duplicated()
+        };
+    }
 }
 ```
 
@@ -1664,9 +1657,14 @@ Traits are not value types.
 Using a trait name as a stored type is rejected.
 
 ```bray
+trait Sink
+{
+    func write(pos byte: u8);
+}
+
 struct Logger
 {
-    sinks: [Sink; 4]; // invalid
+    sinks: [Sink; 4]; // rejected
 }
 ```
 

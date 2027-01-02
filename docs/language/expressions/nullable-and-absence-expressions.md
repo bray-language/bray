@@ -13,6 +13,7 @@ It is accepted only when the surrounding context determines a concrete nullable 
 
 ```bray
 let mut count: i32? = none;
+
 count = 10;
 count = none;
 ```
@@ -26,14 +27,8 @@ Nullable patterns match nullable state in pattern-bearing expressions according 
 ```bray
 match count
 {
-    case ?value
-    {
-        yield value;
-    }
-    case none
-    {
-        yield 0;
-    }
+    case ?value { yield value; }
+    case none { yield 0; }
 }
 ```
 

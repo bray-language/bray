@@ -194,10 +194,14 @@ impl Compilation {
             let subject = self.self_subject(receiver.ty(), cancellation)?;
 
             reach.push(match receiver.mode() {
-                ReceiverMode::Shared => InputReach {
-                    lent: Some((BorrowKind::Shared, subject)),
-                    changes: Changes::Nothing,
-                },
+                ReceiverMode::Shared => {
+                    let borrow = values.intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target: subject })?;
+
+                    InputReach {
+                        lent: Some((BorrowKind::Shared, subject)),
+                        changes: Changes::Behind(borrow),
+                    }
+                }
                 ReceiverMode::Mutable => InputReach {
                     lent: Some((BorrowKind::Mutable, subject)),
                     changes: Changes::Whole(subject),
@@ -302,7 +306,7 @@ pub(super) enum Changes {
     Nothing,
     /// The value of this type itself, which the call borrows mutably.
     Whole(TypeId),
-    /// What the mutable borrows in a value of this type lead to.
+    /// What the mutable borrows and the guarded storage in a value of this type lead to.
     Behind(TypeId),
 }
 

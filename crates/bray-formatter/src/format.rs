@@ -8,6 +8,7 @@ mod literal;
 mod model;
 mod rewrite;
 mod syntax;
+mod trivia;
 mod writer;
 
 pub(crate) use engine::format_snapshot;

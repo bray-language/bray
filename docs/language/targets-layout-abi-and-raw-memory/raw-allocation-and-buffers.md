@@ -1,12 +1,8 @@
 # Raw allocation and buffers
 
-`RawAllocation` is the linear owner of one untyped raw allocation.
+`RawAllocation` in `core.memory` is the linear owner of one untyped raw allocation.
 
 ```bray
-trusted module core.memory;
-
-using core.memory;
-
 struct RawAllocation
     requires(
         trusted core.memory.owned_allocation(pointer = self.pointer.address, bytes = self.bytes, align = self.align),
@@ -69,13 +65,9 @@ Copying the address in the pointer field does not copy allocation ownership.
 
 ## Raw buffers
 
-`RawBuffer<T>` is the linear owner of contiguous raw storage intended to hold values of `T`.
+`RawBuffer<T>` in `core.memory` is the linear owner of contiguous raw storage intended to hold values of `T`.
 
 ```bray
-trusted module core.memory;
-
-using core.memory;
-
 struct RawBuffer<T>
     requires(
         self.initialized <= self.capacity,

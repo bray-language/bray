@@ -38,6 +38,7 @@ Example: this fragment occurs in a function with a mutable owned `ready: bool` p
 
 ```bray
 assert(ready);
+
 let saved = ready;
 
 ready = false;

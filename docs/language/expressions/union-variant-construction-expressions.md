@@ -131,16 +131,10 @@ Expected payload field type can guide literal typing, union variant shorthand, n
 construction shorthand, tuple element typing, array element typing, and conversion checking.
 
 ```bray
-let event: Event = Nested(
-    inner = Started(time = now),
-);
+let event: Event = Nested(inner = Started(time = now));
 ```
 
-Variant contracts are checked during construction.
-
-A `requires(...)` clause on a variant must be satisfied by the construction expression.
-
-A successful variant construction can establish conditions declared by the variant's `ensures(...)` clause.
+The new value must meet the [requirements of the union type](../types/type-declarations.md#type-requirements).
 
 A successful variant construction establishes that the produced union value has the selected active variant.
 
@@ -180,13 +174,13 @@ A payload initializer can use only the capabilities available in the constructio
 A payload default can use only the capabilities available to the declaration that defines the default and to the
 construction context according to the default-expression rules.
 
-Trusted capabilities used by defaults, payload initializers, or variant contracts must be permitted by the surrounding
-trusted declaration or rejected according to the contract and trust rules.
+Trusted capabilities used by defaults or payload initializers must be permitted by the surrounding trusted
+declaration or rejected according to the contract and trust rules.
 
 A union variant construction expression can establish conditions at that program point.
 
 Conditions can include the union type, selected active variant, initialized active payload, initialized payload fields,
-and conditions established by payload initializer expressions, defaults, or variant contracts.
+and conditions established by payload initializer expressions or defaults.
 
 [Contract and borrow validity](../ownership-and-borrowing/contract-and-borrow-validity.md) defines when changes to the
 constructed value or its parts invalidate those conditions.

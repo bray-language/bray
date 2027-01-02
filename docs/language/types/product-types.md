@@ -122,7 +122,7 @@ struct CacheEntry
 
 The grammar order for field visibility and mutability modifiers is:
 
-```bray
+```text
 visibility mut name: Type = default;
 ```
 
@@ -333,7 +333,7 @@ let p: Point =
     y = 2.0,
 };
 
-let p = Point
+let q = Point
 {
     x = 1.0,
     y = 2.0,

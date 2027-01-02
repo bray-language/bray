@@ -5,8 +5,7 @@ Syntax follows the [predicate declarations grammar](../syntax-grammar.md#predica
 A predicate declaration introduces a named contract-level relation.
 
 ```bray
-predicate fits(length: usize, capacity: usize) =
-    length <= capacity;
+predicate fits(length: usize, capacity: usize) = length <= capacity;
 ```
 
 The declaration name follows `predicate`. Generic parameters, when present, are written after the name and before the

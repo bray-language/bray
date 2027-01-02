@@ -286,10 +286,12 @@ where
         }
 
         for problem in &result.stored_type_problems {
-            // The check of written types reports a slice or a trait view.
+            // The check of written types reports these.
             if !matches!(
                 problem,
-                DiagnosticStoredTypeProblem::Slice | DiagnosticStoredTypeProblem::TraitView
+                DiagnosticStoredTypeProblem::Slice
+                    | DiagnosticStoredTypeProblem::TraitView
+                    | DiagnosticStoredTypeProblem::UnknownSize
             ) {
                 self.add_invalid_stored_type_diagnostic(member.span(), *problem);
             }
@@ -439,7 +441,7 @@ where
             || !checked.representation.has_finite_size()
             || checked.representation.copy_dependencies().is_empty()
         {
-            return Ok(member_representation(&checked));
+            return Ok(member_representation(self.context.semantic_values(), &checked));
         }
 
         let dependencies = checked
@@ -515,7 +517,7 @@ where
                 let representation = self.check(*definition, origin)?;
 
                 if representation.representation.copy_dependencies().is_empty() {
-                    return Ok(member_representation(&representation));
+                    return Ok(member_representation(self.context.semantic_values(), &representation));
                 }
 
                 let substitution = self.context.semantic_values().generic_substitution_data(*substitution);

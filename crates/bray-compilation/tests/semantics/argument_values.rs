@@ -469,6 +469,28 @@ fn an_argument_of_an_unknown_type_for_a_borrowed_parameter_adds_no_error() {
     );
 }
 
+#[test]
+fn a_use_of_a_value_of_an_unknown_type_adds_no_error() {
+    for (ty, body) in [
+        ("&Missing", "value.clear();"),
+        ("&mut Missing", "value.clear();"),
+        ("Missing", "value.clear();"),
+        ("&[Missing]", "value[0].clear();"),
+        ("&mut Missing", "_ = value.size;"),
+        ("&Missing", "let size = value.size(); use_size(size);"),
+        ("Missing?", "if let ?present = value { present.clear(); }"),
+        ("(Missing, i32)", "let (first, second) = value; first.clear();"),
+    ] {
+        assert_eq!(
+            source_errors(&format!(
+                "module app; func use_size(pos size: usize) {{}} func caller(pos value: {ty}) {{ {body} }}"
+            )),
+            [(DiagnosticKind::BindingUnresolvedName, "Missing".to_owned())],
+            "{ty}: {body}"
+        );
+    }
+}
+
 /// Returns each pair of a first and a second value, and the same pair the other way round.
 fn in_both_orders<'value>(
     first: &'value [&'value str],

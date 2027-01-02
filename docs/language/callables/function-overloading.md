@@ -86,6 +86,12 @@ A call that leaves out defaulted parameters counts too. These arms are rejected,
 func find_word(pos text: string, skip: usize = 0) -> usize;
 
 func find_line(pos text: string) -> usize;
+
+overload find =
+{
+    find_word, // rejected
+    find_line, // rejected
+}
 ```
 
 For the overload `parse` above, with an `input` of type `string`, both of these calls select `parse_text`:

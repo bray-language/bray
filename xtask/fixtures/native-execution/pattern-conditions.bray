@@ -280,8 +280,7 @@ func main() -> i32
     {
         counter = &mut counter,
         value = 0
-    }
-    ) matches { value = 1, .. } {
+    }) matches { value = 1, .. } {
         return 18;
     }
 

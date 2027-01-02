@@ -73,7 +73,7 @@ func moved(pos parcel: Parcel) -> u8
     let other = parcel;
     _ = other.code;
 
-    return parcel.code;
+    return parcel.code; // rejected
 }
 ```
 

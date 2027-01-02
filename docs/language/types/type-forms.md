@@ -386,6 +386,7 @@ none
 
 ```bray
 let mut count: i32? = none;
+
 count = 10;
 count = none;
 ```
@@ -515,11 +516,13 @@ A storage policy can require construction arguments.
 Those arguments are supplied to the box construction expression after the contained value argument.
 
 ```bray
-let point: box[AllocatorStorage<MyAllocator>] Point =
-    box[AllocatorStorage<MyAllocator>](
-        { x = 1.0, y = 2.0, },
-        storage = storage,
-    );
+let point: box[AllocatorStorage<MyAllocator>] Point = box[AllocatorStorage<MyAllocator>](
+    {
+        x = 1.0,
+        y = 2.0,
+    },
+    storage = storage,
+);
 ```
 
 Storage construction arguments are part of the storage policy's construction contract.
@@ -609,11 +612,19 @@ box[S] view TraitApplication
 This is rejected:
 
 ```bray
-let sink: view Sink = file_sink;
+trait Sink
+{
+    func write(pos byte: u8);
+}
 
 struct Logger
 {
-    sink: view Sink;
+    sink: view Sink; // rejected
+}
+
+func keep(pos file_sink: &view Sink)
+{
+    let sink: view Sink = file_sink; // rejected
 }
 ```
 
@@ -933,7 +944,7 @@ Tuples do not support bracket indexing or slicing.
 
 The callable type form is:
 
-```bray
+```text
 func(parameter: Type, ...) -> Result
 ```
 
@@ -1006,8 +1017,7 @@ A named callable contract declaration gives a reusable name to a callable type f
 defined in [Callable types and values](../callables/callable-types-and-values.md).
 
 ```bray
-callable Transform =
-    func(pos value: i32) -> i32;
+callable Transform = func(pos value: i32) -> i32;
 ```
 
 The callable name can be used in type positions that expect a callable type.
@@ -1015,16 +1025,14 @@ The callable name can be used in type positions that expect a callable type.
 A named callable contract can be generic.
 
 ```bray
-callable Mapper<T, U> =
-    func(pos value: T) -> U;
+callable Mapper<T, U> = func(pos value: T) -> U;
 ```
 
 A named callable contract can have `with(...)` constraints.
 
 ```bray
 callable OrderedPredicate<T>
-    with(T: Comparable<T>) =
-    func(pos left: &T, pos right: &T) -> bool;
+    with(T: Comparable<T>) = func(pos left: &T, pos right: &T) -> bool;
 ```
 
 [Named callable contracts](../callables/callable-types-and-values.md#named-callable-contracts) defines naming,
@@ -1047,7 +1055,7 @@ The call surface of a lambda is its visible callable contract.
 
 `box` is the sole type form that defines construction expression syntax.
 
-```bray
+```text
 box[S] T
 box[S](value, ...)
 ```
@@ -1082,9 +1090,11 @@ This includes `box[S] view TraitApplication`.
 ```bray
 struct Node
 {
-    next: Self; // invalid
+    next: Self; // rejected
 }
+```
 
+```bray
 struct Node
 {
     next: box[Heap] Self; // valid
@@ -1109,14 +1119,18 @@ Products, union payloads, tuples, arrays, and nullable values keep their stored 
 ```bray
 struct Node
 {
-    next: Self?; // invalid
+    next: Self?; // rejected
 }
+```
 
+```bray
 struct Node
 {
-    children: [Self; 2]; // invalid
+    children: [Self; 2]; // rejected
 }
+```
 
+```bray
 struct Node
 {
     next: (box[Heap] Self)?; // valid
@@ -1135,7 +1149,7 @@ struct Wrap<T>
 
 struct Node
 {
-    next: Wrap<Self>; // invalid
+    next: Wrap<Self>; // rejected
 }
 ```
 
@@ -1145,7 +1159,7 @@ boundary.
 ```bray
 struct Node<T>
 {
-    next: (box Node<(T,)>)?; // invalid
+    next: (box Node<(T,)>)?; // rejected
 }
 ```
 

@@ -305,7 +305,7 @@ struct Holder
 
 func tie(pos holder: Holder)
 {
-    holder.node.link = &holder.node.value; // invalid
+    holder.node.link = &holder.node.value; // rejected
 }
 ```
 
@@ -331,6 +331,12 @@ through a borrow that the member's declaration hides. It can move or copy a borr
 borrow.
 
 ```bray
+struct Node
+{
+    value: i32;
+    mut link: &i32;
+}
+
 trait Combine
 {
     consume func combine(pos other: Self);
@@ -340,7 +346,7 @@ impl &mut Node(Combine)
 {
     consume func combine(pos other: Self)
     {
-        self.link = &other.value; // invalid
+        self.link = &other.value; // rejected
     }
 }
 ```
@@ -357,9 +363,25 @@ borrow. The callable then can't store a borrow there that was already inside ano
 borrow inside the value leads to that storage. It can still store one that is inside a value which it takes by value.
 
 ```bray
+struct Holder<Item>
+{
+    item: Item;
+}
+
+struct Shelf
+{
+    item: core.memory.Guarded<(&u32)?>;
+
+    func put(pos item: &u32)
+    {
+        ...
+    }
+}
+
 trait Keep<Item>
 {
     func keep(pos item: Item);
+
     func keep_from(pos holder: &mut Holder<Item>);
 }
 
@@ -372,13 +394,13 @@ impl Shelf(Keep<&u32>)
 
     func keep_from(pos holder: &mut Holder<&u32>)
     {
-        self.put(holder.item); // invalid
+        self.put(holder.item); // rejected
     }
 }
 ```
 
-Here `put` stores the borrow in guarded storage of `Shelf`. The trait writes that type as `Self`, so callers of
-`keep_from` know that the value doesn't depend on what `holder` contains.
+Here `put` stores the borrow in guarded storage of `Shelf`. Its call in `keep_from` is rejected. The trait writes the type
+of the value as `Self`, so callers of `keep_from` know that the value doesn't depend on what `holder` contains.
 
 A declaration that takes a callable has no such limit, because the callable can know the types that the declaration
 hides.

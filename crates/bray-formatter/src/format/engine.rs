@@ -4,15 +4,15 @@ use bray_source::{
     SourceIdentity, SourceLoadError, SourceLoader, SourceOrigin, SourceSnapshot, SourceVersion, leading_utf8_bom_len,
 };
 use bray_syntax::{
-    SourceSyntaxNode, SyntaxKind, SyntaxNodeView, SyntaxText, SyntaxToken, SyntaxTrivia, SyntaxWalkControl,
-    SyntaxWalkEvent, walk_source_unit,
+    SourceSyntaxNode, SyntaxKind, SyntaxNodeView, SyntaxText, SyntaxToken, SyntaxWalkControl, SyntaxWalkEvent,
+    walk_source_unit,
 };
 
 use super::block::BlockParagraphs;
 use super::context::{
-    PreviousToken, comma_layout_rule, is_directive, is_generic_delimiter, is_line_comment, is_list_delimiter,
-    is_operator, is_prefix_operator, leading_separation_rule, list_layout_rule, semicolon_stays_inline,
-    separates_member_paragraph, separation_rule, token_spacing,
+    PreviousToken, comma_layout_rule, is_directive, is_generic_delimiter, is_list_delimiter, is_operator,
+    is_prefix_operator, leading_separation_rule, list_layout_rule, semicolon_stays_inline, separates_member_paragraph,
+    separation_rule, token_spacing,
 };
 use super::header::Headers;
 use super::line_ending;
@@ -20,7 +20,7 @@ use super::model::{FormatTextError, FormattedSource, SourceSyntaxErrors};
 use super::rewrite::rewrite;
 use super::syntax::{
     braced_body_is_empty, compact_match_arm_body_is_empty, is_close_delimiter, is_declaration_clause_keyword,
-    is_documentation_comment, is_open_delimiter,
+    is_open_delimiter,
 };
 use super::writer::FormatWriter;
 use crate::{FormatterConfiguration, FormatterDecision, FormatterRule};
@@ -120,8 +120,8 @@ pub(super) struct Formatter<'configuration> {
     pub(super) writer: FormatWriter,
     pub(super) nodes: Vec<SyntaxKind>,
     pub(super) previous: PreviousToken,
-    source_space_pending: bool,
-    source_line_breaks_pending: u8,
+    pub(super) source_space_pending: bool,
+    pub(super) source_line_breaks_pending: u8,
     headers: Headers,
     continuations: Vec<usize>,
     compact_match_arms: Vec<CompactMatchArm>,
@@ -308,13 +308,13 @@ impl<'configuration> Formatter<'configuration> {
             return SyntaxWalkControl::Continue;
         }
 
-        self.write_trivia(token.leading_trivia());
-
         if token.is_end_of_file() {
-            self.write_trivia(token.trailing_trivia());
+            self.write_final_trivia(token);
 
             return SyntaxWalkControl::Continue;
         }
+
+        self.write_trivia(token.leading_trivia());
 
         let kind = token.kind();
         let parent = self.nodes.last().copied();
@@ -514,7 +514,11 @@ impl<'configuration> Formatter<'configuration> {
                     && !(kind == SyntaxKind::CaseKeyword && self.writer.is_line_start())
                     && !matches!(
                         kind,
-                        SyntaxKind::SemicolonToken | SyntaxKind::CommaToken | SyntaxKind::CloseBraceToken
+                        SyntaxKind::SemicolonToken
+                            | SyntaxKind::CommaToken
+                            | SyntaxKind::CloseBraceToken
+                            | SyntaxKind::CloseParenToken
+                            | SyntaxKind::CloseBracketToken
                     ))
         {
             self.writer.request_newlines(1);
@@ -651,83 +655,6 @@ impl<'configuration> Formatter<'configuration> {
             }
             _ => {}
         }
-    }
-
-    pub(super) fn write_trivia<'token>(&mut self, trivia: impl Iterator<Item = SyntaxTrivia<'token>>) {
-        let mut line_breaks = 0_u8;
-        let mut last_comment = None;
-
-        for item in trivia {
-            let text = item.text();
-
-            if item.kind() == SyntaxKind::WhitespaceTrivia {
-                let item_line_breaks = line_ending::count(text);
-
-                line_breaks = line_breaks.saturating_add(item_line_breaks);
-
-                if item_line_breaks == 0 && !text.is_empty() {
-                    self.source_space_pending = true;
-                } else if item_line_breaks > 0 {
-                    self.source_line_breaks_pending = self.source_line_breaks_pending.saturating_add(item_line_breaks);
-
-                    self.source_space_pending = false;
-                }
-
-                continue;
-            }
-
-            // A comment that starts a member paragraph keeps the blank line before it. The trailing trivia of the previous
-            // member holds that line break.
-            let member_paragraph = self.configuration.is_enabled(FormatterRule::MemberParagraphSpacing)
-                && separates_member_paragraph(
-                    item.kind(),
-                    self.previous.kind,
-                    &self.nodes,
-                    self.source_line_breaks_pending,
-                );
-
-            self.apply_trivia_line_breaks(if member_paragraph {
-                2
-            } else {
-                line_breaks
-            });
-
-            line_breaks = 0;
-            last_comment = Some(item.kind());
-
-            if !self.writer.is_line_start() && self.configuration.is_enabled(FormatterRule::CommentPlacement) {
-                self.writer.request_space();
-            }
-
-            self.writer.write_comment(text);
-
-            if is_line_comment(item.kind()) || line_ending::contains(text) {
-                self.writer.request_newlines(1);
-            }
-        }
-
-        if let Some(last_comment) = last_comment {
-            // A Braydoc comment stays next to the declaration it documents.
-            let documents_next = is_documentation_comment(last_comment)
-                && self.configuration.is_enabled(FormatterRule::CommentPlacement);
-
-            self.apply_trivia_line_breaks(if documents_next {
-                line_breaks.min(1)
-            } else {
-                line_breaks
-            });
-        }
-    }
-
-    fn apply_trivia_line_breaks(&mut self, line_breaks: u8) {
-        match line_breaks {
-            0 => {}
-            1 => self.writer.request_newlines(1),
-            _ => self.writer.request_newlines(2),
-        }
-
-        self.source_space_pending = false;
-        self.source_line_breaks_pending = 0;
     }
 
     pub(super) fn finish(self) -> String {

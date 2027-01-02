@@ -57,7 +57,7 @@ fit(data = data_frame, max_iterations = 10);
 A parameter without `pos` must be supplied by name unless it is omitted through a default.
 
 ```bray
-fit(data_frame, 10); // invalid
+fit(data_frame, 10); // rejected
 ```
 
 A `pos` parameter may only appear before any non-`pos` parameter in the same parameter list.
@@ -65,7 +65,7 @@ A `pos` parameter may only appear before any non-`pos` parameter in the same par
 ```bray
 func valid(pos first: A, pos second: B, third: C);
 
-func invalid(first: A, pos second: B); // invalid
+func invalid(first: A, pos second: B); // rejected
 ```
 
 Parameter modifiers apply independently to the parameter.
@@ -204,17 +204,14 @@ func fill(pos buffer: &mut Buffer)
 Nested borrow type forms can appear in parameter types.
 
 ```bray
-func f(x: &T) {}
-
-func f(x: &mut T) {}
-
-func f(x: &&T) {}
-
-func f(x: &&mut T) {}
-
-func f(x: &mut &T) {}
-
-func f(x: &mut &mut T) {}
+func example<T>(
+    shared: &T,
+    exclusive: &mut T,
+    shared_to_shared: &&T,
+    shared_to_exclusive: &&mut T,
+    exclusive_to_shared: &mut &T,
+    exclusive_to_exclusive: &mut &mut T,
+) {}
 ```
 
 The borrow type forms section of the Types chapter defines nested borrow capability and reachable-operation rules.

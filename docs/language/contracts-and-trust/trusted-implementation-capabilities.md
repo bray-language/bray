@@ -9,11 +9,8 @@ A trusted declaration that uses trusted implementation capabilities declares the
 with `uses(...)`.
 
 ```bray
-trusted func copy_bytes(
-    destination: &mut ByteBuffer,
-    source: &ByteBuffer,
-    count: usize,
-) uses(raw_memory)
+trusted func copy_bytes(destination: &mut ByteBuffer, source: &ByteBuffer, count: usize)
+    uses(raw_memory)
 {
     ...
 }
@@ -22,10 +19,7 @@ trusted func copy_bytes(
 Multiple trusted capabilities are comma-separated.
 
 ```bray
-trusted func call_os_read(
-    handle: OsHandle,
-    buffer: &mut ByteBuffer,
-) -> Result<usize, OsError>
+trusted func call_os_read(handle: OsHandle, buffer: &mut ByteBuffer) -> Result<usize, OsError>
     uses(foreign_call, unchecked_init)
 {
     ...

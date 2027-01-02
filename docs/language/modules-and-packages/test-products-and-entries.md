@@ -49,6 +49,7 @@ func minimal_packet_bytes() -> &[u8]
 func parses_minimal_packet()
 {
     let packet = net.parser.parse_packet(minimal_packet_bytes());
+
     assert(packet.kind == PacketKind.minimal);
 }
 ```

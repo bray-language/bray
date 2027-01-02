@@ -2,7 +2,7 @@
 
 The core pattern forms are:
 
-```bray
+```text
 _                         // discard
 name                      // resolved name pattern or binding
 mut name                  // mutable owned binding

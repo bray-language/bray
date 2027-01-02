@@ -356,13 +356,11 @@ func take_default_inputs(
     first: Guard = (Guard
     {
         id = 2
-    }
-    ),
+    }),
     second: Guard = (Guard
     {
         id = 3
-    }
-    ),
+    }),
     value: usize = rejected_default(),
 ) {}
 

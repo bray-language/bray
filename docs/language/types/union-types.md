@@ -169,43 +169,6 @@ local temporaries, or surrounding context according to ownership and lifecycle r
 Trusted capabilities used by a payload default must be permitted by the declaration context and construction context
 according to trusted capability rules.
 
-## Variant contracts
-
-A variant can have contract clauses.
-
-```bray
-union Shape
-{
-    Circle(center: Point, radius: r64)
-        requires(
-            radius >= 0.0,
-        );
-
-    Rectangle(min: Point, max: Point)
-        requires(
-            min.x <= max.x,
-            min.y <= max.y,
-        );
-
-    Empty;
-}
-```
-
-A variant `requires(...)` clause declares conditions that must hold when the variant is constructed.
-
-A variant `ensures(...)` clause declares conditions established by successful construction of that variant.
-
-Contract clauses use parenthesized comma-separated lists.
-
-Variant contracts are checked during variant construction.
-
-Successful variant construction establishes that the produced union value has the selected active variant.
-
-Successful payload variant construction establishes that the selected payload exists and that its payload fields are
-initialized.
-
-Successful no-payload variant construction establishes the selected active variant and introduces no payload fields.
-
 ## Union construction
 
 Union construction is handled by union variant construction expressions.
@@ -213,11 +176,11 @@ Union construction is handled by union variant construction expressions.
 ```bray
 let shape = Shape.Circle(center = origin, radius = 10.0);
 
-let shape: Shape = Circle(center = origin, radius = 10.0);
+let same_shape: Shape = Circle(center = origin, radius = 10.0);
 
 let end = ParseResult<i32>.EndOfInput;
 
-let end: ParseResult<i32> = EndOfInput;
+let same_end: ParseResult<i32> = EndOfInput;
 ```
 
 Union variant construction expressions initialize the selected variant payload and create fully initialized union
@@ -551,7 +514,7 @@ A recursive union that contains itself by value in a cycle without owning indire
 ```bray
 union BadList<T>
 {
-    Node(value: T, next: Self);
+    Node(value: T, next: Self); // rejected
     Empty;
 }
 ```
@@ -668,17 +631,14 @@ match result
     {
         ...
     }
-
     case Completed(Error(error))
     {
         ...
     }
-
     case Panicked(report)
     {
         ...
     }
-
     case Cancelled
     {
         ...
@@ -786,9 +746,6 @@ Changing a payload field type is a public API change.
 Changing payload field mutability is a public API change.
 
 Changing payload defaults can be a public API change when construction behavior visible to users changes.
-
-Changing variant contracts can be a public API change when construction requirements or established conditions visible
-to users change.
 
 Changing union lifecycle declarations follows the public API compatibility rule defined in
 [API compatibility](../lifecycle/api-compatibility.md).

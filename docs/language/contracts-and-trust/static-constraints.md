@@ -4,10 +4,7 @@ A `with(...)` clause is a comma-separated list of static predicate expressions.
 
 ```bray
 func first_token<I>(pos iter: I) -> Token?
-    with(
-        I: Iterable,
-        I(Iterable).Element == Token,
-    )
+    with(I: Iterable, I(Iterable).Element == Token)
 {
     ...
 }
@@ -46,9 +43,9 @@ exact trait application are established by the same constraint set or by an encl
 This is rejected because the selected `Iterable` application is not established:
 
 ```bray
-func first_token<I>(pos iter: I) -> Token?
+func first_number<I>(pos iter: I) -> i32?
     with(
-        I(Iterable).Element == Token,
+        I(Iterable).Element == i32, // rejected
     )
 {
     ...

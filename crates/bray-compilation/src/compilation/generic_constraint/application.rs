@@ -1,8 +1,9 @@
 use bray_binder::SymbolQueryProvider;
-use bray_checker::CheckerUnitView;
+use bray_checker::{CheckerRequestContext, CheckerUnitView};
+use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
-    DiagnosticNote, DiagnosticNoteKind, SeverityKind,
+    DiagnosticNote, DiagnosticNoteKind, DiagnosticStoredTypeProblem, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
@@ -41,7 +42,10 @@ impl Compilation {
         self.report_type_applications(place, [ty], span, cancellation, diagnostics)?;
         self.report_named_type_members(place, [ty], span, cancellation, diagnostics)?;
 
-        if !is_type_member && let Some(problem) = bray_checker::stored_type_problem(self.semantic_value_store()?, ty) {
+        if !is_type_member
+            && let Some(problem) = bray_checker::stored_type_problem(&self.checker_context(cancellation)?, ty)?
+            && !(problem == DiagnosticStoredTypeProblem::UnknownSize && names_storage(place))
+        {
             diagnostics.add(bray_checker::invalid_stored_type_diagnostic(span, problem));
         }
 
@@ -304,6 +308,12 @@ pub(super) enum TypePlace<'view, 'compilation> {
     Subject(ImplementationSymbolId),
 }
 
+/// Whether a type belongs to a static. A foreign static names storage of another library, so its type can have an unknown
+/// size. No other static can have a value of such a type.
+const fn names_storage(place: TypePlace<'_, '_>) -> bool {
+    matches!(place, TypePlace::Declaration(AnySymbolId::Static(_)))
+}
+
 /// Returns the declaration that a type applies, with its generic arguments.
 pub(super) fn applied_declaration(
     values: &SemanticValueStore,
@@ -318,6 +328,17 @@ pub(super) fn applied_declaration(
         }
         _ => None,
     }
+}
+
+/// Whether a type is a raw pointer to data. It declares its element like a field, but holds only the address, so the size
+/// of the element can be unknown.
+pub(super) fn is_data_pointer(checker: &CompilationCheckerContext<'_>, ty: TypeId) -> bool {
+    matches!(
+        checker
+            .available_compiler_known_symbols()
+            .type_representation(checker.semantic_values(), ty),
+        Some(RepresentationRole::RawPointer | RepresentationRole::DevicePointer)
+    )
 }
 
 /// Returns the named types and trait views inside a type, the innermost ones first.

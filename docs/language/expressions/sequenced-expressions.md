@@ -35,15 +35,8 @@ after the block puts the block in parentheses:
 ```bray
 (match shape
 {
-    case Circle(radius)
-    {
-        yield draw_circle;
-    }
-
-    case _
-    {
-        yield draw_outline;
-    }
+    case Circle(radius) { yield draw_circle; }
+    case _ { yield draw_outline; }
 })(canvas);
 ```
 

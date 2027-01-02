@@ -108,8 +108,7 @@ the count equals the array length. A constant range such as `0..4` therefore sup
 `4` requires.
 
 ```bray
-let doubled: [i32; 4] =
-[
+let doubled: [i32; 4] = [
     each value in 0..4
     {
         yield value * 2;

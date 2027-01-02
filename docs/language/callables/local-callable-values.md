@@ -11,7 +11,7 @@ Local callable behavior is expressed with a lambda value bound to a local bindin
 ```bray
 func outer() -> i32
 {
-    let inner = lambda () -> i32
+    let inner = lambda() -> i32
     {
         return 1;
     };

@@ -138,7 +138,7 @@ LLVM cannot reconstruct Bray's suspension, cancellation, stable-address, and cle
 
 Direct await already has its own execution mechanism. It is not missing as a feature. The outstanding work concerns its costs and coverage.
 
-The current [frame layout](/crates/bray-codegen-llvm/src/translation/frame/core.rs:130) assigns separate storage fields. Lifetime-based overlap is a concrete gap.
+The current [frame layout](/crates/bray-codegen-llvm/src/translation/frame/core.rs) assigns separate storage fields. Lifetime-based overlap is a concrete gap.
 
 **Generators, strings, formatting, and bulk operations**
 

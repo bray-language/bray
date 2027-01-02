@@ -29,7 +29,7 @@ explicitly sized and aligned opaque storage.
 
 Union types are closed alternatives with one semantic active variant.
 
-Built-in result types are named union types with language-defined variant contracts.
+Built-in result types are named union types with language-defined variants.
 
 The built-in `Future<T>` computation and `Task<T>` handle types are protected linear ownership types with
 language-defined async and run-boundary contracts.

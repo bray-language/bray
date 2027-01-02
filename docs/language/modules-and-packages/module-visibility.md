@@ -6,8 +6,9 @@ A module declaration can be public or internal.
 
 ```bray
 public module api;
-module api;
+```
 
+```bray
 internal module details;
 ```
 

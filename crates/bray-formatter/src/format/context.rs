@@ -332,6 +332,9 @@ fn punctuation_spacing(previous: SyntaxKind, current: SyntaxKind) -> Option<Toke
                     | SyntaxKind::MatchKeyword
                     | SyntaxKind::CaseKeyword
                     | SyntaxKind::ForKeyword
+                    | SyntaxKind::EachKeyword
+                    | SyntaxKind::AsKeyword
+                    | SyntaxKind::MatchesKeyword
                     | SyntaxKind::InKeyword
                     | SyntaxKind::MoveKeyword
                     | SyntaxKind::ConsumeKeyword

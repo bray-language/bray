@@ -18,9 +18,7 @@ trusted func write<T>(pos pointer: DataPointer<T>, pos value: T) -> unit
         trusted core.memory.valid_write(pointer = pointer, count = 1),
         trusted core.memory.aligned_for<T>(pointer = pointer),
     )
-    ensures(
-        trusted core.memory.initialized_as<T>(pointer = pointer),
-    )
+    ensures(trusted core.memory.initialized_as<T>(pointer = pointer))
     uses(raw_memory, unchecked_init);
 ```
 
@@ -50,11 +48,7 @@ The built-in raw memory copy declarations are under `core.memory`.
 ```bray
 using core.memory;
 
-trusted func copy<T>(
-    source: DataPointer<T>,
-    destination: DataPointer<T>,
-    count: usize,
-) -> unit
+trusted func copy<T>(source: DataPointer<T>, destination: DataPointer<T>, count: usize) -> unit
     requires(
         trusted core.memory.valid_read(pointer = source, count = count),
         trusted core.memory.valid_write(pointer = destination, count = count),
@@ -66,24 +60,16 @@ trusted func copy<T>(
             right_count = count,
         ),
     )
-    ensures(
-        trusted core.memory.initialized_range_as<T>(pointer = destination, count = count),
-    )
+    ensures(trusted core.memory.initialized_range_as<T>(pointer = destination, count = count))
     uses(raw_memory, unchecked_init);
 
-trusted func copy_overlapping<T>(
-    source: DataPointer<T>,
-    destination: DataPointer<T>,
-    count: usize,
-) -> unit
+trusted func copy_overlapping<T>(source: DataPointer<T>, destination: DataPointer<T>, count: usize) -> unit
     requires(
         trusted core.memory.valid_read(pointer = source, count = count),
         trusted core.memory.valid_write(pointer = destination, count = count),
         trusted core.memory.initialized_range_as<T>(pointer = source, count = count),
     )
-    ensures(
-        trusted core.memory.initialized_range_as<T>(pointer = destination, count = count),
-    )
+    ensures(trusted core.memory.initialized_range_as<T>(pointer = destination, count = count))
     uses(raw_memory, unchecked_init);
 ```
 
@@ -121,11 +107,21 @@ struct Parcel
 }
 ```
 
-For `pointer: DataPointer<Parcel>`, the second read is rejected:
+The second read is rejected:
 
 ```bray
-let first = trusted core.memory.read<Parcel>(pointer);
-let second = trusted core.memory.read<Parcel>(pointer);
+trusted func read_twice(pos pointer: DataPointer<Parcel>)
+    requires(
+        trusted core.memory.valid_read<Parcel>(pointer = pointer, count = 1),
+        trusted core.memory.aligned_for<Parcel>(pointer = pointer),
+        trusted core.memory.initialized_as<Parcel>(pointer = pointer),
+    )
+    ensures(!trusted core.memory.initialized_as<Parcel>(pointer = pointer))
+    uses(raw_memory)
+{
+    let first = trusted core.memory.read<Parcel>(pointer);
+    let second = trusted core.memory.read<Parcel>(pointer); // rejected
+}
 ```
 
 The first read moves the `Parcel` and invalidates its source initialization condition. The second trust boundary

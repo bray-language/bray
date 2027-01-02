@@ -86,8 +86,7 @@ func testing_caught_panic_selects_a_conditional_branch()
         panic("expected panic");
 
         yield unit;
-    }
-    )
+    })
     {
         case Ok(_) { yield false; }
         case Error(_) { yield true; }

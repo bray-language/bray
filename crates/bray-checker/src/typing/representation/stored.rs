@@ -1,22 +1,50 @@
+use std::convert::Infallible;
+
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
     DiagnosticNoteKind, DiagnosticStoredTypeProblem, SeverityKind,
 };
 use bray_source::SourceSpan;
-use bray_symbols::{SemanticValueStore, TypeData, TypeId};
+use bray_symbols::{DeclaredTypeRepresentation, NamedTypeSymbolId, SemanticValueStore, TypeData, TypeId};
+
+use crate::representation::type_representation_for_context;
+use crate::{CheckerQueryError, CheckerRequestContext};
 
 /// Whether a type is a slice or a trait view, which has no fixed size.
 pub(crate) fn is_unsized(values: &SemanticValueStore, ty: TypeId) -> bool {
     matches!(values.type_data(ty), TypeData::Slice(_) | TypeData::TraitView(_))
 }
 
-/// Returns why no place can hold a value of a type: the type is or contains a slice or a trait view, whose size is only
-/// known behind a borrow or a box. The fields of named types are checked where those types are declared.
-pub fn stored_type_problem(values: &SemanticValueStore, ty: TypeId) -> Option<DiagnosticStoredTypeProblem> {
-    find_stored_type(values, ty, |_, data| match data {
-        TypeData::Slice(_) => Some(DiagnosticStoredTypeProblem::Slice),
-        TypeData::TraitView(_) => Some(DiagnosticStoredTypeProblem::TraitView),
-        _ => None,
+/// Whether the size of a struct is not known: it has neither a body nor a declared size, or it ends in a flexible array.
+pub(super) fn has_unknown_size(values: &SemanticValueStore, representation: &DeclaredTypeRepresentation) -> bool {
+    representation.is_incomplete() || representation.has_flexible_trailing_member(values)
+}
+
+/// Returns why no place can hold a value of a type: the type is or contains a slice, a trait view or a struct without a
+/// known size. The fields of named types are checked where those types are declared.
+pub fn stored_type_problem<C>(
+    request: &C,
+    ty: TypeId,
+) -> Result<Option<DiagnosticStoredTypeProblem>, CheckerQueryError<C::UpstreamError>>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let values = request.semantic_values();
+
+    find_stored_type(values, ty, |ty, data| {
+        Ok(match data {
+            TypeData::Slice(_) => Some(DiagnosticStoredTypeProblem::Slice),
+            TypeData::TraitView(_) => Some(DiagnosticStoredTypeProblem::TraitView),
+            // A built-in type has no body either, but its size is known.
+            TypeData::Named { definition: definition @ NamedTypeSymbolId::Struct(_), .. }
+                if type_representation_for_context(request, ty).is_none() =>
+            {
+                let representation = request.declared_type_representation(*definition)?;
+
+                has_unknown_size(values, representation.value()).then_some(DiagnosticStoredTypeProblem::UnknownSize)
+            }
+            _ => None,
+        })
     })
 }
 
@@ -36,25 +64,26 @@ pub fn stored_type_parameters(values: &SemanticValueStore, ty: TypeId) -> Vec<Ty
             parameters.push(ty);
         }
 
-        None::<()>
-    });
+        Ok::<_, Infallible>(None::<()>)
+    })
+    .unwrap_or_else(|never| match never {});
 
     parameters
 }
 
 /// Passes a type and what a value of it holds to `find`, until `find` returns something.
-fn find_stored_type<T>(
+fn find_stored_type<T, E>(
     values: &SemanticValueStore,
     ty: TypeId,
-    mut find: impl FnMut(TypeId, &TypeData) -> Option<T>,
-) -> Option<T> {
+    mut find: impl FnMut(TypeId, &TypeData) -> Result<Option<T>, E>,
+) -> Result<Option<T>, E> {
     let mut pending = vec![ty];
 
     while let Some(ty) = pending.pop() {
         let data = values.type_data(ty);
 
-        if let Some(found) = find(ty, data) {
-            return Some(found);
+        if let Some(found) = find(ty, data)? {
+            return Ok(Some(found));
         }
 
         match data {
@@ -65,6 +94,8 @@ fn find_stored_type<T>(
                     TypeData::Slice(element) => pending.push(*element),
                     // A parameter behind a borrow or a box can stand for a slice or a trait view.
                     TypeData::TraitView(_) | TypeData::TypeParameter(_) | TypeData::ContextualSelf(_) => {}
+                    // The address of a struct says nothing about its size.
+                    TypeData::Named { .. } => {}
                     _ => pending.push(*target),
                 }
             }
@@ -76,13 +107,15 @@ fn find_stored_type<T>(
         }
     }
 
-    None
+    Ok(None)
 }
 
 /// Creates the error for a type that no place can hold.
 pub fn invalid_stored_type_diagnostic(span: SourceSpan, problem: DiagnosticStoredTypeProblem) -> Diagnostic {
     let label = match problem {
-        DiagnosticStoredTypeProblem::Slice | DiagnosticStoredTypeProblem::TraitView => {
+        DiagnosticStoredTypeProblem::Slice
+        | DiagnosticStoredTypeProblem::TraitView
+        | DiagnosticStoredTypeProblem::UnknownSize => {
             DiagnosticLabelKind::UnsizedValue
         }
         DiagnosticStoredTypeProblem::FlexibleArrayRequiresFinalCStructField

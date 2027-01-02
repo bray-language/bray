@@ -74,26 +74,50 @@ capability, and effect requirements. The expression retains their task, destruct
 
 ## Scoped borrow escape example
 
-Example: assume an ordinary synchronous resource whose infallible `enter` returns an owned guard with a `value: u8`
-field. Its infallible `exit` resolves that guard. These are alternative body fragments, each with a fresh owned
-`resource` and no other lifecycle obligations.
+Example: this resource has a guard that owns a byte:
+
+```bray
+struct ByteGuard
+{
+    value: u8;
+}
+
+struct Resource
+{
+    enter() -> ByteGuard
+    {
+        return
+        {
+            value = 1,
+        };
+    }
+
+    exit(pos guard: ByteGuard) {}
+}
+```
 
 Copying the byte out is accepted:
 
 ```bray
-let value: u8 = with guard = resource
+func copy(pos resource: Resource)
 {
-    yield guard.value;
-};
+    let value: u8 = with guard = resource
+    {
+        yield guard.value;
+    };
+}
 ```
 
 Returning a borrow of the guard's field is rejected:
 
 ```bray
-let value: &u8 = with guard = resource
+func escape(pos resource: Resource)
 {
-    yield &guard.value;
-};
+    let value: &u8 = with guard = resource
+    {
+        yield &guard.value; // rejected
+    };
+}
 ```
 
 Returning a shared borrow that the guard holds is accepted. Here `resource` is a `Shelf`, and its guard borrows the
@@ -111,12 +135,13 @@ struct Shelf
 
     enter() -> ItemGuard
     {
-        return { item = &self.item };
+        return
+        {
+            item = &self.item
+        };
     }
 
-    exit(pos guard: ItemGuard)
-    {
-    }
+    exit(pos guard: ItemGuard) {}
 }
 ```
 

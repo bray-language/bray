@@ -136,7 +136,7 @@ This independent function is rejected. Its input is not known to be complete, an
 successful exit:
 
 ```bray
-func unfinished(pos session: Session) {}
+func unfinished(pos session: Session) {} // rejected
 ```
 
 This function is accepted. The propagation of an error is a failing exit, so `session` ends by itself there. The other

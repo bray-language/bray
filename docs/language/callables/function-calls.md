@@ -4,6 +4,7 @@ A function call evaluates the callee and arguments according to Bray evaluation 
 
 ```bray
 let result = add(left = 1, right = 2);
+
 print("hello");
 ```
 

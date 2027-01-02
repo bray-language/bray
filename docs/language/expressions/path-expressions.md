@@ -354,8 +354,10 @@ entry.1.0
 Tuples do not support bracket indexing or slicing.
 
 ```bray
-pair[0]     // invalid
-pair[0..1]  // invalid
+let pair = (1, 2);
+
+_ = pair[0]; // rejected
+_ = pair[0..1]; // rejected
 ```
 
 Arrays and slices use bracket indexing and slicing. Tuples use dot-number projection.
@@ -369,9 +371,17 @@ or a tuple element position. It is valid wherever an access path is valid: in an
 the operand of a borrow expression, an entry of a `borrows(...)` or `writes(...)` clause, and a predicate argument.
 
 ```bray
+struct Counter
+{
+    mut value: i32;
+}
+
 func reset(pos slot: &mut Counter)
 {
-    slot.* = { value = 0, };
+    slot.* =
+    {
+        value = 0,
+    };
 }
 ```
 
@@ -453,6 +463,7 @@ For `values: DataPointer<u32>`:
 
 ```bray
 let first: u32 = trusted values[0];
+
 trusted values.* = first + 1;
 ```
 
@@ -500,13 +511,26 @@ call followed by member access, as in `projected(reference).value`. The distinct
 A method path used without a call does not implicitly produce a callable value that captures the receiver.
 
 ```bray
-let f = buffer.clear; // invalid
+struct Log
+{
+    mut length: usize;
+
+    mut func clear()
+    {
+        self.length = 0;
+    }
+}
+
+func clear_later(pos log: &mut Log)
+{
+    let f = log.clear; // rejected
+}
 ```
 
 Use a lambda with an explicit receiver parameter to create a callable value that calls a method when invoked.
 
 ```bray
-let clear_buffer = lambda (pos target: &mut Buffer)
+let clear_log = lambda(pos target: &mut Log)
 {
     target.clear();
 };
@@ -539,7 +563,11 @@ Static functions declared in trait or implementation contexts use `static func`.
 ```bray
 static func origin() -> Point
 {
-    return Point { x = 0.0, y = 0.0, };
+    return Point
+    {
+        x = 0.0,
+        y = 0.0,
+    };
 }
 ```
 

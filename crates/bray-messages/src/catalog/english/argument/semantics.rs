@@ -230,6 +230,9 @@ pub(super) fn format_english_stored_type_problem(problem: DiagnosticStoredTypePr
         DiagnosticStoredTypeProblem::ContextualSelf => {
             String::from("contextual Self has no resolved inline representation")
         }
+        DiagnosticStoredTypeProblem::UnknownSize => {
+            String::from("a struct whose size is not known can only be used through a pointer or a borrow")
+        }
         DiagnosticStoredTypeProblem::ReferencedTypeHasNoFiniteRepresentation => {
             String::from("the referenced type has no finite inline representation")
         }

@@ -16,7 +16,7 @@ let names =
 
 A general generator expression has the form:
 
-```bray
+```text
 {
     each <pattern> in <source>
     {

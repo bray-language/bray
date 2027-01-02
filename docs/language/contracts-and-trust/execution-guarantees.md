@@ -103,6 +103,7 @@ func swap_ends(pos pair: &mut Pair)
     executes(confined, total)
 {
     let first = pair.first;
+
     pair.first = pair.last;
     pair.last = first;
 }
@@ -115,7 +116,9 @@ func reversed(pos pair: Pair) -> Pair
     executes(pure, total)
 {
     let mut local = pair;
+
     swap_ends(&mut local);
+
     return local;
 }
 ```
@@ -192,7 +195,8 @@ A type can't contain a `total` function value that takes that same type, directl
 ```bray
 struct Step
 {
-    run: func(pos step: &Step) executes(total);
+    run: func(pos step: &Step)
+        executes(total); // rejected
 }
 ```
 
@@ -275,7 +279,7 @@ func runtime_identity(pos value: bool) -> bool
 This predicate declaration is rejected because its call selects a function without a `const` contract:
 
 ```bray
-predicate unchanged(value: bool) = runtime_identity(value);
+predicate unchanged(value: bool) = runtime_identity(value); // rejected
 ```
 
 Adding `const` before `func` in the function declaration makes the same predicate call valid. The body is eligible

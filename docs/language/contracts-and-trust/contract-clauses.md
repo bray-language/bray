@@ -5,8 +5,6 @@ Syntax follows the [callable contract clauses grammar](../syntax-grammar.md#call
 Contract lists use parentheses and commas.
 
 ```bray
-using core.memory;
-
 requires(
     length <= capacity,
     trusted core.memory.owned_allocation(pointer = pointer, bytes = capacity, align = align),
@@ -23,11 +21,7 @@ condition is a predicate expression or a static condition. See
 callable compatibility.
 
 ```bray
-ensures(
-    result.length == length,
-    result.capacity == capacity,
-)
-
+ensures(result.length == length, result.capacity == capacity)
 uses(raw_memory, manual_alloc)
 ```
 

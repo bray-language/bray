@@ -92,7 +92,7 @@ func bad() -> &u8
 {
     let value: u8 = 1;
 
-    return &value;
+    return &value; // rejected
 }
 ```
 
@@ -114,16 +114,16 @@ ordinary mutable method. A lambda cannot capture a borrow from an enclosing loca
 ```bray
 let output = &mut file;
 
-let writer = lambda (pos text: string)
+let writer = lambda(pos text: string)
 {
-    output.write(text);
+    output.write(text); // rejected
 };
 ```
 
 This fragment is rejected because `output` is an enclosing local binding. Passing the state explicitly is accepted:
 
 ```bray
-let write_line = lambda (pos output: &mut File, pos text: string)
+let write_line = lambda(pos output: &mut File, pos text: string)
 {
     output.write(text);
 };

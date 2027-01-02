@@ -71,7 +71,7 @@ func empty<T>() -> T?
 }
 
 let first = empty<i32>();
-let second: i32? = empty(); // Rejected: no argument decides T.
+let second: i32? = empty(); // rejected: no argument decides T.
 ```
 
 The same rules apply to methods and to each arm of an overload.

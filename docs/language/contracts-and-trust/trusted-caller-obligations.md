@@ -3,11 +3,7 @@
 A trusted caller obligation is a trusted predicate requirement in a contract clause.
 
 ```bray
-using core.memory;
-
-requires(
-    trusted core.memory.valid_read(pointer = source, count = count),
-)
+requires(trusted core.memory.valid_read(pointer = source, count = count))
 ```
 
 A trusted caller obligation represents a condition Bray cannot prove or check through ordinary semantics.
@@ -41,7 +37,6 @@ trusted func copy_bytes_checked(
     {
         return Error(SourceTooSmall);
     }
-
     ...
 }
 ```
@@ -53,11 +48,7 @@ A declaration exposes trusted caller obligations when its contract requires trus
 ```bray
 using core.memory;
 
-trusted func copy_bytes_unchecked(
-    destination: DataPointer<u8>,
-    source: DataPointer<u8>,
-    count: usize,
-) -> unit
+trusted func copy_bytes_unchecked(destination: DataPointer<u8>, source: DataPointer<u8>, count: usize) -> unit
     requires(
         trusted core.memory.valid_write(pointer = destination, count = count),
         trusted core.memory.valid_read(pointer = source, count = count),

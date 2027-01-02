@@ -19,6 +19,7 @@ The public `core.run` declarations for cancellation are:
 
 ```bray
 func cancellation_requested() -> bool;
+
 func checkpoint();
 ```
 

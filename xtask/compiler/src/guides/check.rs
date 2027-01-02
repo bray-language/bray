@@ -1,15 +1,10 @@
 use std::fs;
-use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::path::Path;
 
 use bray_formatter::{FormatterConfiguration, format_text};
-use subprocess::Exec;
 
 use super::project::Project;
-
-/// A program that never ends must not block the other steps and hide its own name. The slowest step waits four seconds
-/// for its tasks.
-pub(super) const TIMEOUT: Duration = Duration::from_secs(120);
+use crate::installation::{Installation, TIMEOUT};
 
 /// A command that a reader runs at one point of a page, and what the page says about it.
 pub(super) struct Check {
@@ -32,22 +27,6 @@ pub(super) enum Expected {
     /// The command fails, and its messages have these parts in this order.
     Failure(Vec<String>),
     Success,
-}
-
-/// The programs that a reader has installed.
-pub(super) struct Installation {
-    pub(super) bray: PathBuf,
-    pub(super) toolchain: PathBuf,
-}
-
-impl Installation {
-    pub(super) fn command(&self, directory: &Path, command: &str) -> Exec {
-        Exec::cmd(&self.bray)
-            .cwd(directory)
-            .arg("--toolchain-root")
-            .arg(&self.toolchain)
-            .arg(command)
-    }
 }
 
 impl Check {

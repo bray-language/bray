@@ -63,6 +63,8 @@ const PROVIDER: &str = r#"
     }
 
     public func borrowed<T>(pos value: &T) { let shared = value; let nested: (&T)? = none; }
+
+    public func addressed<T>(pos value: &T) { let pointer: DataPointer<T>? = none; }
 "#;
 
 /// Returns the errors of a program that uses the functions of the other package.
@@ -73,7 +75,10 @@ fn errors(body: &str) -> Vec<DiagnosticKind> {
 
     let consumer = execution_consumer(
         &provider,
-        &format!("module app; using example.package.tools; func run(pos bytes: &[u8], pos number: &u8) {{ {body} }}"),
+        &format!(
+            "module app; using example.package.tools; struct File;
+            func run(pos bytes: &[u8], pos number: &u8, pos file: &File) {{ {body} }}"
+        ),
     );
 
     consumer.check_diagnostics().errors().map(|error| error.kind()).collect()
@@ -107,6 +112,11 @@ fn a_call_that_the_body_in_another_package_cannot_run_is_an_error() {
             "example.package.tools.repeated(bytes);",
             DiagnosticKind::CheckingInvalidStoredType,
         ),
+        ("example.package.tools.wrapped(file);", DiagnosticKind::CheckingInvalidStoredType),
+        (
+            "example.package.tools.addressed(bytes);",
+            DiagnosticKind::CheckingInvalidStoredType,
+        ),
         ("example.package.tools.ended(bytes);", DiagnosticKind::CheckingInvalidStoredType),
         ("example.package.tools.limited(bytes);", DiagnosticKind::CheckingTypeLacksTrait),
         (
@@ -126,6 +136,7 @@ fn a_call_that_the_body_in_another_package_cannot_run_is_an_error() {
 fn a_call_that_the_body_in_another_package_can_run_is_accepted() {
     for body in [
         "example.package.tools.local(number);",
+        "example.package.tools.addressed(file);",
         "example.package.tools.through_private(number);",
         "example.package.tools.in_lambda(number);",
         "_ = example.package.tools.counted<2>();",

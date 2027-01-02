@@ -40,6 +40,7 @@ struct Counter
 func add(pos counter: &mut Counter, amount: u64) -> u64
 {
     let old = counter.value;
+
     counter.value += amount;
 
     return old;

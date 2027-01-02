@@ -5,7 +5,7 @@ Syntax follows the [lambda expressions grammar](../syntax-grammar.md#lambda-expr
 An anonymous callable expression uses `lambda`.
 
 ```bray
-let increment = lambda (pos value: i32) -> i32
+let increment = lambda(pos value: i32) -> i32
 {
     return value + 1;
 };
@@ -13,8 +13,8 @@ let increment = lambda (pos value: i32) -> i32
 
 A lambda has the same callable shape as a function declaration, but has no binding name.
 
-```bray
-lambda (parameters) -> Result
+```text
+lambda(parameters) -> Result
 {
     ...
 }
@@ -25,7 +25,7 @@ An ABI-qualified lambda expression writes the ABI directive before `lambda`.
 ```bray
 let callback: @abi(c) func(pos value: i32) -> i32 =
     @abi(c)
-    lambda (pos value: i32) -> i32
+    lambda(pos value: i32) -> i32
     {
         return value;
     };
@@ -48,16 +48,16 @@ Receiver-mode modifiers such as `mut` and `consume` do not apply to `lambda`.
 Trusted, asynchronous, and contract clauses compose with lambda syntax according to their ordinary callable rules.
 
 ```bray
-async lambda (pos request: Request) -> Response
+let respond = async lambda(pos request: Request) -> Response
 {
     return await handle(request);
-}
+};
 
-trusted lambda (pos bytes: &mut [u8])
+let fill = trusted lambda(pos bytes: &mut [u8])
     uses(raw_memory)
 {
     ...
-}
+};
 ```
 
 Lambdas do not capture enclosing local bindings.
@@ -77,7 +77,7 @@ A lambda body cannot reference:
 State used by a lambda must be passed explicitly through parameters or represented by a named type with methods.
 
 ```bray
-let clear_buffer = lambda (pos target: &mut Buffer)
+let clear_buffer = lambda(pos target: &mut Buffer)
 {
     target.clear();
 };
@@ -86,13 +86,26 @@ let clear_buffer = lambda (pos target: &mut Buffer)
 Method paths do not implicitly produce bound-method values.
 
 ```bray
-let f = buffer.clear; // invalid
+struct Buffer
+{
+    mut length: usize;
+
+    mut func clear()
+    {
+        self.length = 0;
+    }
+}
+
+func clear_later(pos buffer: &mut Buffer)
+{
+    let f = buffer.clear; // rejected
+}
 ```
 
 Use a lambda with an explicit receiver parameter instead.
 
 ```bray
-let clear_buffer = lambda (pos target: &mut Buffer)
+let clear_buffer = lambda(pos target: &mut Buffer)
 {
     target.clear();
 };

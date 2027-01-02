@@ -129,12 +129,18 @@ trait Labeled
 impl CopyableLabeled = T(Labeled)
     with(T: Copyable)
 {
-    func label() -> string { return "a copy"; }
+    func label() -> string
+    {
+        return "a copy";
+    }
 }
 
 impl BufferLabeled = Buffer(Labeled)
 {
-    func label() -> string { return "a buffer"; }
+    func label() -> string
+    {
+        return "a buffer";
+    }
 }
 
 func describe(pos buffer: &Buffer) -> string
@@ -167,8 +173,8 @@ For a borrowed view, the source expression must produce a borrow whose reached c
 application.
 
 ```bray
-let sink: &view Sink = &file_sink;
-let sink: &mut view Sink = &mut file_sink;
+let reader: &view Source = &file_source;
+let writer: &mut view Sink = &mut file_sink;
 ```
 
 For an owned boxed view, the box construction expression stores the concrete value and records the selected

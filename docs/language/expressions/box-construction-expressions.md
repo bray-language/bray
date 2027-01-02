@@ -68,11 +68,13 @@ Additional runtime arguments follow the selected storage construction parameter 
 Storage-policy arguments can be positional only when the corresponding storage construction parameter is marked `pos`.
 
 ```bray
-let point: box[AllocatorStorage<MyAllocator>] Point =
-    box[AllocatorStorage<MyAllocator>](
-        { x = 1.0, y = 2.0, },
-        storage = storage,
-    );
+let point: box[AllocatorStorage<MyAllocator>] Point = box[AllocatorStorage<MyAllocator>](
+    {
+        x = 1.0,
+        y = 2.0,
+    },
+    storage = storage,
+);
 ```
 
 A box construction expression without explicit `[S]` uses the expected box type when one is available.

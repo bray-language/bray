@@ -151,7 +151,7 @@ struct Cell<T>
 This is rejected because the type declares a destructor:
 
 ```bray
-@parts(Copyable)
+@parts(Copyable) // rejected
 struct FileHandle
 {
     raw: DataPointer<u8>;
@@ -159,7 +159,7 @@ struct FileHandle
 
 impl FileHandle
 {
-    destruct ()
+    destruct()
     {
         ...
     }

@@ -42,11 +42,7 @@ Unconstrained numeric literals use default literal types when no expected elemen
 Nested arrays are constructed compositionally.
 
 ```bray
-let matrix: [[i32; 2]; 2] =
-[
-    [1, 2],
-    [3, 4],
-];
+let matrix: [[i32; 2]; 2] = [[1, 2], [3, 4]];
 ```
 
 The outer array has element type `[i32; 2]`.

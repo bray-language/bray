@@ -12,7 +12,7 @@ semantics.
 
 `box` is the sole type form with construction expression syntax.
 
-```bray
+```text
 box[S] T
 box[S](value, ...)
 ```

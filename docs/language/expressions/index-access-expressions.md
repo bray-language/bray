@@ -95,7 +95,7 @@ Slicing a fixed-size array or slice names contiguous sub-storage with slice type
 let part: &[u8] = &bytes[2..6];
 let tail: &[u8] = &bytes[2..];
 let prefix: &[u8] = &bytes[..6];
-let all: &[u8] = &bytes[..];
+let whole: &[u8] = &bytes[..];
 ```
 
 Slice projection does not copy elements.
@@ -116,7 +116,7 @@ projection](path-expressions.md#implicit-projection) or through its [target path
 let owned: box[Heap] [u8] = box[Heap]([1, 2, 3, 4]);
 let first: &u8 = &owned[0];
 let part: &[u8] = &owned.*[1..4];
-let all: &[u8] = &owned.*;
+let whole: &[u8] = &owned.*;
 ```
 
 For `p: DataPointer<T>`, `p[i]` and `p[a..b]` are [raw places](path-expressions.md#raw-places).

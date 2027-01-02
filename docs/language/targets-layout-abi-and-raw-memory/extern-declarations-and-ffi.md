@@ -93,7 +93,11 @@ A target profile accepts only the link kinds it supports.
 `@symbol(...)` binds a declaration to an external symbol identity and resolution policy.
 
 ```bray
+@link(name = "z")
 @symbol(name = "zlibVersion")
+@abi(c)
+extern trusted func zlib_version() -> DataPointer<u8>
+    uses(foreign_call);
 ```
 
 `@symbol(...)` can attach to an extern callable or static declaration, an ABI-qualified Bray callable exported as a

@@ -9,7 +9,7 @@ Source code can depend on physical layout only when an explicit layout contract 
 
 Layout directives use `@layout(...)`.
 
-```bray
+```text
 @layout(mode, option = value, ...)
 ```
 

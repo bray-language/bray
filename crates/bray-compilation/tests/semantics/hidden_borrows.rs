@@ -173,6 +173,9 @@ fn an_implementation_can_store_what_generic_code_sees_or_what_holds_no_borrow() 
          struct Attacher {}
          impl Attacher(Attach<&u32>)
          { func attach(pos cell: &mut Cell<&u32>, pos holder: Holder<&u32>) { cell.item = holder.item; } }",
+        // The receiver of a method shows its guarded storage.
+        "struct Slot { link: core.memory.Guarded<(&u32)?>; func put(pos link: &u32) { store(&self, link); } }
+         func store(pos slot: &Slot, pos link: &u32) {}",
         // This function doesn't implement a trait member, so its callers see its types.
         "struct Holder { node: &mut Node; other: &mut Node; }
          func link(pos holder: Holder) { holder.node.link = &holder.other.value; }",
@@ -199,6 +202,13 @@ fn a_borrow_inside_one_lent_value_stays_out_of_another_one_that_hides_its_guarde
         (
             "impl Slot(Render<Node>) { func render(pos destination: &mut Node) { put_from(&self, destination); } }",
             "put_from(&self, destination)",
+        ),
+        // A method can store a borrow in the guarded storage of its receiver.
+        (
+            "struct Shelf { link: core.memory.Guarded<(&u32)?>; func put(pos item: &u32) {} }
+             struct Holder { item: &u32; }
+             impl Shelf(Render<Holder>) { func render(pos destination: &mut Holder) { self.put(destination.item); } }",
+            "self.put(destination.item)",
         ),
         // The value that the borrow comes from can be lent in any way, and the declaration can show its type.
         (

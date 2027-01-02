@@ -20,7 +20,11 @@ Static functions are declared with `static func` inside trait and implementation
 ```bray
 static func origin() -> Point
 {
-    return Point { x = 0.0, y = 0.0, };
+    return Point
+    {
+        x = 0.0,
+        y = 0.0,
+    };
 }
 ```
 

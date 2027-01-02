@@ -12,8 +12,7 @@ const func remaining(pos capacity: usize, length: usize) -> usize
     return capacity - length;
 }
 
-predicate has_space(length: usize, capacity: usize) =
-    remaining(capacity, length = length) > 0;
+predicate has_space(length: usize, capacity: usize) = remaining(capacity, length = length) > 0;
 ```
 
 A callable contract is valid in predicate-expression context only when the callable is:

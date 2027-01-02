@@ -241,8 +241,6 @@ impl Environment
 {
     func get(pos key: &std.path.NativeText) -> (&std.path.NativeText)?
         borrows(self);
-    func get(pos key: &std.path.NativeText, default: &std.path.NativeText) -> &std.path.NativeText
-        borrows(self, default);
     func entries() -> &[EnvironmentEntry]
         borrows(self);
 }
@@ -253,7 +251,8 @@ func environment() -> Environment;
 func current_directory() -> std.path.Path;
 ```
 
-`arguments()` excludes the executable path. `Environment.get` uses target environment-key equality.
+`arguments()` excludes the executable path. `Environment.get` uses target environment-key equality. It takes a `default`
+that it returns instead of `none`, and the result then borrows from both.
 `Environment.entries` orders the entries by the unsigned target-native code units of their keys, so the order doesn't
 depend on the host. `current_directory()` returns the working directory in the snapshot and never observes later
 host-global mutation. Two `Id` values are equal exactly when they identify the same process lifetime in the same host
@@ -492,10 +491,7 @@ printed and used as keys.
 ```bray
 using std.net;
 
-let server = std.net.Address(
-    std.net.IpAddress.V4(std.net.Ipv4Address(192, 0, 2, 1)),
-    port = 80,
-);
+let server = std.net.Address(std.net.IpAddress.V4(std.net.Ipv4Address(192, 0, 2, 1)), port = 80);
 
 let parsed = try std.net.Address.parse(&"192.0.2.1:80");
 ```

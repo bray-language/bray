@@ -8,20 +8,9 @@ result of the selected arm.
 ```bray
 let area: r64 = match shape
 {
-    case Circle(radius)
-    {
-        yield math.pi * radius * radius;
-    }
-
-    case Rectangle(min, max)
-    {
-        yield (max.x - min.x) * (max.y - min.y);
-    }
-
-    case Empty
-    {
-        yield 0.0;
-    }
+    case Circle(radius) { yield math.pi * radius * radius; }
+    case Rectangle(min, max) { yield (max.x - min.x) * (max.y - min.y); }
+    case Empty { yield 0.0; }
 };
 ```
 
@@ -40,7 +29,6 @@ match subject
     {
         ...
     }
-
     case pattern when guard
     {
         ...
@@ -62,10 +50,7 @@ The first arm whose pattern matches and whose guard holds is selected.
 A catch-all arm uses the discard pattern.
 
 ```bray
-case _
-{
-    yield fallback;
-}
+case _ { yield fallback; }
 ```
 
 The selected arm body produces the match expression result.
@@ -145,15 +130,8 @@ payload of the same type. This fragment is accepted:
 ```bray
 let bytes = match consume buffer
 {
-    case Inline(data)
-    {
-        yield data;
-    }
-
-    case Heap(data)
-    {
-        yield data;
-    }
+    case Inline(data) { yield data; }
+    case Heap(data) { yield data; }
 };
 ```
 

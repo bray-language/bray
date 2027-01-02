@@ -50,9 +50,13 @@ pub(super) fn add_unresolved_diagnostics<C>(
         request.view().expression(expression).is_some_and(names_no_value) && is_qualifier(request, expression)
     };
 
+    // A parameter of an unknown type has that type, and the declaration has the error.
+    let has_unknown_type =
+        |result: &ExpressionTypeResult| result.is_recovered() || request.semantic_values().type_has_error(result.ty());
+
     let mut has_reported_error = results
         .iter()
-        .filter(|(expression, result)| result.is_recovered() && !is_used_name(*expression))
+        .filter(|(expression, result)| has_unknown_type(result) && !is_used_name(*expression))
         .map(|(expression, _)| *expression)
         .collect::<BTreeSet<_>>();
 

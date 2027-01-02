@@ -12,7 +12,7 @@ using core.memory;
 trusted func bad(pos pointer: DataPointer<u8>) -> u8
     uses(raw_memory)
 {
-    return trusted core.memory.read<u8>(pointer);
+    return trusted core.memory.read<u8>(pointer); // rejected
 }
 ```
 
@@ -75,13 +75,12 @@ Trusted obligations must propagate through:
 - re-exports,
 - internal declarations.
 
-A callable with trusted caller obligations cannot be used where an ordinary callable is expected.
+A callable with trusted caller obligations cannot be used where an ordinary callable is expected. The function `take`
+above has such obligations:
 
 ```bray
-let f: func(pos buffer: &Buffer, index: usize) -> u8 = get_unchecked;
+let f: func(pos pointer: DataPointer<u8>) -> u8 = take<u8>; // rejected
 ```
-
-This is rejected when `get_unchecked` has trusted caller obligations.
 
 The callable type must preserve the trusted obligation.
 

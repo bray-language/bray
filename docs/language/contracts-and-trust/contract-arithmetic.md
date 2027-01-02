@@ -5,8 +5,7 @@ Integer-valued contract expressions use exact mathematical integer semantics.
 They do not use machine overflow semantics.
 
 ```bray
-predicate range_fits(offset: usize, count: usize, length: usize) =
-    offset + count <= length;
+predicate range_fits(offset: usize, count: usize, length: usize) = offset + count <= length;
 ```
 
 The expression `offset + count` means exact integer addition over the values represented by `usize`.

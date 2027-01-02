@@ -151,8 +151,7 @@ The callable type must preserve every caller-visible obligation of the callable 
 A named callable contract declaration gives a reusable name to a callable type form.
 
 ```bray
-callable Transform =
-    func(pos value: i32) -> i32;
+callable Transform = func(pos value: i32) -> i32;
 ```
 
 A named callable contract declaration has no body and creates no callable value.
@@ -171,19 +170,16 @@ let transform: Transform = double;
 A named callable contract can be generic.
 
 ```bray
-callable Mapper<T, U> =
-    func(pos value: T) -> U;
+callable Mapper<T, U> = func(pos value: T) -> U;
 
-callable ArrayConsumer<T, const N: usize> =
-    func(pos items: &[T; N]) -> unit;
+callable ArrayConsumer<T, const N: usize> = func(pos items: &[T; N]) -> unit;
 ```
 
 A generic callable contract can have `with(...)` constraints.
 
 ```bray
 callable OrderedPredicate<T>
-    with(T: Comparable<T>) =
-    func(pos left: &T, pos right: &T) -> bool;
+    with(T: Comparable<T>) = func(pos left: &T, pos right: &T) -> bool;
 ```
 
 The `with(...)` clause uses static predicate expressions.
