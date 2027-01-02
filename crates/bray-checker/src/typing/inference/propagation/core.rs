@@ -388,13 +388,17 @@ fn propagate_blocks<C>(
             continue;
         }
 
-        let last = match last.and_then(|expression| variables.get(expression)) {
-            // A call can turn out to never return once it is selected.
-            Some(last) => match inference.evidence(last) {
-                Some(last) => last,
-                None => continue,
+        let last = match last {
+            Some(last) => match variables.get(last) {
+                // A call can turn out to never return once it is selected.
+                Some(last) => inference.evidence(last),
+                None => request.finished_item(last),
             },
-            None => types.unit,
+            None => Some(types.unit),
+        };
+
+        let Some(last) = last else {
+            continue;
         };
 
         let ty = if last == types.never {

@@ -1,23 +1,35 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundControlTransferKind, BoundExpression, BoundExpressionId, BoundPatternId,
+    AnyBoundNodeId, BoundBlockItem, BoundControlTransferKind, BoundExpression, BoundExpressionId, BoundPatternId,
     BoundStructuredExpressionKind, BoundUnitView, CheckedPatterns, PatternBindingTypeEntry, PatternCheckEntry,
 };
+use bray_declarations::SyntaxAnchor;
 use bray_symbols::{LocalBindingSymbolId, TypeId};
-use hashbrown::HashMap;
+use hashbrown::{HashMap, HashSet};
 
+use super::check::ExpressionCheckInput;
 use super::pattern_reference::pattern_binding_reference;
 use crate::typing::pattern::pattern_sources;
-use crate::{CheckerRequestContext, CheckerUnitView, PatternSource};
+use crate::{CheckerRequestContext, CheckerUnitRoot, CheckerUnitView, PatternSource};
 
-/// An expression whose type the rest of the unit waits for: one that gives variables their types, such as the
-/// initializer of a `let`, or a receiver, such as `a.b()` in `a.b().c()`.
+/// An expression that gets its own check: one that gives variables their types, such as the initializer of a `let`, a
+/// receiver, such as `a.b()` in `a.b().c()`, or a statement.
 pub struct TypeSource {
     expression: BoundExpressionId,
     patterns: Vec<PatternSource>,
-    is_receiver: bool,
-    is_self_contained: bool,
+    role: Option<SourceRole>,
+    /// Whether the check of something inside isn't finished.
+    has_unfinished_part: bool,
+}
+
+/// Why nothing else in the unit changes what a source means.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum SourceRole {
+    /// It is a receiver. The expression around it needs its type.
+    Receiver,
+    /// It is an item of a block.
+    Item,
 }
 
 impl TypeSource {
@@ -31,10 +43,15 @@ impl TypeSource {
         &self.patterns
     }
 
-    /// Returns whether the rest of the unit can't change what the expression means. It can when a `yield` or a `break`
-    /// inside gives a value to something outside.
-    pub const fn is_self_contained(&self) -> bool {
-        self.is_self_contained
+    /// Returns whether a check without an error finishes the expression, so that no other check of the unit needs more
+    /// of it than its type.
+    pub const fn can_finish(&self) -> bool {
+        self.role.is_some()
+    }
+
+    /// Returns whether only a finished check of the expression is of use. Nothing waits for a type that it gives.
+    fn only_finishes(&self) -> bool {
+        self.role == Some(SourceRole::Item) && self.patterns.is_empty()
     }
 }
 
@@ -44,6 +61,10 @@ pub struct KnownTypes {
     variables: BTreeMap<LocalBindingSymbolId, PatternBindingTypeEntry>,
     patterns: BTreeMap<BoundPatternId, PatternCheckEntry>,
     receivers: HashMap<BoundExpressionId, TypeId>,
+    /// The receivers whose checks are finished.
+    finished_receivers: HashSet<BoundExpressionId>,
+    /// The items of blocks whose checks are finished.
+    finished_items: HashMap<BoundExpressionId, TypeId>,
 }
 
 impl KnownTypes {
@@ -58,25 +79,33 @@ impl KnownTypes {
     pub(crate) fn receiver(&self, receiver: BoundExpressionId) -> Option<TypeId> {
         self.receivers.get(&receiver).copied()
     }
+
+    pub(crate) fn finished_receiver(&self, receiver: BoundExpressionId) -> Option<TypeId> {
+        self.finished_receivers.contains(&receiver).then(|| self.receivers[&receiver])
+    }
+
+    pub(crate) fn finished_item(&self, item: BoundExpressionId) -> Option<TypeId> {
+        self.finished_items.get(&item).copied()
+    }
 }
 
-/// Finds the types of the variables and the receivers of a unit, one after another. Every expression comes after the ones
-/// whose types it uses, so it needs only one check.
+/// Puts the parts of a unit in the order of their checks. Every expression comes after the ones whose types it uses and
+/// after the parts inside it, so it needs only one check.
 pub struct TypeOrder {
     sources: Vec<Option<TypeSource>>,
-    /// How many types each source still waits for.
+    /// How many types and parts each source still waits for.
     missing: Vec<usize>,
     /// The sources that wait for each variable.
     uses: BTreeMap<LocalBindingSymbolId, Vec<usize>>,
-    /// The sources that wait for each receiver.
+    /// The sources that wait for each part.
     outer: HashMap<BoundExpressionId, Vec<usize>>,
     ready: BTreeSet<usize>,
     types: KnownTypes,
 }
 
 impl TypeOrder {
-    /// Collects the expressions of a unit whose types others wait for.
-    pub fn new<C>(request: CheckerUnitView<'_, C>) -> Self
+    /// Collects the expressions of a unit that get their own checks.
+    pub fn new<C>(request: CheckerUnitView<'_, C>, input: &ExpressionCheckInput) -> Self
     where
         C: CheckerRequestContext + ?Sized,
     {
@@ -89,10 +118,12 @@ impl TypeOrder {
         let receivers = request
             .expressions()
             .filter_map(|(_, expression)| checked_receiver(request.view(), expression))
-            .collect::<BTreeSet<_>>();
+            .collect::<HashSet<_>>();
 
-        for receiver in &receivers {
-            patterns.entry(*receiver).or_default();
+        let items = items(request);
+
+        for expression in receivers.iter().chain(&items) {
+            patterns.entry(*expression).or_default();
         }
 
         let mut order = Self {
@@ -104,26 +135,34 @@ impl TypeOrder {
             types: KnownTypes::default(),
         };
 
-        // What the receivers before an expression contain is known when the expression has its turn.
-        let mut self_contained = BTreeSet::new();
+        // What the parts before an expression contain is known when the expression has its turn.
+        let mut parts = HashSet::new();
+        let has_result_type = input.callable_result_type().is_some();
 
         for (index, (expression, patterns)) in patterns.into_iter().enumerate() {
-            let contents = SourceContents::of(request, expression, &self_contained);
-            let is_receiver = receivers.contains(&expression);
+            let contents = SourceContents::of(request, expression, &parts, has_result_type);
 
-            if is_receiver && contents.is_self_contained {
-                self_contained.insert(expression);
+            let role = if !contents.is_self_contained {
+                None
+            } else if receivers.contains(&expression) {
+                Some(SourceRole::Receiver)
+            } else {
+                items.contains(&expression).then_some(SourceRole::Item)
+            };
+
+            if role.is_some() {
+                parts.insert(expression);
             }
 
-            let missing = contents.variables.len() + contents.receivers.len();
+            let missing = contents.variables.len() + contents.parts.len();
 
             order.missing.push(missing);
 
             order.sources.push(Some(TypeSource {
                 expression,
                 patterns,
-                is_receiver,
-                is_self_contained: contents.is_self_contained,
+                role,
+                has_unfinished_part: false,
             }));
 
             if missing == 0 {
@@ -134,8 +173,8 @@ impl TypeOrder {
                 order.uses.entry(variable).or_default().push(index);
             }
 
-            for receiver in contents.receivers {
-                order.outer.entry(receiver).or_default().push(index);
+            for part in contents.parts {
+                order.outer.entry(part).or_default().push(index);
             }
         }
 
@@ -145,8 +184,17 @@ impl TypeOrder {
     /// Takes the next expression to check. An expression that waits for a type that never comes is last. The type of a
     /// receiver then never comes either, so it has no turn.
     pub fn next_source(&mut self) -> Option<TypeSource> {
-        if let Some(index) = self.ready.pop_first() {
-            return self.sources[index].take();
+        while let Some(index) = self.ready.pop_first() {
+            let source = self.sources[index].take()?;
+
+            // The check of the whole unit repeats the unfinished part and with it this one.
+            if source.only_finishes() && source.has_unfinished_part {
+                self.leave_unfinished(&source, None);
+
+                continue;
+            }
+
+            return Some(source);
         }
 
         self.sources
@@ -155,17 +203,44 @@ impl TypeOrder {
             .take()
     }
 
-    /// Adds the type of a source, which has no error.
-    pub fn add_type(&mut self, source: &TypeSource, ty: TypeId) {
-        if !source.is_receiver || !source.is_self_contained {
-            return;
+    /// Adds the type of a source whose check is finished.
+    pub fn finish(&mut self, source: &TypeSource, ty: TypeId) {
+        match source.role {
+            Some(SourceRole::Receiver) => {
+                self.types.receivers.insert(source.expression, ty);
+                self.types.finished_receivers.insert(source.expression);
+            }
+            Some(SourceRole::Item) => {
+                self.types.finished_items.insert(source.expression, ty);
+            }
+            None => panic!("something around {:?} can change what it means", source.expression),
         }
-
-        self.types.receivers.insert(source.expression, ty);
 
         let outer = self.outer.remove(&source.expression).unwrap_or_default();
 
-        self.provide_type(outer);
+        self.provide(outer);
+    }
+
+    /// Lets the check of something around a source repeat its check. `ty` is the type of the source, when it has one
+    /// without an error.
+    pub fn leave_unfinished(&mut self, source: &TypeSource, ty: Option<TypeId>) {
+        match (source.role, ty) {
+            (Some(SourceRole::Receiver), Some(ty)) => {
+                self.types.receivers.insert(source.expression, ty);
+            }
+            (Some(SourceRole::Item), _) => {}
+            _ => return,
+        }
+
+        let outer = self.outer.remove(&source.expression).unwrap_or_default();
+
+        for &outer in &outer {
+            if let Some(outer) = &mut self.sources[outer] {
+                outer.has_unfinished_part = true;
+            }
+        }
+
+        self.provide(outer);
     }
 
     /// Adds the types that the patterns of a source give to their variables.
@@ -179,12 +254,12 @@ impl TypeOrder {
 
             let uses = self.uses.remove(&entry.binding()).unwrap_or_default();
 
-            self.provide_type(uses);
+            self.provide(uses);
         }
     }
 
-    /// Lets some sources wait for one type less.
-    fn provide_type(&mut self, sources: impl IntoIterator<Item = usize>) {
+    /// Lets some sources wait for one type or part less.
+    fn provide(&mut self, sources: impl IntoIterator<Item = usize>) {
         for index in sources {
             self.missing[index] -= 1;
 
@@ -230,10 +305,39 @@ fn checked_receiver(view: BoundUnitView<'_>, expression: &BoundExpression) -> Op
     needs_check.then_some(receiver)
 }
 
-/// What an expression uses, apart from what its self-contained receivers use.
+/// Returns the initializers and the statements of a unit. An expression in a contract isn't one, because the contract
+/// needs its value. Neither is a statement that is alone in its block, because there is nothing to keep apart from it.
+fn items<C>(request: CheckerUnitView<'_, C>) -> HashSet<BoundExpressionId>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let has_statements = matches!(request.root(), CheckerUnitRoot::CallableBody(_));
+    let mut items = HashSet::new();
+
+    for node in request.nodes() {
+        let AnyBoundNodeId::Block(block) = node else {
+            continue;
+        };
+
+        let block = request.view().block(block).expect("a visited block is committed").items();
+        let has_statements = has_statements && block.len() > 1;
+
+        items.extend(block.iter().filter_map(|item| match item {
+            BoundBlockItem::LocalBinding(binding) => Some(binding.initializer()),
+            BoundBlockItem::Expression(expression) => has_statements.then_some(*expression),
+            BoundBlockItem::LocalConstant(_) => None,
+        }));
+    }
+
+    items
+}
+
+/// What an expression uses, apart from what the parts inside it use.
 struct SourceContents {
     variables: BTreeSet<LocalBindingSymbolId>,
-    receivers: Vec<BoundExpressionId>,
+    /// The expressions inside that get their own checks.
+    parts: Vec<BoundExpressionId>,
+    /// Whether nothing inside leaves the expression with a value or ends something around it.
     is_self_contained: bool,
 }
 
@@ -241,58 +345,87 @@ impl SourceContents {
     fn of<C>(
         request: CheckerUnitView<'_, C>,
         source: BoundExpressionId,
-        self_contained: &BTreeSet<BoundExpressionId>,
+        parts: &HashSet<BoundExpressionId>,
+        has_result_type: bool,
     ) -> Self
     where
         C: CheckerRequestContext + ?Sized,
     {
         let view = request.view();
-        let mut inner_targets = BTreeSet::new();
         let mut nodes = view.nodes(source);
+        let mut targets = Vec::new();
 
         let mut contents = Self {
             variables: BTreeSet::new(),
-            receivers: Vec::new(),
+            parts: Vec::new(),
             is_self_contained: true,
         };
 
         while let Some(node) = nodes.next() {
             match node {
-                AnyBoundNodeId::Block(block) => {
-                    let block = view.block(block).expect("a visited block is committed");
-
-                    inner_targets.insert(block.origin().source_anchor());
-                }
-                AnyBoundNodeId::Expression(id) if id != source && self_contained.contains(&id) => {
-                    contents.receivers.push(id);
+                AnyBoundNodeId::Expression(id) if id != source && parts.contains(&id) => {
+                    contents.parts.push(id);
                     nodes.skip_children();
                 }
                 AnyBoundNodeId::Expression(id) => {
                     contents.variables.extend(pattern_binding_reference(request, id));
 
-                    match view.expression(id).expect("a visited expression is committed") {
-                        BoundExpression::Generator(generator) => {
-                            inner_targets.insert(generator.region());
+                    let Some(BoundExpression::ControlTransfer(transfer)) = view.expression(id) else {
+                        continue;
+                    };
+
+                    match transfer.kind() {
+                        BoundControlTransferKind::Yield | BoundControlTransferKind::Break => {
+                            targets.push(transfer.target());
                         }
-                        BoundExpression::ControlTransfer(transfer)
-                            if transfer.operand().is_some()
-                                && matches!(
-                                    transfer.kind(),
-                                    BoundControlTransferKind::Yield | BoundControlTransferKind::Break
-                                ) =>
-                        {
-                            contents.is_self_contained &=
-                                transfer.target().is_some_and(|target| inner_targets.contains(&target));
-                        }
-                        bound => {
-                            inner_targets.insert(bound.origin().source_anchor());
-                        }
+                        // Without a declared result, all returned values together say what the type is.
+                        BoundControlTransferKind::Return => contents.is_self_contained &= has_result_type,
+                        BoundControlTransferKind::Continue => {}
                     }
                 }
-                AnyBoundNodeId::Pattern(_) | AnyBoundNodeId::CallableBody(_) => {}
+                AnyBoundNodeId::Block(_) | AnyBoundNodeId::Pattern(_) | AnyBoundNodeId::CallableBody(_) => {}
             }
         }
 
+        contents.is_self_contained &= targets.is_empty() || {
+            let inner = transfer_targets(view, source, parts);
+
+            targets
+                .iter()
+                .all(|target| target.is_some_and(|target| inner.contains(&target)))
+        };
+
         contents
     }
+}
+
+/// Returns the blocks, loops and generators in an expression that a `yield` or a `break` can have as its target. Nothing
+/// outside a part has a target inside it.
+fn transfer_targets(
+    view: BoundUnitView<'_>,
+    source: BoundExpressionId,
+    parts: &HashSet<BoundExpressionId>,
+) -> HashSet<SyntaxAnchor> {
+    let mut targets = HashSet::new();
+    let mut nodes = view.nodes(source);
+
+    while let Some(node) = nodes.next() {
+        match node {
+            AnyBoundNodeId::Block(block) => {
+                let block = view.block(block).expect("a visited block is committed");
+
+                targets.insert(block.origin().source_anchor());
+            }
+            AnyBoundNodeId::Expression(id) if id != source && parts.contains(&id) => nodes.skip_children(),
+            AnyBoundNodeId::Expression(id) => {
+                targets.insert(match view.expression(id).expect("a visited expression is committed") {
+                    BoundExpression::Generator(generator) => generator.region(),
+                    bound => bound.origin().source_anchor(),
+                });
+            }
+            AnyBoundNodeId::Pattern(_) | AnyBoundNodeId::CallableBody(_) => {}
+        }
+    }
+
+    targets
 }

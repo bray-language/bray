@@ -81,6 +81,16 @@ impl CheckedLiteralValues {
         })
     }
 
+    /// Adds the values that other checks of the unit found.
+    pub(crate) fn with_parts<'parts>(self, parts: impl Iterator<Item = &'parts Self>) -> Self {
+        let mut entries = self.entries.to_vec();
+
+        entries.extend(parts.flat_map(|part| part.entries.iter().copied()));
+        entries.sort_unstable_by_key(|entry| entry.expression());
+
+        Self { entries: entries.into(), ..self }
+    }
+
     /// Returns the exact bound unit described by these values.
     pub const fn unit(&self) -> BoundUnitId {
         self.unit

@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use super::{
     BoundExpressionId, BoundUnit, BoundUnitId, BoundUnitKind, CheckedExpressionTypes, CheckedLiteralValues,
-    CheckedSemanticSelections, SelectedTraitView,
+    CheckedSemanticSelections, SelectedTraitView, SemanticSelectionEntry,
 };
 
 /// Expression semantics established together for one bound semantic unit.
@@ -35,6 +35,27 @@ impl CheckedExpressionSemantics {
         );
 
         Self { types, selections, literals }
+    }
+
+    /// Combines this snapshot of a part of a unit with those of the other parts.
+    pub fn with_parts(self, unit: &BoundUnit, parts: &[Self]) -> Self {
+        if parts.is_empty() {
+            return self;
+        }
+
+        Self {
+            types: self.types.with_parts(parts.iter().map(Self::types)),
+            selections: self.selections.with_parts(unit, parts.iter().map(Self::selections)),
+            literals: self.literals.with_parts(parts.iter().map(Self::literals)),
+        }
+    }
+
+    /// Adds the selections of expressions that have none.
+    pub fn with_selections(self, entries: Vec<SemanticSelectionEntry>) -> Self {
+        Self {
+            selections: self.selections.with_entries(entries),
+            ..self
+        }
     }
 
     /// Returns this snapshot with what each box needs that becomes a box of a trait view in its place.

@@ -121,6 +121,21 @@ impl CheckedExpressionTypes {
         }
     }
 
+    /// Adds the types that other checks of the unit found. An expression that several checks went through has the same
+    /// type in each of them.
+    pub(crate) fn with_parts<'types>(&'types self, parts: impl Iterator<Item = &'types Self> + Clone) -> Self {
+        let all = || std::iter::once(self).chain(parts.clone());
+
+        let types = Self::new(self.unit, self.kind, all().flat_map(Self::entries))
+            .with_box_views(all().flat_map(|types| types.box_views.iter().copied()))
+            .with_flexible_callables(all().flat_map(|types| types.flexible_callables.iter().copied()));
+
+        Self {
+            callable_result_type: self.callable_result_type,
+            ..types
+        }
+    }
+
     /// Returns these expression types with the boxes that become boxes of trait views in their places, each with the
     /// type that its place gets.
     pub fn with_box_views(mut self, views: impl IntoIterator<Item = (BoundExpressionId, TypeId)>) -> Self {

@@ -30,7 +30,8 @@ impl CallRounds {
         let mut containers = HashMap::new();
         let mut open = Vec::new();
 
-        for event in request.walk() {
+        // Only a call needs to know what it contains, and the checks of many statements have none.
+        for event in (calls > 0).then(|| request.walk()).into_iter().flatten() {
             match event {
                 BoundWalkEvent::Enter(AnyBoundNodeId::Expression(expression)) => {
                     if let Some(container) = open.last() {
@@ -64,6 +65,10 @@ impl CallRounds {
     ) where
         C: CheckerRequestContext + ?Sized,
     {
+        if calls.is_empty() {
+            return;
+        }
+
         let last = self.types.replace(types.clone());
         let changed = last.map(|last| self.changed_expressions(&last, types));
 
