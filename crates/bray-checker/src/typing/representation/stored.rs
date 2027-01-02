@@ -7,6 +7,7 @@ use bray_diagnostics::{
 use bray_source::SourceSpan;
 use bray_symbols::{DeclaredTypeRepresentation, NamedTypeSymbolId, SemanticValueStore, TypeData, TypeId};
 
+use crate::representation::type_representation_for_context;
 use crate::{CheckerQueryError, CheckerRequestContext};
 
 /// Whether a type is a slice or a trait view, which has no fixed size.
@@ -30,11 +31,14 @@ where
 {
     let values = request.semantic_values();
 
-    find_stored_type(values, ty, |_, data| {
+    find_stored_type(values, ty, |ty, data| {
         Ok(match data {
             TypeData::Slice(_) => Some(DiagnosticStoredTypeProblem::Slice),
             TypeData::TraitView(_) => Some(DiagnosticStoredTypeProblem::TraitView),
-            TypeData::Named { definition: definition @ NamedTypeSymbolId::Struct(_), .. } => {
+            // A built-in type has no body either, but its size is known.
+            TypeData::Named { definition: definition @ NamedTypeSymbolId::Struct(_), .. }
+                if type_representation_for_context(request, ty).is_none() =>
+            {
                 let representation = request.declared_type_representation(*definition)?;
 
                 has_unknown_size(values, representation.value()).then_some(DiagnosticStoredTypeProblem::UnknownSize)
