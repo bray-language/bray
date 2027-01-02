@@ -1,4 +1,4 @@
-use hashbrown::{HashMap, HashSet};
+use hashbrown::HashSet;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -321,7 +321,7 @@ impl Graph {
         }
     }
 
-    /// Decides comparisons from the known ones, and finds the arguments that equal each other. Only looks at what the
+    /// Decides comparisons from the known ones, and finds the integers that equal each other. Only looks at what the
     /// facts since the last time can have changed.
     fn compare_new(&mut self) {
         self.compared = true;
@@ -353,7 +353,7 @@ impl Graph {
 
         // A fact about a value that many others depend on says something about each of them, but there are often only a
         // few open questions.
-        let affected = self.limits.affected(self.undecided.len() + self.arguments.len());
+        let affected = self.limits.affected(self.undecided.len());
 
         let mut decided = Vec::new();
 
@@ -363,14 +363,14 @@ impl Graph {
             }
         }
 
-        let equal = self.equal_arguments(seen.arguments, affected.as_ref());
+        let meetings = self.meetings(seen.integers);
 
         for literal in decided {
             self.establish(literal);
         }
 
-        for values in equal {
-            self.replace(&values);
+        for (pair, is_step) in meetings {
+            self.meet(pair, is_step);
         }
     }
 
@@ -400,12 +400,12 @@ impl Graph {
     fn learn_new(&mut self) -> Learned {
         let seen = self.seen;
 
-        self.steps.push((seen, self.limits.mark()));
+        self.steps.push((seen, self.limits.mark(), self.places.len()));
 
         self.seen = Compared {
             trail: self.trail.len(),
             nodes: self.nodes.len(),
-            arguments: self.arguments.len(),
+            integers: self.integers.len(),
             sums: self.terms.sums.len(),
         };
 
@@ -417,67 +417,8 @@ impl Graph {
         self.limits.learn(&self.terms, facts)
     }
 
-    /// Finds the arguments from `new` on, and those that the last facts can have changed, that equal another one.
-    fn equal_arguments(&mut self, new: usize, affected: Option<&HashSet<usize>>) -> Vec<[ExecutionCondition; 2]> {
-        let arguments = self.arguments.keys();
-
-        let mut changed = match affected {
-            Some(affected) => affected
-                .iter()
-                .filter_map(|sum| self.arguments_with.get(*sum))
-                .flatten()
-                .copied()
-                .collect::<HashSet<_>>(),
-            None => (0..new).collect(),
-        };
-
-        let limits = &mut self.limits;
-
-        changed.retain(|id| limits.may_meet(&arguments[*id].1));
-        changed.extend(new..arguments.len());
-
-        if changed.is_empty() {
-            return Vec::new();
-        }
-
-        let places = changed
-            .iter()
-            .map(|id| limits.meeting_term(&arguments[*id].1))
-            .collect::<HashSet<_>>();
-
-        let sums = places.iter().map(|place| place.sum).collect::<HashSet<_>>();
-
-        let mut equal = Vec::new();
-        let mut meeting = HashMap::<_, Vec<&(ExecutionCondition, _)>>::new();
-
-        for argument in arguments {
-            let (value, term) = argument;
-
-            // Only integers with a single value meet at the sum 0.
-            if !sums.contains(&limits.root(term.sum)) && !sums.contains(&0) {
-                continue;
-            }
-
-            let place = limits.meeting_term(term);
-
-            if !places.contains(&place) {
-                continue;
-            }
-
-            let others = meeting.entry(place).or_default();
-
-            match others.iter().find(|(_, other)| limits.equal(term, other)) {
-                Some((other, _)) if value != other => equal.push([value.clone(), other.clone()]),
-                Some(_) => {}
-                None => others.push(argument),
-            }
-        }
-
-        equal
-    }
-
     /// Lets the simpler of two equal values stand for both.
-    fn replace(&mut self, values: &[ExecutionCondition; 2]) {
+    pub(super) fn replace(&mut self, values: &[ExecutionCondition; 2]) {
         let [left, right] = values.each_ref().map(|value| {
             let mut value = value;
 

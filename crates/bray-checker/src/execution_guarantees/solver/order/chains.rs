@@ -8,6 +8,7 @@ use super::super::range::Range;
 use super::heights::Heights;
 use super::limits::{Limit, LimitByLevel};
 use super::links::{LinkChange, Links};
+use super::reach::{Side, Walk};
 use super::terms::Term;
 use super::ties::{TieMark, Ties};
 
@@ -22,14 +23,16 @@ pub(super) struct Chains {
     /// Sums that links show to differ by a constant, so that a long run of them has one range. Only the sum that the
     /// others are tied to has a current range and current links.
     ties: Ties,
+    /// Sums that links of any level show to differ by a constant. Unlike ties, they keep their own ranges and links.
+    equal: Ties,
     /// Values for which the links hold, when these limits go on from other ones.
     heights: Option<Heights>,
     /// Which sums links connect, as a sum that each one leads to.
     parents: Vec<usize>,
     /// The level, the end and the sum of each range that got smaller.
     pending: BTreeSet<(usize, usize, usize)>,
-    /// What the links say about the sums that a sum reaches in one direction.
-    routes: HashMap<(usize, bool), HashMap<usize, Limit>>,
+    /// What the links say about the sums that a sum reaches in one direction, as far as questions needed it.
+    routes: HashMap<(usize, usize), Walk>,
     changes: Vec<Change>,
 }
 
@@ -37,10 +40,12 @@ pub(super) struct Chains {
 #[derive(Clone)]
 enum Change {
     End(usize, usize, LimitByLevel),
-    Link(LinkChange),
+    /// A new or smaller limit between two sums.
+    Link([usize; 2], LinkChange),
     /// A sum that didn't lead to another one before.
     Parent(usize),
     Tie(usize, TieMark),
+    Equal(usize, TieMark),
     /// A link that was taken away from the sum on one of its sides.
     Detached(usize, usize),
     /// A sum that something depends on, by the sum that it is tied to.
@@ -53,6 +58,7 @@ impl Chains {
             ends: [Vec::new(), Vec::new()],
             links: Links::default(),
             ties: Ties::default(),
+            equal: Ties::default(),
             heights: None,
             parents: Vec::new(),
             pending: BTreeSet::new(),
@@ -80,6 +86,7 @@ impl Chains {
         self.parents.push(self.parents.len());
         self.links.add_sum();
         self.ties.add_sum();
+        self.equal.add_sum();
 
         for ends in &mut self.ends {
             ends.push(zero.clone());
@@ -95,12 +102,13 @@ impl Chains {
         for change in self.changes.drain(changes..).rev() {
             match change {
                 Change::End(end, sum, old) => self.ends[end][sum] = old,
-                Change::Link(change) => {
+                Change::Link(_, change) => {
                     self.links.undo(change);
                     self.routes.clear();
                 }
                 Change::Parent(sum) => self.parents[sum] = sum,
                 Change::Tie(sum, mark) => self.ties.undo_tie(sum, mark),
+                Change::Equal(sum, mark) => self.equal.undo_tie(sum, mark),
                 Change::Detached(link, side) => {
                     self.links.attach(link, side);
 
@@ -119,6 +127,7 @@ impl Chains {
         self.parents.truncate(sums);
         self.links.truncate(sums);
         self.ties.truncate(sums);
+        self.equal.truncate(sums);
 
         if let Some(heights) = &mut self.heights {
             heights.truncate(sums);
@@ -175,7 +184,7 @@ impl Chains {
             heights.add(left, right);
         }
 
-        self.changes.push(Change::Link(change));
+        self.changes.push(Change::Link([left, right], change));
         self.routes.clear();
 
         if left == right {
@@ -224,8 +233,99 @@ impl Chains {
 
         self.changes.push(Change::Tie(sum, self.ties.tie(sum, lead, offset.clone())));
         self.routes.clear();
+        self.make_equal(sum, lead, &offset);
         self.share_ends(sum, lead, &offset);
         self.share_links(sum, lead, &offset);
+    }
+
+    /// Returns what was added since there were this many changes. Each new or smaller limit is there with its two sides, and
+    /// each sum that was tied to another one is there twice.
+    pub(super) fn news(&self, changes: usize) -> impl Iterator<Item = [usize; 2]> {
+        self.changes[changes..].iter().filter_map(|change| match change {
+            Change::Link(pair, _) => Some(*pair),
+            Change::Tie(sum, _) => Some([*sum; 2]),
+            _ => None,
+        })
+    }
+
+    /// Returns sums that the news say something about apart from their ranges, and finds those that differ by a constant. Two
+    /// sums do when a chain leads from one to the other and back with nothing to spare. Only sums with a single value can
+    /// also be equal without being found here. The limits of all levels count, so every level has to be settled.
+    ///
+    /// Each pair of sums with a new limit has one of these sums on its side, because its shortest chain goes through a new
+    /// link and so through sums on both sides of it.
+    pub(super) fn learned(&mut self, news: BTreeSet<[usize; 2]>) -> HashSet<usize> {
+        let mut learned = HashSet::new();
+
+        for [left, right] in news {
+            if left == right {
+                learned.insert(left);
+            }
+
+            let [left, right] = [left, right].map(|sum| self.ties.lead(sum));
+
+            // The sum that was tied to the other one has its new limits from there.
+            if left == right {
+                continue;
+            }
+
+            let limit = self.link(left, right);
+
+            // Like a longer chain, it then says nothing that the ranges don't say.
+            if self.is_within_ranges(left, right, usize::MAX, &limit) {
+                continue;
+            }
+
+            let side = Side::smaller(self, [left, right]);
+
+            let equal = side.equal(self, &limit);
+
+            if !equal.is_empty() {
+                self.make_equal(left, right, &limit.offset);
+            }
+
+            for ([left, right], offset) in equal {
+                self.make_equal(left, right, &offset);
+            }
+
+            learned.extend(side.sums());
+        }
+
+        learned
+    }
+
+    /// Records that a sum exceeds another one by exactly `offset`.
+    fn make_equal(&mut self, sum: usize, other: usize, offset: &BigInt) {
+        let ((sum, sum_offset), (other, other_offset)) = (self.equal.of(sum), self.equal.of(other));
+
+        if sum == other {
+            return;
+        }
+
+        let offset = offset + other_offset - sum_offset;
+
+        let (sum, lead, offset) = if self.equal.members(sum).len() < self.equal.members(other).len() {
+            (sum, other, offset)
+        } else {
+            (other, sum, -offset)
+        };
+
+        self.changes.push(Change::Equal(sum, self.equal.tie(sum, lead, offset)));
+    }
+
+    /// Sums that differ by a constant at any level.
+    pub(super) const fn equal(&self) -> &Ties {
+        &self.equal
+    }
+
+    /// Returns the sums that became equal to others, apart from a constant, since there were this many changes.
+    pub(super) fn met(&self, changes: usize) -> impl Iterator<Item = usize> {
+        let changed = self.changes[changes..].iter().filter_map(|change| match change {
+            Change::Equal(sum, _) => Some(*sum),
+            _ => None,
+        });
+
+        changed.flat_map(|sum| self.equal.members(sum)).copied()
     }
 
     /// Gives a sum and the one that it was tied to the smaller of their ranges.
@@ -453,6 +553,10 @@ impl Chains {
         self.changes.push(Change::Use(lead));
     }
 
+    pub(super) const fn links(&self) -> &Links {
+        &self.links
+    }
+
     pub(super) const fn ties(&self) -> &Ties {
         &self.ties
     }
@@ -520,30 +624,6 @@ impl Chains {
         nearest.into_values().collect()
     }
 
-    /// Returns the sums that links connect these ones with in any direction, and the sums themselves, unless there are
-    /// more than `most`.
-    pub(super) fn all_connected(&self, sums: &HashSet<usize>, most: usize) -> Option<HashSet<usize>> {
-        let mut leads = sums.iter().map(|sum| self.ties.lead(*sum)).collect::<HashSet<_>>();
-        let mut pending = leads.iter().copied().collect::<Vec<_>>();
-        let mut sums = HashSet::new();
-
-        while let Some(sum) = pending.pop() {
-            sums.extend(self.ties.members(sum));
-
-            if sums.len() > most {
-                return None;
-            }
-
-            for (other, _) in [0, 1].into_iter().flat_map(|side| self.links.of(side, sum)) {
-                if leads.insert(other) {
-                    pending.push(other);
-                }
-            }
-        }
-
-        Some(sums)
-    }
-
     /// Whether `left` can exceed `right` by at most `limit`, as far as the links back say.
     pub(super) fn allows(&mut self, left: usize, right: usize, limit: &Limit) -> bool {
         if left == right {
@@ -584,47 +664,30 @@ impl Chains {
         Some(limit.moved(&offset))
     }
 
-    fn linked_leads(&mut self, left: usize, right: usize) -> Option<&Limit> {
+    fn linked_leads(&mut self, left: usize, right: usize) -> Option<Limit> {
         if !self.links.has(0, left) || !self.links.has(1, right) || self.root(left) != self.root(right) {
             return None;
         }
 
-        // Older sums are compared with more others, so their chains answer more questions.
-        let is_reversed = right < left;
+        let keys = [(left, 0), (right, 1)];
 
-        let (first, last) = if is_reversed {
-            (right, left)
-        } else {
-            (left, right)
-        };
+        let [mut walk, mut other] = keys.map(|key| {
+            let walk = self.routes.remove(&key);
 
-        self.routes
-            .entry((first, is_reversed))
-            .or_insert_with(|| {
-                let mut reached = HashMap::<usize, Limit>::new();
-                let mut pending = VecDeque::from([(first, Limit::new(BigInt::ZERO))]);
+            (key, walk.unwrap_or_else(|| Walk::new(key.0, key.1)))
+        });
 
-                while let Some((from, start)) = pending.pop_front() {
-                    if from != first && reached.get(&from).is_some_and(|reached| *reached != start) {
-                        continue;
-                    }
+        // Often many sums are linked with one of the two and few with the other one, whose walk ends soon.
+        while walk.1.follow_next(&self.links, other.0.0, |_, _| true) {
+            std::mem::swap(&mut walk, &mut other);
+        }
 
-                    for (to, limit) in self.links.last(usize::from(is_reversed), from) {
-                        let candidate = start.plus(limit);
+        let limit = walk.1.limits().get(&other.0.0).cloned();
 
-                        if reached.get(&to).is_none_or(|known| candidate < *known) {
-                            if to != first {
-                                pending.push_back((to, candidate.clone()));
-                            }
+        // What the other walk found so far spares later questions the work.
+        self.routes.extend([walk, other]);
 
-                            reached.insert(to, candidate);
-                        }
-                    }
-                }
-
-                reached
-            })
-            .get(&last)
+        limit
     }
 
     /// The range of a term from a level on.
@@ -656,5 +719,170 @@ fn signed(end: usize, offset: BigInt) -> BigInt {
         offset
     } else {
         -offset
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use hashbrown::HashMap;
+    use num_bigint::BigInt;
+
+    use super::super::super::range::Range;
+    use super::{Chains, Limit, Term};
+
+    const SUMS: usize = 7;
+
+    /// A small number that looks random.
+    fn next(state: &mut u64, choices: u64) -> usize {
+        *state = state.wrapping_mul(0x5851_f42d_4c95_7f2d).wrapping_add(1);
+
+        usize::try_from((*state >> 33) % choices).expect("the number is small")
+    }
+
+    /// Adds links that hold for some numbers, so that they never contradict each other. Half of them leave no room. Checks
+    /// that the sums that learned something are on one side of each pair with a new limit.
+    fn add_links(chains: &mut Chains, count: usize, state: &mut u64) {
+        let before = chains.changes();
+        let known = limits(chains);
+
+        for _ in 0..count {
+            let [left, right] = [(); 2].map(|()| 1 + next(state, SUMS as u64));
+
+            let (level, room) = (next(state, 2), next(state, 4).saturating_sub(1));
+
+            if left == right {
+                continue;
+            }
+
+            let value = |sum: usize| BigInt::from(sum * sum % 5);
+
+            chains.add(left, right, level, &Limit::new(value(left) - value(right) + room));
+            chains.tie(left, right);
+        }
+
+        for level in 0..2 {
+            assert!(chains.settle(level).is_some(), "the links hold for some numbers");
+        }
+
+        let learned = chains.learned(chains.news(before).collect());
+
+        for ((pair, known), (_, limit)) in known.iter().zip(limits(chains)) {
+            let is_found = pair
+                .iter()
+                .any(|sum| chains.ties().path(*sum).any(|sum| learned.contains(&sum)));
+
+            // Smaller ranges say more about every pair of sums.
+            let is_range = limit
+                .as_ref()
+                .is_some_and(|limit| chains.is_within_ranges(pair[0], pair[1], usize::MAX, limit));
+
+            assert!(is_found || *known == limit || is_range, "{pair:?}: {known:?} and {limit:?}");
+        }
+    }
+
+    /// Checks that the walks find the same limits as trying each sum as a stop between each two others.
+    fn assert_walks_find_every_chain(chains: &mut Chains) {
+        let mut shortest = (1..=SUMS)
+            .flat_map(|sum| {
+                chains
+                    .links()
+                    .last(0, sum)
+                    .map(move |(other, limit)| ((sum, other), limit.clone()))
+            })
+            .collect::<HashMap<_, _>>();
+
+        for stop in 1..=SUMS {
+            for left in 1..=SUMS {
+                for right in 1..=SUMS {
+                    let (Some(start), Some(end)) = (shortest.get(&(left, stop)), shortest.get(&(stop, right))) else {
+                        continue;
+                    };
+
+                    let limit = start.plus(end);
+
+                    if shortest.get(&(left, right)).is_none_or(|known| limit < *known) {
+                        shortest.insert((left, right), limit);
+                    }
+                }
+            }
+        }
+
+        // The questions share the walks, so later ones go on with what earlier ones found.
+        for left in 1..=SUMS {
+            for right in 1..=SUMS {
+                if left != right && [left, right].iter().all(|sum| chains.ties().lead(*sum) == *sum) {
+                    assert_eq!(chains.linked(left, right), shortest.get(&(left, right)).cloned());
+                }
+            }
+        }
+    }
+
+    /// The limit between each two sums.
+    fn limits(chains: &mut Chains) -> Vec<([usize; 2], Option<Limit>)> {
+        let pairs = (1..=SUMS).flat_map(|left| (1..=SUMS).map(move |right| [left, right]));
+
+        pairs
+            .filter(|[left, right]| left != right)
+            .map(|[left, right]| ([left, right], chains.between(left, right)))
+            .collect()
+    }
+
+    #[test]
+    fn sums_that_differ_by_a_constant_are_found() {
+        for seed in 0..500 {
+            let mut state = seed;
+            let mut chains = Chains::new();
+
+            for sum in 0..=SUMS {
+                chains.add_sum();
+
+                // Sums with and without a range have the same rules.
+                if sum % 2 == 1 {
+                    chains.add_range(sum, 0, &Range::new(BigInt::from(0), BigInt::from(5)));
+                }
+            }
+
+            let check = |chains: &mut Chains| {
+                assert_walks_find_every_chain(chains);
+
+                for ([left, right], limit) in limits(chains) {
+                    let expected = match (limit, chains.between(right, left)) {
+                        (Some(limit), Some(back)) if limit.plus(&back) == Limit::new(BigInt::ZERO) => {
+                            Some(limit.offset)
+                        }
+                        _ => None,
+                    };
+
+                    let ((sum, offset), (other, other_offset)) = (chains.equal().of(left), chains.equal().of(right));
+
+                    let found = (sum == other).then(|| offset - other_offset);
+
+                    let is_fixed = [left, right].into_iter().all(|sum| {
+                        let range = chains.range(&Term { sum, constant: BigInt::ZERO }, usize::MAX);
+
+                        range.minimum.is_some() && range.minimum == range.maximum
+                    });
+
+                    assert!(
+                        found == expected || is_fixed,
+                        "{seed}: {left} and {right}, {found:?}, {expected:?}"
+                    );
+                }
+            };
+
+            add_links(&mut chains, 5, &mut state);
+            check(&mut chains);
+
+            let before = chains.changes();
+
+            add_links(&mut chains, 4, &mut state);
+            check(&mut chains);
+
+            chains.undo(before, SUMS + 1);
+            check(&mut chains);
+
+            add_links(&mut chains, 6, &mut state);
+            check(&mut chains);
+        }
     }
 }

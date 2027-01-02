@@ -41,8 +41,10 @@ pub(in crate::execution_guarantees::solver) struct Limits {
     pub(super) linked: Vec<(usize, usize)>,
     /// Whether there are new links since then.
     pub(super) is_linked: bool,
-    /// One side of each new link, and then the sum that stands for all sums that links connect with it.
+    /// Sums that the new links say something about. Each sum stands for those that are tied to it.
     pub(super) touched: HashSet<usize>,
+    /// The sums that differ by a constant from more sums than at the last question.
+    pub(super) met: HashSet<usize>,
     pub(super) changes: Vec<Change>,
     /// Outlives the limits, because it doesn't depend on them. The same ranges come up at most points of a body.
     ranges: HashMap<(BoundOperator, Vec<Range>), Option<Range>>,
@@ -101,6 +103,7 @@ impl Limits {
             linked: Vec::new(),
             is_linked: false,
             touched: HashSet::new(),
+            met: HashSet::new(),
             changes: Vec::new(),
             ranges: HashMap::new(),
             #[cfg(test)]
@@ -171,6 +174,7 @@ impl Limits {
         self.narrowed.clear();
         self.is_linked = false;
         self.touched.clear();
+        self.met.clear();
     }
 
     /// Adds new sums and facts with everything that follows from them.
@@ -183,7 +187,9 @@ impl Limits {
         self.linked.clear();
         self.is_linked = false;
         self.touched.clear();
+        self.met.clear();
 
+        let before = self.mark();
         let first = self.users.len();
 
         for sum in first..terms.sums.len() {
@@ -219,7 +225,18 @@ impl Limits {
             return Learned::Impossible;
         }
 
-        self.touched = self.touched.iter().map(|sum| self.combined().root(*sum)).collect();
+        // The first pair of sums lets the combined limits go on from the known ones, with what these just learned.
+        let (known, combined) = match (&self.shifted, before.shifted) {
+            (Some(_), Some(shifted)) => (None, shifted),
+            (Some(_), None) => (Some(before.known), 0),
+            (None, _) => (None, before.known),
+        };
+
+        let known = known.into_iter().flat_map(|changes| self.known.news(changes));
+        let news = known.chain(self.combined().news(combined)).collect();
+
+        self.touched = self.combined_mut().learned(news);
+        self.met = self.combined().met(combined).collect();
 
         Learned::Possible
     }
@@ -339,14 +356,12 @@ impl Limits {
         if self.known.add(left, right, 0, limit) {
             self.linked.push((left, right));
             self.is_linked = true;
-            self.touched.insert(left);
         }
 
         if let Some(shifted) = &mut self.shifted
             && shifted.add(left, right, 0, limit)
         {
             self.is_linked = true;
-            self.touched.insert(left);
         }
     }
 

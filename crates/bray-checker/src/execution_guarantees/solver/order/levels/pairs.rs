@@ -227,7 +227,6 @@ impl Limits {
         {
             shifted.tie(left, right);
             self.is_linked = true;
-            self.touched.insert(left);
         }
     }
 
