@@ -51,10 +51,10 @@ impl CompilationOptions {
         self
     }
 
-    /// Returns these options for a compilation that makes only development builds and exports no package interface.
+    /// Returns these options for a compilation that makes only development builds.
     ///
-    /// It leaves out analysis that costs more than such a build gains from it. Consumers of an interface can make other
-    /// builds.
+    /// It leaves out analysis that costs more than such a build gains from it. The bodies that it exports keep the same
+    /// checks as its own code.
     pub fn for_development(mut self) -> Self {
         self.is_for_development = true;
 

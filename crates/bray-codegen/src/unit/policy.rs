@@ -179,7 +179,6 @@ pub struct CodegenPartitionPolicy {
     upper_bound: CodegenWork,
     call_group_bound: CodegenWork,
     copied_path_bound: CodegenWork,
-    least_copied_work: CodegenWork,
 }
 
 impl CodegenPartitionPolicy {
@@ -196,14 +195,14 @@ impl CodegenPartitionPolicy {
         upper_bound: CodegenWork::new(8_192),
         call_group_bound: CodegenWork::new(8_192),
         copied_path_bound: CodegenWork::new(0),
-        least_copied_work: CodegenWork::new(0),
     };
 
     /// Policy for native compilation that the backend optimizes. It copies small functions into units that call them.
     pub const NATIVE_OPTIMIZED: Self = Self {
         identity: 3,
         revision: 4,
-        // The element access of a list has a path of 111.
+        // This only chooses between inlining a function before and during link-time optimization. The element access of
+        // a list has a path of 111.
         copied_path_bound: CodegenWork::new(130),
         ..Self::NATIVE_BALANCED
     };
@@ -219,15 +218,15 @@ impl CodegenPartitionPolicy {
         // Whoever needs a caller needs the functions that only it calls, so these may exceed the unit bound.
         call_group_bound: CodegenWork::new(4_096),
         copied_path_bound: CodegenWork::new(0),
-        least_copied_work: CodegenWork::new(0),
     };
 
     /// Publishes the same groups for a library that the backend optimizes.
     ///
     /// The units are small and a product can link them as they are, so nothing else inlines the calls between them.
     pub const OPTIMIZED_LIBRARY_PUBLICATION: Self = Self {
+        // This only chooses between inlining a function and calling it. The gain for the standard library and the
+        // runtime ends at about 512 for one function, and the bound leaves room for what that function calls.
         copied_path_bound: CodegenWork::new(1_000),
-        least_copied_work: CodegenWork::new(16_384),
         ..Self::NATIVE_LIBRARY_PUBLICATION
     };
 
@@ -264,7 +263,6 @@ impl CodegenPartitionPolicy {
             upper_bound,
             call_group_bound: upper_bound,
             copied_path_bound: CodegenWork::new(0),
-            least_copied_work: CodegenWork::new(0),
         })
     }
 
@@ -303,20 +301,9 @@ impl CodegenPartitionPolicy {
         self.call_group_bound
     }
 
-    /// Returns the most work on the expected path of a definition that every calling unit may get a copy of.
+    /// Returns the most work on the expected path from a unit through the definitions that it gets copies of.
     pub(super) const fn copied_path_bound(self) -> CodegenWork {
         self.copied_path_bound
-    }
-
-    /// Returns the most work that all copied definitions together may add to a unit with work of its own.
-    pub(super) const fn copied_work_bound(self, own: CodegenWork) -> CodegenWork {
-        let half = own.units() / 2;
-
-        if half > self.least_copied_work.units() {
-            CodegenWork::new(half)
-        } else {
-            self.least_copied_work
-        }
     }
 
     pub(super) fn estimate(self, instance: &CodegenInstance) -> CodegenWork {

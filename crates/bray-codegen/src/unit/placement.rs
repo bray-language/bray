@@ -23,11 +23,11 @@ pub(super) fn unit_placements(
     graph: &PartitionGraph<'_>,
     memberships: &[Vec<usize>],
 ) -> Vec<Vec<(usize, CodegenPlacement)>> {
-    let small = small_definitions(graph);
+    let copied_paths = copied_paths(graph);
 
     let copies: Vec<_> = memberships
         .iter()
-        .map(|members| copied_definitions(graph, &small, members))
+        .map(|members| copied_definitions(graph, &copied_paths, members))
         .collect();
 
     // The unit whose definitions are the only ones that refer to a definition.
@@ -67,8 +67,8 @@ pub(super) fn unit_placements(
         .collect()
 }
 
-/// Returns for each definition whether every unit that calls it may get its own copy.
-fn small_definitions(graph: &PartitionGraph<'_>) -> Vec<bool> {
+/// Returns the work on the expected path of each definition that units may get copies of.
+fn copied_paths(graph: &PartitionGraph<'_>) -> Vec<Option<CodegenWork>> {
     let bound = graph.policy.copied_path_bound();
 
     graph
@@ -76,42 +76,46 @@ fn small_definitions(graph: &PartitionGraph<'_>) -> Vec<bool> {
         .iter()
         .enumerate()
         .map(|(definition, instance)| {
-            bound.units() > 0
-                && may_be_copied(graph, definition)
-                && CodegenWork::of_expected_path(instance.mir()) <= bound
+            (bound.units() > 0 && may_be_copied(graph, definition))
+                .then(|| CodegenWork::of_expected_path(instance.mir()))
+                .filter(|path| *path <= bound)
         })
         .collect()
 }
 
-/// Selects the small definitions that a unit calls and that it gets its own copy of.
+/// Selects the definitions that a unit calls, directly or through other copies, and that it gets its own copy of.
 ///
-/// The nearest ones come first, until all of them together reach the bound of the policy.
-fn copied_definitions(graph: &PartitionGraph<'_>, small: &[bool], members: &[usize]) -> Vec<usize> {
-    let own = members
-        .iter()
-        .fold(CodegenWork::new(0), |work, &member| work.saturating_add(graph.work[member]));
-
-    let mut remaining = graph.policy.copied_work_bound(own).units();
+/// The backend inlines from the innermost call outwards, and a function that has become large stays a call. So the
+/// bound applies to the path of all copies between the unit and a definition together. That also keeps the copies of a
+/// unit independent of the size of the program.
+fn copied_definitions(
+    graph: &PartitionGraph<'_>,
+    copied_paths: &[Option<CodegenWork>],
+    members: &[usize],
+) -> Vec<usize> {
+    let bound = graph.policy.copied_path_bound();
     let mut present: BTreeSet<_> = members.iter().copied().collect();
     let mut copies = Vec::new();
-    let mut callers = members.to_vec();
+    let mut pending = BTreeSet::new();
 
-    while !callers.is_empty() {
-        let mut added = Vec::new();
+    let add_callees = |caller: usize, path: CodegenWork, pending: &mut BTreeSet<_>| {
+        pending.extend(graph.dependencies[caller].iter().filter_map(|&(_, callee)| {
+            let path = path.saturating_add(copied_paths[callee]?);
 
-        for &(_, callee) in callers.iter().flat_map(|&caller| &graph.dependencies[caller]) {
-            let work = graph.work[callee];
+            (path <= bound).then_some((path, callee))
+        }));
+    };
 
-            if !small[callee] || work.units() > remaining || !present.insert(callee) {
-                continue;
-            }
+    for &member in members {
+        add_callees(member, CodegenWork::new(0), &mut pending);
+    }
 
-            remaining -= work.units();
-            added.push(callee);
+    // The shortest path to a definition comes first, so its callees are reached on their shortest path too.
+    while let Some((path, definition)) = pending.pop_first() {
+        if present.insert(definition) {
+            copies.push(definition);
+            add_callees(definition, path, &mut pending);
         }
-
-        copies.extend_from_slice(&added);
-        callers = added;
     }
 
     copies
@@ -308,12 +312,58 @@ mod tests {
 
         assert!(CodegenWork::of_body(callee.mir()) > OPTIMIZED.copied_path_bound());
 
-        // A unit only gets copies of up to half its own work.
-        let callers: [_; 20] = std::array::from_fn(|index| instance(index as u32 + 2, &[&callee]));
-        let roots = callers.each_ref();
-        let units = placements(OPTIMIZED, CodegenLinkage::LinkOnce, &roots, &[&roots, &[&callee]]);
+        let caller = instance(2, &[&callee]);
+        let units = placements(OPTIMIZED, CodegenLinkage::LinkOnce, &[&caller], &[&[&caller], &[&callee]]);
 
         assert_eq!(units[0][callee.key()], CodegenPlacement::Copy);
+    }
+
+    #[test]
+    fn the_copies_between_a_unit_and_a_function_share_one_bound() {
+        let innermost = instance(1, &[]);
+        let path = CodegenWork::of_expected_path(innermost.mir()).units();
+
+        let chain = (2..60).fold(vec![innermost], |mut chain, ordinal| {
+            let caller = instance(ordinal, &[chain.last().expect("the chain starts with a function")]);
+
+            chain.push(caller);
+
+            chain
+        });
+
+        let (caller, callees) = chain.split_last().expect("the chain has functions");
+
+        let others: Vec<_> = callees.iter().collect();
+        let units = placements(OPTIMIZED, CodegenLinkage::LinkOnce, &[caller], &[&[caller], &others]);
+
+        let copied: Vec<_> = callees.iter().rev().map(|callee| units[0].contains_key(callee.key())).collect();
+
+        let reached = usize::try_from(OPTIMIZED.copied_path_bound().units() / path).expect("the bound is small");
+
+        assert!(copied[..reached].iter().all(|copied| *copied));
+        assert!(copied[reached..].iter().all(|copied| !copied));
+    }
+
+    #[test]
+    fn a_function_is_copied_when_its_shortest_path_fits() {
+        let shared = instance(1, &[]);
+        let path = CodegenWork::of_expected_path(shared.mir()).units();
+        let steps = u32::try_from(OPTIMIZED.copied_path_bound().units() / path).expect("the bound is small");
+
+        let detour = (2..2 + steps).fold(vec![instance(100, &[&shared])], |mut detour, ordinal| {
+            let caller = instance(ordinal, &[detour.last().expect("the detour starts with a function")]);
+
+            detour.push(caller);
+
+            detour
+        });
+
+        let outermost = detour.last().expect("the detour has functions");
+        let caller = instance(200, &[outermost, &shared]);
+        let others: Vec<_> = detour.iter().chain([&shared]).collect();
+        let units = placements(OPTIMIZED, CodegenLinkage::LinkOnce, &[&caller], &[&[&caller], &others]);
+
+        assert_eq!(units[0][shared.key()], CodegenPlacement::Copy);
     }
 
     /// Returns a body that returns when its call succeeds, and otherwise runs many blocks before it forwards the panic.

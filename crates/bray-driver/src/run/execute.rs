@@ -481,7 +481,7 @@ pub(super) fn compilation_request(
 
     let mut compilation_options = options.compilation_options();
 
-    if build == Some(BuildConfiguration::Development) && !export_interface {
+    if build == Some(BuildConfiguration::Development) {
         compilation_options = compilation_options.for_development();
     }
 
