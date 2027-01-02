@@ -193,7 +193,7 @@ fn is_not_negative(condition: &DiagnosticCondition) -> bool {
     matches!(
         condition,
         DiagnosticCondition::Operation { operation: DiagnosticConstantOperation::GreaterEqual, operands }
-            if matches!(&operands[1], DiagnosticCondition::Literal(limit) if limit.to_string() == "0")
+            if matches!(&operands[1], DiagnosticCondition::Literal(limit) if *limit == "0")
     )
 }
 
