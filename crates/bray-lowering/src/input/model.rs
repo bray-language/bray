@@ -525,12 +525,17 @@ impl<'unit> LoweringInput<'unit> {
 
     /// Adds the address of the value in each temporary storage that lives as long as the program.
     pub fn with_lasting_constants(mut self, constants: &'unit [(StorageIdentityId, MirOperand)]) -> Self {
+        assert!(
+            constants.is_sorted_by_key(|(storage, _)| *storage),
+            "lasting constants are ordered by their storage"
+        );
+
         self.lasting_constants = constants;
 
         self
     }
 
-    /// Returns the address of the value in a temporary storage that lives as long as the program.
+    /// Returns the address of the value in a storage that lives as long as the program.
     pub(crate) fn lasting_constant(&self, storage: StorageIdentityId) -> Option<&MirOperand> {
         self.lasting_constants
             .binary_search_by_key(&storage, |(storage, _)| *storage)

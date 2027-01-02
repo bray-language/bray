@@ -201,6 +201,7 @@ func take(pos values: [Plain; 2]) -> i32 { return values[0].x; }
 
 func reads(pos index: usize) -> i32 { let values: [i32; 3] = [1, LIMIT, 3]; return values[index]; }
 func lends(pos index: usize) -> usize { let values: [string; 2] = ["one", "two"]; return length(&values[index]); }
+func two(pos index: usize) -> i32 { let a: [i32; 2] = [1, 2]; let b: [i32; 2] = [3, 4]; return a[index] + b[index]; }
 func copies() -> string { let values: [(i32, string); 2] = [(1, "one"), (2, "two")]; return values[1].1; }
 func generic<const N: usize>() -> usize { let values: [usize; 2] = [N, 3]; return values[0]; }
 
@@ -219,6 +220,7 @@ func repeats(pos index: usize) -> i32 { let values: [i32; 3] = [LIMIT; 3]; retur
     let expected = [
         ("reads", false),
         ("lends", false),
+        ("two", false),
         ("copies", false),
         ("generic", false),
         ("changes", true),
