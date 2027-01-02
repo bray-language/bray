@@ -311,11 +311,11 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
 
         let viewed = viewed_trait(&binding, *application)?;
 
-        let slot = viewed
-            .methods
-            .iter()
-            .position(|method| method.member == member)
-            .expect("a view has a slot for each method of its trait");
+        // A view also implements other traits, for example through an implementation for every type. The table of the
+        // view has only the methods of its own trait.
+        let Some(slot) = viewed.methods.iter().position(|method| method.member == member) else {
+            return Ok(None);
+        };
 
         if let Some(provider) = provider {
             let (_, parameter) = self.default_parameter(provider)?;

@@ -814,6 +814,8 @@ fn a_call_that_misses_a_constant_condition_names_it() {
             "app.are_equal<i32, bool>()",
         ),
         ("func caller<T>(pos value: &T) { _ = check<bool>(value); }", "app.holds<T>()"),
+        ("func caller() { _ = sized<2, 0>(); }", "(N > 3)"),
+        ("func caller() { _ = sized<4, 1>(); }", "(M == 0)"),
     ] {
         let compilation = compilation(&format!(
             "module app; \
@@ -821,6 +823,7 @@ fn a_call_that_misses_a_constant_condition_names_it() {
              const func are_equal<Left, Right>() -> bool {{ return false; }} \
              func check<Target, Source>(pos value: &Source) -> bool \
                  with(holds<Source>(), are_equal<Source, Target>()) {{ return true; }} \
+             func sized<const N: usize, const M: usize>() -> usize with(N > 3, M == 0) {{ return N; }} \
              {caller}"
         ));
 

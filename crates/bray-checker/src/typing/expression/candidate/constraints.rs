@@ -157,7 +157,12 @@ pub(super) enum CandidateRejection {
         expected: TypeId,
     },
     /// The generic arguments of the call don't meet this condition of the candidate.
-    UnmetCondition(ConstantTermId),
+    UnmetCondition {
+        /// The condition for the generic arguments of the call.
+        condition: ConstantTermId,
+        /// The condition as the candidate declares it.
+        declared: ConstantTermId,
+    },
     /// The arguments of the call don't decide the generic arguments that it leaves out.
     GenericArguments(InferenceFailure),
 }
@@ -262,7 +267,14 @@ where
                     continue;
                 }
 
-                return Ok(predicate.condition().map(CandidateRejection::UnmetCondition));
+                let CheckedConstraintKind::Predicate(declared) = required.kind() else {
+                    unreachable!("generic arguments don't change the kind of a constraint");
+                };
+
+                return Ok(predicate
+                    .condition()
+                    .zip(declared.condition())
+                    .map(|(condition, declared)| CandidateRejection::UnmetCondition { condition, declared }));
             }
             CheckedConstraintKind::Condition { .. } => unreachable!("type conditions were left out"),
         };

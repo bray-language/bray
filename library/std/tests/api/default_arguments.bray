@@ -145,3 +145,54 @@ func a_condition_of_a_generic_function_calls_the_default_body_of_a_trait()
 
     assert(small matches .Error(_));
 }
+
+trait Shape
+{
+    const func size() -> usize
+        executes(pure, total);
+}
+
+impl NumberShape = i32(Shape)
+{
+    const func size() -> usize
+        executes(pure, total)
+    {
+        return 4;
+    }
+}
+
+trait Limited
+{
+    const func is_within(pos limit: usize, offset: usize = 1) -> bool
+        executes(pure, total)
+    {
+        return limit > offset;
+    }
+}
+
+impl EveryLimited = T(Limited) {}
+
+func is_accepted<T>(pos value: &T, pos limit: usize) -> bool
+    requires(assert(value.is_within(limit), "the limit is too low"))
+{
+    return true;
+}
+
+@test
+func a_condition_calls_a_function_of_another_trait_on_a_view()
+{
+    let number: i32 = 4;
+    let shape: &view Shape = &number;
+
+    std.testing.assert_equal(&shape.size(), &4);
+
+    assert(is_accepted<view Shape>(shape, 2));
+
+    assert(
+        (catch
+        {
+            yield is_accepted<view Shape>(shape, 1);
+        }
+        ) matches .Error(_)
+    );
+}
