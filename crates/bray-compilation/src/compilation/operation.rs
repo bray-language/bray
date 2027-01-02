@@ -21,7 +21,7 @@ pub(super) use constraint::{
     declaration_placement_constraints, enclosing_generic_constraints, placement_constraints, unit_generic_constraints,
 };
 pub(super) use model::{OperationSite, OperationSubject, SemanticResolution};
-pub(super) use query::{is_operation, selection_type_input, trait_view_borrows};
+pub(super) use query::{FoundMembers, is_operation, selection_type_input, trait_view_borrows};
 pub(super) use signature::substitute_callable_self;
 pub(super) use storage::{constrained_storage_callable, raw_place_callable, selected_storage_callable};
 pub(super) use trait_view::{trait_declaration, view_member};
