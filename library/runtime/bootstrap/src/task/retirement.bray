@@ -7,28 +7,12 @@ using core.target;
 using internal core.memory;
 using std.sync;
 using internal std.sync.spin_lock;
-using internal bray.runtime.bootstrap.domain;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.execution;
 using internal bray.runtime.bootstrap.host.product;
 
 trusted internal predicate released(owner: &Reference);
-
-trusted internal func recycling_access(pos owner: &Reference) -> bray.runtime.bootstrap.host.HostLease
-    requires(trusted released(owner = owner))
-    ensures(
-        trusted released(owner = owner),
-        trusted bray.runtime.bootstrap.host.host_access_live(owner = &result.acquisition)
-    )
-    borrows(
-        &bray.runtime.bootstrap.domain.BINDING,
-        &bray.runtime.bootstrap.host.HOST_OWNER,
-        &bray.runtime.bootstrap.host.SYNCHRONIZATION
-    )
-{
-    return bray.runtime.bootstrap.host.host_access();
-}
 
 // Ends references under the lock of the cell. True means that they were the last ones.
 trusted internal func end_references(pos owner: &Reference, pos control: &mut Control, count: usize) -> bool
@@ -69,162 +53,66 @@ trusted internal func recycle(pos reference: Reference)
     requires(trusted released(owner = &reference), trusted bray.runtime.bootstrap.host.product.native_host())
     uses(intrinsic)
 {
-    // Move the initialized lock out before publishing this slot for reuse.
-    // Its ordinary destruction happens after the resident acquisition retires.
-    let retired =
-    {
-        let lease = trusted recycling_access(&reference);
-
-        if !lease.active
-        {
-            trusted core.target.abort();
-        }
-
-        yield trusted take_released(&lease, reference);
-    };
-
-    trusted dispose_retired_cell(retired);
-}
-
-// Extraction owns every resource needed to finish retirement after unlocking.
-internal struct RetiredCell
-{
-    control: std.sync.SpinLock<Control>;
-    execution: bray.runtime.bootstrap.execution.Reference;
-}
-
-internal predicate retired_cell(owner: &RetiredCell) = std.sync.spin_lock.valid(&owner.control.instance) &&
-    bray.runtime.bootstrap.execution.retained(owner = &owner.execution) && bray.runtime.bootstrap.execution.pinned(
-    owner = &owner.execution
-);
-
-internal predicate optional_retired_cell(owner: &(RetiredCell?)) = owner matches none || retired_cell(
-    owner = present_retired_cell(owner)
-);
-
-internal const func present_retired_cell(pos owner: &(RetiredCell?)) -> &RetiredCell
-    requires(owner matches ?_)
-    executes(pure, total)
-{
-    return match owner
-    {
-        case ?value { yield &value; }
-        case none { panic("missing retired task cell"); }
-    };
-}
-
-trusted internal func dispose_retired_cell(pos owner: RetiredCell)
-    requires(trusted retired_cell(owner = &owner))
-{
-    {
-        _ = owner.control;
-    }
-
-    let entered = trusted lambda()
-        ensures(
-            trusted bray.runtime.bootstrap.entry.native_entry(),
-            trusted bray.runtime.bootstrap.host.product.native_host(),
-            trusted bray.runtime.bootstrap.pool.protocol_access()
-        )
-        executes(pure, total) {};
-
-    entered();
-
-    trusted bray.runtime.bootstrap.execution.release_pin(owner.execution);
-}
-
-trusted internal func dispose_optional_retired_cell(pos owner: RetiredCell?)
-    requires(trusted optional_retired_cell(owner = &owner))
-{
-    match consume owner
-    {
-        case ?retired { trusted dispose_retired_cell(retired); }
-        case none {}
-    }
-}
-
-// The final-reference protocol and resident lease authorize one physical take.
-// Return the independently owned resources before making the row reusable.
-trusted internal func take_retired_cell(
-    pos reference: Reference,
-    pos lease: &bray.runtime.bootstrap.host.HostLease
-) -> (usize, RetiredCell)
-    requires(
-        trusted released(owner = &reference),
-        lease.active,
-        trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition)
-    )
-    ensures(trusted retired_cell(owner = &result.1))
-    borrows(reference.pointer.address.*)
-    uses(raw_memory, unchecked_init, intrinsic)
-{
     let slot = trusted released_slot(&reference);
 
-    if slot.control matches none || slot.registration matches ?_
+    if slot.registration matches ?_
     {
         trusted core.target.abort();
     }
 
-    let identity = slot.identity;
+    trusted end_event(&slot.*);
 
-    let initialized = trusted lambda(
-        pos retiring: &Reference,
-        pos resident: &bray.runtime.bootstrap.host.HostLease,
-        pos execution_storage: DataPointer<bray.runtime.bootstrap.execution.Reference>,
-        pos control_storage: &Uninit<std.sync.SpinLock<Control>>
-    )
-        requires(
-            trusted released(owner = retiring),
-            resident.active,
-            trusted bray.runtime.bootstrap.host.host_access_live(owner = &resident.acquisition)
-        )
-        ensures(
-            trusted core.memory.valid_read<bray.runtime.bootstrap.execution.Reference>(
-                pointer = execution_storage,
-                count = 1
-            ),
-            trusted core.memory.aligned_for<bray.runtime.bootstrap.execution.Reference>(pointer = execution_storage),
-            trusted core.memory.initialized_as<bray.runtime.bootstrap.execution.Reference>(pointer = execution_storage),
-            trusted core.memory.uninit_initialized<std.sync.SpinLock<Control>>(storage = control_storage)
-        )
+    let index = (slot.identity & 0xffffffff).truncate_to<usize>();
+
+    slot.identity = slot.identity.wrapping_add(1 << 32);
+    core.atomic.store<usize, 0>(&slot.cancellation, 0);
+    core.atomic.store<usize, 0>(&slot.waiting, 0);
+    core.atomic.store<usize, 0>(&slot.root, 0);
+    core.atomic.store<u32, 0>(&slot.failed, 0);
+    core.atomic.store<usize, 0>(&slot.event, 0);
+
+    // The cell still counts as used, so the arena pins the execution.
+    let pinned = trusted lambda(pos execution: &bray.runtime.bootstrap.execution.Reference)
+        ensures(trusted bray.runtime.bootstrap.execution.retained(owner = execution))
         executes(pure, total) {};
 
-    let retired: RetiredCell = match &mut slot.control
+    pinned(&slot.execution);
+
+    let unused =
     {
-        case ?mut storage
+        let mut guard = trusted lock_entries(&slot.execution);
+        let entries = guard.get_mut();
+
+        slot.next = entries.free;
+        entries.free = index;
+        entries.active -= 1;
+        entries.available += 1;
+
+        yield if entries.active == 0
         {
-            // These are the actual fields reached through the released reference
-            // under its resident lease. No field has been taken before this boundary.
-            let execution_storage = internal core.memory.open_slot_pointer<bray.runtime.bootstrap.execution.Reference>(
-                &slot.execution_owner
-            );
-
-            trusted initialized(&reference, lease, execution_storage, &storage);
-
-            let execution = trusted core.memory.read<bray.runtime.bootstrap.execution.Reference>(execution_storage);
-
-            let control = trusted core.memory.move_initialized<std.sync.SpinLock<Control>>(&mut storage);
-
-            yield RetiredCell
-            {
-                control = control,
-                execution = execution
-            };
+            yield core.memory.take<bray.runtime.bootstrap.execution.Reference>(&mut entries.pin);
         }
-        case none { yield trusted core.target.abort(); }
+        else
+        {
+            yield none;
+        };
     };
 
-    // The lease keeps the host.
-    let hosted = trusted lambda(pos lease: &bray.runtime.bootstrap.host.HostLease)
-        ensures(trusted bray.runtime.bootstrap.host.product.native_host())
-        executes(pure, total) {};
+    // The pin of an arena that isn't in use anymore can be the last one, which ends the execution and its cells.
+    if unused matches ?_
+    {
+        let entered = trusted lambda(pos pin: &(bray.runtime.bootstrap.execution.Reference?))
+            ensures(
+                trusted bray.runtime.bootstrap.execution.optional_pin(owner = pin),
+                trusted bray.runtime.bootstrap.entry.native_entry(),
+                trusted bray.runtime.bootstrap.pool.protocol_access()
+            )
+            executes(pure, total) {};
 
-    hosted(lease);
+        entered(&unused);
 
-    trusted end_event(&slot.*);
-    slot.* = empty_slot(identity.wrapping_add(1 << 32), next = 0);
-
-    return ((identity & 0xffffffff).truncate_to<usize>(), retired);
+        trusted bray.runtime.bootstrap.execution.release_pin(trusted bray.runtime.bootstrap.execution.take_pin(unused));
+    }
 }
 
 // Nothing else reaches the cell of a task without a reference.
@@ -255,48 +143,4 @@ trusted internal func released_slot(pos reference: &Reference) -> &mut Slot
     trusted permit(reference, pointer);
 
     return trusted &mut pointer.*;
-}
-
-trusted internal func take_released(
-    pos lease: &bray.runtime.bootstrap.host.HostLease,
-    pos reference: Reference
-) -> RetiredCell
-    requires(
-        lease.active,
-        trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition),
-        trusted released(owner = &reference)
-    )
-    ensures(
-        trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition),
-        trusted retired_cell(owner = &result)
-    )
-    borrows(reference.pointer.address.*)
-    uses(intrinsic)
-{
-    let (index, retired) = trusted take_retired_cell(reference, lease);
-
-    {
-        // The retired cell still holds the execution, which owns the arena.
-        let mut anchor = trusted arena_anchor(
-            &(trusted bray.runtime.bootstrap.execution.domain(&retired.execution)).arena,
-            lease
-        );
-
-        let entries = trusted arena_entries(lease, &mut anchor);
-
-        if index == 0 || index > entries.total || entries.active == 0
-        {
-            trusted core.target.abort();
-        }
-
-        let next = entries.free;
-        let slot = slot_at(entries, index);
-
-        slot.next = next;
-        entries.free = index;
-        entries.active -= 1;
-        entries.available += 1;
-    }
-
-    return retired;
 }
