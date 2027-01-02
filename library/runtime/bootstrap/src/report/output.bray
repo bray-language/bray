@@ -1,6 +1,7 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.report.output;
 
+using core.format;
 using core.memory;
 using core.target;
 using internal core.memory;
@@ -278,23 +279,10 @@ trusted internal func entry_failure(pos reason: u32) -> u32
 
 trusted internal func number(pos value: u64) -> u32
 {
-    let mut remaining = value;
-    let mut bytes: bytes<20> = [0; 20];
-    let mut first: usize = 20;
+    let mut digits: bytes<20> = [0; 20];
+    let first: usize = internal core.format.render_decimal_digits(&mut digits[..], end = 20, value = value);
 
-    loop
-    {
-        first -= 1;
-        bytes[first] = 48 + (remaining % 10).truncate_to<u8>();
-        remaining /= 10;
-
-        if remaining == 0
-        {
-            break;
-        }
-    }
-
-    return write(&bytes[first..]);
+    return write(&digits[first..]);
 }
 
 trusted internal func signed_number(pos value: i64) -> u32
