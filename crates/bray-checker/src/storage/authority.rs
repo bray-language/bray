@@ -29,11 +29,14 @@ pub(super) fn check_access_authority<C>(
 where
     C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableSignatureQuery> + ?Sized,
 {
+    let bindings = pattern_bindings(request);
+
     let mut authority = AccessAuthority {
         request,
         expressions,
         storage,
-        bindings: pattern_bindings(request),
+        mutable_locals: mutable_locals(&bindings, storage),
+        bindings,
         mutable_inputs: None,
         mutable_fields: BTreeMap::new(),
     };
@@ -187,6 +190,8 @@ where
     expressions: &'view CheckedExpressionSemantics,
     storage: &'view StoragePlan,
     bindings: BTreeMap<LocalBindingSymbolId, PatternBinding>,
+    /// The storage of the bindings that are declared as mutable.
+    mutable_locals: BTreeSet<StorageIdentityId>,
     /// The inputs that the callable declares as mutable, read from its signature when an access first needs them.
     mutable_inputs: Option<BTreeSet<StorageIdentityId>>,
     mutable_fields: BTreeMap<AnySymbolId, bool>,
@@ -502,13 +507,7 @@ where
         };
 
         Ok(match self.storage.identity(root).expect("a checked access keeps its storage") {
-            StorageIdentity::LocalOwned(AnyBoundNodeId::Pattern(_)) => {
-                self.bindings.iter().any(|(binding, declared)| {
-                    declared.is_mutable
-                        && self.storage.binding(StorageBindingTarget::Local(*binding))
-                            == Some(StorageBinding::Identity(root))
-                })
-            }
+            StorageIdentity::LocalOwned(AnyBoundNodeId::Pattern(_)) => self.mutable_locals.contains(&root),
             StorageIdentity::Alternative { .. } => {
                 for access in alternative_accesses(self.storage, access) {
                     if !self.storage_allows_mutation(*access)? {
@@ -638,6 +637,21 @@ where
     }
 
     found
+}
+
+/// Returns the storage of the bindings that are declared as mutable, without the bindings that observe other storage.
+fn mutable_locals(
+    bindings: &BTreeMap<LocalBindingSymbolId, PatternBinding>,
+    storage: &StoragePlan,
+) -> BTreeSet<StorageIdentityId> {
+    bindings
+        .iter()
+        .filter(|(_, declared)| declared.is_mutable)
+        .filter_map(|(binding, _)| match storage.binding(StorageBindingTarget::Local(*binding))? {
+            StorageBinding::Identity(identity) => Some(identity),
+            StorageBinding::Access(_) => None,
+        })
+        .collect()
 }
 
 /// Returns the storage of the parameters and the receiver that a callable declares as mutable.
