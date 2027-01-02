@@ -79,6 +79,10 @@ impl GreenNodeBuilder {
         self.children.extend(elements);
     }
 
+    pub(crate) fn append(&mut self, mut other: Self) {
+        self.children.append(&mut other.children);
+    }
+
     pub(crate) fn push_token(&mut self, token: SyntaxToken) {
         self.push_element(GreenElement::from(token));
     }

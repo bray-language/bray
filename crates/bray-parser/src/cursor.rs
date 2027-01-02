@@ -1,4 +1,5 @@
 use bray_diagnostics::{DiagnosticBag, DiagnosticNote, DiagnosticNoteKind};
+use bray_source::SourceSnapshot;
 use bray_syntax::{SyntaxKind, SyntaxToken};
 
 use crate::diagnostic;
@@ -75,6 +76,26 @@ impl ParserCursor {
 
     pub(crate) fn peek(&self) -> &SyntaxToken {
         self.lookahead(0)
+    }
+
+    pub(crate) fn tokens(&self) -> &[SyntaxToken] {
+        self.token_source.tokens()
+    }
+
+    pub(crate) fn tokens_from(&self, snapshot: SourceSnapshot, position: usize) -> LexerTokenSource {
+        self.token_source.starting_at(snapshot, position)
+    }
+
+    pub(crate) fn position(&self) -> Option<usize> {
+        self.token_source.position()
+    }
+
+    pub(crate) fn skip_to(&mut self, position: usize) {
+        self.token_source.skip_to(position);
+    }
+
+    pub(crate) const fn is_recovering(&self) -> bool {
+        self.recovering
     }
 
     pub(crate) fn lookahead(&self, distance: usize) -> &SyntaxToken {

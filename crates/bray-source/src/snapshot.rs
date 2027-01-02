@@ -90,6 +90,26 @@ impl SourceSnapshot {
         })))
     }
 
+    /// Returns an equal snapshot of the same text that shares no other state with this one.
+    ///
+    /// Threads that copy and drop one handle all the time wait for each other. With a separate snapshot each, they do
+    /// not. It has no layout until its own source is parsed.
+    pub fn separate(&self) -> Self {
+        Self(Arc::new(SourceSnapshotData {
+            source_id: self.0.source_id,
+            identity: self.0.identity,
+            // An origin holds at most a path or a name.
+            origin: self.0.origin.clone(),
+            version: self.0.version,
+            text_len: self.0.text_len,
+            text: self.shared_text(),
+            text_digest: Derived::default(),
+            line_index: Derived::default(),
+            layout: Derived::default(),
+            previous_regions: Derived::default(),
+        }))
+    }
+
     /// Returns the index that maps text offsets to line-column and LSP positions.
     pub fn line_index(&self) -> &LineIndex {
         self.0

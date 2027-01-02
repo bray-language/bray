@@ -18,6 +18,7 @@ mod module;
 mod overload;
 mod path;
 mod pattern;
+mod pieces;
 mod predicate;
 mod recovery;
 mod separated;
@@ -34,5 +35,6 @@ mod typed_identifier;
 pub use entry::{
     DeclarationFragmentContext, DeclarationFragmentSyntax, DeclarationFragmentSyntaxResult, SourceUnitSyntaxResult,
     SyntaxTreeResult, TypeExpressionFragmentSyntaxResult, parse_compilation_unit, parse_declaration_fragment,
-    parse_source_unit, parse_type_expression_fragment,
+    parse_source_unit, parse_source_unit_in_parts, parse_type_expression_fragment,
 };
+pub use pieces::RunParts;

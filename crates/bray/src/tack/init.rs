@@ -15,7 +15,7 @@ use serde::Serialize;
 
 const SOURCE_DIRECTORY_NAME: &str = "src";
 const ENTRYPOINT_FILE_NAME: &str = "main.bray";
-const STARTER_SOURCE: &str = "module app;\n\nfunc main()\n{\n}\n";
+const STARTER_SOURCE: &str = "module app;\n\nfunc main() {}\n";
 
 #[derive(Serialize)]
 struct WorkspaceManifest {
@@ -271,7 +271,12 @@ mod tests {
         let source = std::fs::read_to_string(workspace.join("src/main.bray"))
             .unwrap_or_else(|error| panic!("starter source should be readable: {error:?}"));
 
-        assert_eq!(source, "module app;\n\nfunc main()\n{\n}\n");
+        assert_eq!(source, "module app;\n\nfunc main() {}\n");
+
+        let formatted = bray_formatter::format_text(&source, &bray_formatter::FormatterConfiguration::default())
+            .unwrap_or_else(|error| panic!("starter source should parse: {error:?}"));
+
+        assert_eq!(formatted.text(), source, "`bray fmt --check` should accept a new project");
     }
 
     #[test]

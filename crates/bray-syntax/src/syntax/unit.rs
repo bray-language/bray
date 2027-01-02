@@ -450,6 +450,11 @@ impl SourceUnitSyntaxBuilder {
         Self { source: source_slot, node: GreenNodeBuilder::new() }
     }
 
+    /// Appends everything that another builder for the same source has.
+    pub fn append(&mut self, other: Self) {
+        self.node.append(other.node);
+    }
+
     /// Appends a token to the source-unit token list.
     pub fn push_token(&mut self, token: SyntaxToken) {
         self.node.push_token(token);
