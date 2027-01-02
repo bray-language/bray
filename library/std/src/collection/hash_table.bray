@@ -128,24 +128,22 @@ internal func hash_table_bucket_capacity(pos bucket_count: usize) -> usize
     return bucket_count - bucket_count / 4;
 }
 
+/// Returns the smallest number of buckets, a power of two, that is enough for `capacity` items.
 internal func hash_table_bucket_count(pos capacity: usize) -> usize
 {
-    if capacity == 0
+    if capacity <= hash_table_bucket_capacity(HASH_TABLE_GROUP_BUCKETS)
     {
-        return 0;
+        return if capacity == 0 { yield 0; } else { yield HASH_TABLE_GROUP_BUCKETS; };
     }
 
-    let maximum: usize = internal core.memory.SIZE_LIMIT;
-    let mut bucket_count: usize = HASH_TABLE_GROUP_BUCKETS;
+    let largest: usize = internal core.memory.SIZE_LIMIT / 2 + 1;
 
-    while hash_table_bucket_capacity(bucket_count) < capacity
-    {
-        assert(bucket_count <= maximum / 2, "no allocation can hold this many elements");
+    assert(capacity <= hash_table_bucket_capacity(largest), "no allocation can hold this many elements");
 
-        bucket_count *= 2;
-    }
+    // A quarter of the buckets stays empty, so the buckets are at least four thirds of the items.
+    let needed: usize = capacity + (capacity + 2) / 3;
 
-    return bucket_count;
+    return largest >> (needed - 1).count_leading_zeros() - 2;
 }
 
 trusted internal func hash_table_empty_tags(pos group_count: usize) -> core.memory.RawBuffer<u64>
