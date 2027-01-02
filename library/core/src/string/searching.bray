@@ -6,6 +6,7 @@ impl string
     /// Views the characters from `start` up to `end`, without the one at `end`. Panics when the range is
     /// reversed or ends after the text.
     func slice(start: usize, end: usize) -> TextSlice
+        requires(assert(start <= end, "slice out of range: the start is after the end"))
     {
         return self.as_slice().slice(start = start, end = end);
     }

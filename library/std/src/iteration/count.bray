@@ -11,8 +11,10 @@ internal func expected_count<Cursor>(pos cursor: &Cursor) -> usize
     };
 }
 
-/// Returns the index of the first element that a range of a slice expression covers.
-internal func slice_start(pos start: usize?) -> usize
+/// Returns the index of the first element that a slice expression covers. An implementation of `SliceIndex` receives
+/// `none` for a range without a start, which covers the elements from the first one on.
+const func slice_start(pos start: usize?) -> usize
+    executes(pure, total)
 {
     return match start
     {
@@ -21,8 +23,10 @@ internal func slice_start(pos start: usize?) -> usize
     };
 }
 
-/// Returns the index behind the last element that a range of a slice expression covers.
-internal func slice_end(pos end: usize?, length: usize) -> usize
+/// Returns the index behind the last element that a slice expression covers. An implementation of `SliceIndex` receives
+/// `none` for a range without an end, which covers all later elements.
+const func slice_end(pos end: usize?, length: usize) -> usize
+    executes(pure, total)
 {
     return match end
     {
