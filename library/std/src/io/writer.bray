@@ -1,7 +1,6 @@
 trusted module std.io;
 
 using core.memory;
-using core.order;
 
 /// Takes bytes one part after the other, such as a file does.
 trait Writer

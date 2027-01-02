@@ -1,6 +1,5 @@
 trusted internal module bray.runtime.bootstrap.numeric.integer;
 
-using core.order;
 using std.clone;
 
 trusted internal func shift_left(pos value: &Natural, count: usize) -> Natural

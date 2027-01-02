@@ -2,7 +2,6 @@
 trusted internal module bray.runtime.bootstrap.pool.spare;
 
 using core.atomic;
-using core.order;
 using core.target;
 using core.memory;
 

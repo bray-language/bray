@@ -1,4 +1,4 @@
-trusted module bray.standard_library_tests.io_async;
+module bray.standard_library_tests.io_async;
 
 using core.order;
 using std.io;

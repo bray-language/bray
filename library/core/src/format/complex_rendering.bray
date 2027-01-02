@@ -1,7 +1,5 @@
 trusted module core.format;
 
-using core.order;
-
 internal func write_complex_bits<Destination, const FRACTION_BITS: u32, const EXPONENT_BITS: u32, const WORDS: usize>(
     pos destination: &mut Destination,
     real: u128,

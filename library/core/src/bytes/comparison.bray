@@ -1,6 +1,5 @@
 module core.bytes;
 
-using core.order;
 using core.simd;
 using internal core.simd;
 

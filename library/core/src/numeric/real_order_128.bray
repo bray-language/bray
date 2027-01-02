@@ -1,0 +1,46 @@
+@target(target.scalar.R128)
+module core.numeric;
+
+impl r128
+{
+    /// Returns the smaller of two numbers, and this one when they are equal. If one of them is NaN, the result is NaN.
+    const func min(pos other: r128) -> r128
+        executes(pure, total)
+    {
+        if other < self || other != other
+        {
+            return other;
+        }
+
+        return self;
+    }
+
+    /// Returns the larger of two numbers, and this one when they are equal. If one of them is NaN, the result is NaN.
+    const func max(pos other: r128) -> r128
+        executes(pure, total)
+    {
+        if other > self || other != other
+        {
+            return other;
+        }
+
+        return self;
+    }
+
+    /// Returns the number, or the nearest limit when it lies outside of `min` and `max`. NaN stays as it is.
+    const func clamp(min: r128, max: r128) -> r128
+        requires(assert(min <= max, "the smallest allowed number is larger than the largest one"))
+    {
+        if self < min
+        {
+            return min;
+        }
+
+        if self > max
+        {
+            return max;
+        }
+
+        return self;
+    }
+}

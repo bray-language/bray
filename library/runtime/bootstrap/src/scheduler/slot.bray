@@ -3,7 +3,6 @@ trusted internal module bray.runtime.bootstrap.scheduler;
 
 using core.atomic;
 using core.memory;
-using core.order;
 using std.sync;
 
 // A worker looks at the queues of the state and at a stalled slot once in this many turns, so the tasks there get their

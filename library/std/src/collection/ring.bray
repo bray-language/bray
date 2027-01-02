@@ -2,7 +2,6 @@ trusted internal module std.collection.ring;
 
 using core.memory;
 using internal core.memory;
-using core.order;
 
 /// The occupied slots of a ring, which begin at `head` and continue at the first slot after the last one.
 internal struct Ring

@@ -2,7 +2,6 @@
 trusted internal module bray.runtime.bootstrap.report.output;
 
 using core.memory;
-using core.order;
 using core.target;
 using internal core.memory;
 using internal std.io;

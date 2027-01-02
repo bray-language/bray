@@ -81,28 +81,30 @@ func then_replaces_only_an_equal_result()
 func each_ordered_value_finds_the_smaller_and_the_larger_one()
 {
     let speed: i32 = 7;
+    let borrowed = &speed;
 
     std.testing.assert_equal(&speed.min(3), &3);
     std.testing.assert_equal(&speed.max(3), &7);
-    std.testing.assert_equal(&speed.min(9).max(4), &7);
-    std.testing.assert_equal(&speed, &7);
-
-    let borrowed = &speed;
-
     std.testing.assert_equal(&borrowed.min(5), &5);
+    std.testing.assert_equal(&speed.min(9).max(4), &7);
+
     std.testing.assert_equal(&'a'.max('b'), &'b');
-    std.testing.assert_equal(&(2.5 as r64).min(1.5), &1.5);
     std.testing.assert_equal(&(&"pear").min(&"apple"), &&"apple");
+    std.testing.assert_equal(&both_ends<i32>(3, 5), &(3, 5));
+    std.testing.assert_equal(&both_ends<i32>(5, 3), &(3, 5));
 }
 
 @test
 func a_value_stays_within_its_limits()
 {
-    std.testing.assert_equal(&(8 as i32).clamp(min = 2, max = 5), &5);
-    std.testing.assert_equal(&(1 as i32).clamp(min = 2, max = 5), &2);
-    std.testing.assert_equal(&(4 as i32).clamp(min = 2, max = 5), &4);
-    std.testing.assert_equal(&(4 as i32).clamp(min = 3, max = 3), &3);
-    assert((catch { yield (4 as i32).clamp(min = 5, max = 2); }) matches .Error(_));
+    for (value, expected) in [(8, 5), (1, 2), (4, 4)]
+    {
+        std.testing.assert_equal(&within<i32>(value, min = 2, max = 5), &expected);
+        std.testing.assert_equal(&value.clamp(min = 2, max = 5), &expected);
+    }
+
+    std.testing.assert_equal(&'x'.clamp(min = 'a', max = 'f'), &'f');
+    assert((catch { yield within<i32>(4, min = 5, max = 2); }) matches .Error(_));
 }
 
 @test
@@ -130,11 +132,15 @@ func a_number_that_has_no_order_stays_visible()
 {
     let not_a_number: r64 = divide(0.0, 0.0);
 
-    assert(is_not_a_number(not_a_number.min(1.0)));
-    assert(is_not_a_number((1.0 as r64).min(not_a_number)));
-    assert(is_not_a_number(not_a_number.max(1.0)));
-    assert(is_not_a_number((1.0 as r64).max(not_a_number)));
-    assert(is_not_a_number(not_a_number.clamp(min = 0.0, max = 1.0)));
+    for (left, right) in [(not_a_number, 1.0), (1.0, not_a_number)]
+    {
+        let (smaller, larger) = both_ends<r64>(left, right);
+
+        assert(is_not_a_number(smaller));
+        assert(is_not_a_number(larger));
+    }
+
+    assert(is_not_a_number(within<r64>(not_a_number, min = 0.0, max = 1.0)));
 }
 
 @test
@@ -523,4 +529,16 @@ func fields_are_compared_in_the_order_of_their_declaration()
     assert(second < third);
     assert(third > first);
     assert(second != third);
+}
+
+func both_ends<Value>(pos left: Value, pos right: Value) -> (Value, Value)
+    with(Value: Comparable<Value>, Value: Copyable)
+{
+    return (left.min(right), left.max(right));
+}
+
+func within<Value>(pos value: Value, min: Value, max: Value) -> Value
+    with(Value: Comparable<Value>, disposable<Value>())
+{
+    return value.clamp(min = min, max = max);
 }

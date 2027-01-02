@@ -3,7 +3,6 @@ trusted internal module bray.runtime.bootstrap.scheduler;
 
 using internal bray.runtime.bootstrap.host.product;
 using core.atomic;
-using core.order;
 using core.target;
 
 // A nested wait passes the registration of its task as `within`. It then takes only the tasks that this task

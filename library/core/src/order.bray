@@ -1,6 +1,7 @@
 module core.order;
 
-/// Picks one of several values by their order. Each type with an order has these functions.
+/// Picks one of several values by their order. Each type with an order has these functions. Numbers have their own ones
+/// with the same results, which constants can use.
 ///
 /// Some values can't be compared with any value, not even with themselves, such as the real number NaN. Between such a
 /// value and another one, `min` and `max` return the one that can't be compared, so that it doesn't get lost.
@@ -8,6 +9,19 @@ trait Ordered
     with(Self: Comparable<Self>, disposable<Self>())
 {
     /// Returns the smaller of two values, and this one when they are equal.
+    consume func min(pos other: Self) -> Self;
+
+    /// Returns the larger of two values, and this one when they are equal.
+    consume func max(pos other: Self) -> Self;
+
+    /// Returns this value, or the nearest limit when it lies outside of `min` and `max`. A value that can't be compared
+    /// with the limits stays as it is.
+    consume func clamp(min: Self, max: Self) -> Self;
+}
+
+impl OrderedValue = T(Ordered)
+    with(T: Comparable<T>, disposable<T>())
+{
     consume func min(pos other: Self) -> Self
     {
         match self.compare(&other)
@@ -18,7 +32,6 @@ trait Ordered
         }
     }
 
-    /// Returns the larger of two values, and this one when they are equal.
     consume func max(pos other: Self) -> Self
     {
         match self.compare(&other)
@@ -29,11 +42,14 @@ trait Ordered
         }
     }
 
-    /// Returns this value, or the nearest limit when it lies outside of `min` and `max`. A value that can't be compared
-    /// with the limits stays as it is.
+    @track_caller
     consume func clamp(min: Self, max: Self) -> Self
-        requires(assert(min <= max, "the smallest allowed value is larger than the largest one"))
     {
+        if !(min <= max)
+        {
+            panic("the smallest allowed value is larger than the largest one");
+        }
+
         if self < min
         {
             return min;
@@ -48,11 +64,8 @@ trait Ordered
     }
 }
 
-impl OrderedValue = T(Ordered)
-    with(T: Comparable<T>, disposable<T>()) {}
-
 /// Returns the one of two values that can't be compared with itself. When both can, it's the first one.
-func incomparable<T>(pos left: T, pos right: T) -> T
+internal func incomparable<T>(pos left: T, pos right: T) -> T
     with(T: Comparable<T>, disposable<T>())
 {
     if left.compare(&left) matches none

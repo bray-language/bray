@@ -1,7 +1,5 @@
 trusted module core.format;
 
-using core.order;
-
 /// The text of a number within its storage.
 ///
 /// The text has no room for a long run of zeroes, so the run is counted and belongs between `split` and the rest.

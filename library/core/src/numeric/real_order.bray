@@ -1,0 +1,89 @@
+module core.numeric;
+
+impl r32
+{
+    /// Returns the smaller of two numbers, and this one when they are equal. If one of them is NaN, the result is NaN.
+    const func min(pos other: r32) -> r32
+        executes(pure, total)
+    {
+        if other < self || other != other
+        {
+            return other;
+        }
+
+        return self;
+    }
+
+    /// Returns the larger of two numbers, and this one when they are equal. If one of them is NaN, the result is NaN.
+    const func max(pos other: r32) -> r32
+        executes(pure, total)
+    {
+        if other > self || other != other
+        {
+            return other;
+        }
+
+        return self;
+    }
+
+    /// Returns the number, or the nearest limit when it lies outside of `min` and `max`. NaN stays as it is.
+    const func clamp(min: r32, max: r32) -> r32
+        requires(assert(min <= max, "the smallest allowed number is larger than the largest one"))
+    {
+        if self < min
+        {
+            return min;
+        }
+
+        if self > max
+        {
+            return max;
+        }
+
+        return self;
+    }
+}
+
+impl r64
+{
+    /// Returns the smaller of two numbers, and this one when they are equal. If one of them is NaN, the result is NaN.
+    const func min(pos other: r64) -> r64
+        executes(pure, total)
+    {
+        if other < self || other != other
+        {
+            return other;
+        }
+
+        return self;
+    }
+
+    /// Returns the larger of two numbers, and this one when they are equal. If one of them is NaN, the result is NaN.
+    const func max(pos other: r64) -> r64
+        executes(pure, total)
+    {
+        if other > self || other != other
+        {
+            return other;
+        }
+
+        return self;
+    }
+
+    /// Returns the number, or the nearest limit when it lies outside of `min` and `max`. NaN stays as it is.
+    const func clamp(min: r64, max: r64) -> r64
+        requires(assert(min <= max, "the smallest allowed number is larger than the largest one"))
+    {
+        if self < min
+        {
+            return min;
+        }
+
+        if self > max
+        {
+            return max;
+        }
+
+        return self;
+    }
+}

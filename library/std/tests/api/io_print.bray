@@ -1,4 +1,4 @@
-trusted module bray.standard_library_tests.io_print;
+module bray.standard_library_tests.io_print;
 
 using core.order;
 using std.io;

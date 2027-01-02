@@ -1,7 +1,5 @@
 module std.order;
 
-using core.order;
-
 /// Searches and sorts a sequence whose elements have a total order and can be reached by index.
 trait OrderedSequence
 {

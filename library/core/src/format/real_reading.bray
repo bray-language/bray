@@ -1,7 +1,6 @@
 trusted module core.format;
 
 using core.numeric;
-using core.order;
 
 // The decimal digits that every integer of 64 bits can hold, and those that every integer of 128 bits can hold.
 internal const NATIVE_REAL_DIGITS: usize = 19;

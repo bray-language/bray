@@ -3,7 +3,6 @@ trusted internal module bray.runtime.test_host.capture;
 using core.atomic;
 using core.memory;
 using internal core.memory;
-using core.order;
 using internal std.sync;
 using internal std.thread;
 using internal std.platform;

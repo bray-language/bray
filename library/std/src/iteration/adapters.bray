@@ -1,7 +1,5 @@
 module std.iteration;
 
-using core.order;
-
 /// Gives the first elements of an iterator. `take` creates it.
 struct Take<I, E>
 {

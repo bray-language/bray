@@ -3,7 +3,6 @@ trusted internal module std.net.system;
 
 using core.memory;
 using internal core.memory;
-using core.order;
 using core.target;
 using std.os.darwin;
 using internal std.os.unix;

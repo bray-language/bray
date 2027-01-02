@@ -189,9 +189,13 @@ Every type that implements `Comparable` for itself has these functions of `core.
 | `max(other)` | the larger value, or the receiver when both are equal |
 | `clamp(min = ..., max = ...)` | the receiver, or the nearest limit when it lies outside of them |
 
-They consume their receiver and their arguments, so a copyable value stays usable. `clamp` has the asserted requirement
-`min <= max`. A value such as NaN has no order, not even with itself. Between such a value and another one, `min` and
-`max` return the one without an order, and `clamp` returns such a receiver unchanged.
+They consume their receiver and their arguments, so a copyable value stays usable. A call of `clamp` whose `min` is
+larger than its `max` raises a panic that names the caller. A value such as NaN has no order, not even with itself.
+Between such a value and another one, `min` and `max` return the one without an order, and `clamp` returns such a
+receiver unchanged.
+
+Numbers have the same three functions as `const` functions, and need no `using` for them. There, `clamp` has the
+asserted requirement `min <= max`.
 
 Stable and unstable sorting are distinct policies. Comparisons must use one consistent ordering with transitive results.
 Reversing a comparison must reverse `Less` and `Greater` and preserve `Equal`. Algorithms do not repair inconsistent

@@ -1,7 +1,6 @@
 @target(target.identity.SYSTEM == "linux")
 trusted internal module std.net.names;
 
-using core.order;
 using std.collection;
 using std.io;
 using std.net;

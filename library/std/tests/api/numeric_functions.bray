@@ -5,6 +5,13 @@ using std.testing;
 
 const ROOT: r64 = (2.0 as r64).sqrt();
 const DISTANCE: i32 = (-7 as i32).abs();
+const LEVEL: u8 = (200 as u8).clamp(min = 10, max = 100);
+const LEAST: r64 = (2.5 as r64).min(1.5);
+
+const func capped(pos value: usize) -> usize
+{
+    return value.min(100) * 2;
+}
 
 @test
 func numbers_lose_their_sign()
@@ -28,6 +35,32 @@ func numbers_lose_their_sign()
 func the_smallest_integer_has_no_absolute_value()
 {
     assert((catch { yield opaque_value(i8.MIN).abs(); }) matches .Error(_));
+}
+
+@test
+func the_smaller_and_the_larger_number_of_a_constant()
+{
+    std.testing.assert_equal(&LEVEL, &100);
+    std.testing.assert_equal(&LEAST, &1.5);
+    std.testing.assert_equal(&capped(usize.MAX), &200);
+
+    std.testing.assert_equal(&i128.MIN.min(i128.MAX), &i128.MIN);
+    std.testing.assert_equal(&u128.MAX.max(1), &u128.MAX);
+    std.testing.assert_equal(&(2 as isize).clamp(min = -1, max = 1), &1);
+    std.testing.assert_equal(&(1.5 as r32).max(2.5), &2.5);
+    std.testing.assert_equal(&(7.5 as r32).clamp(min = -1.0, max = 1.0), &1.0);
+}
+
+@test
+func the_order_of_reals_keeps_nan_and_the_first_zero()
+{
+    let nan: r64 = (-1.0 as r64).sqrt();
+
+    std.testing.assert_equal(&f"{nan.min(1.0)} {nan.max(1.0)}", &"nan nan");
+    std.testing.assert_equal(&f"{(1.0 as r64).min(nan)} {(1.0 as r64).max(nan)}", &"nan nan");
+    std.testing.assert_equal(&f"{nan.clamp(min = 0.0, max = 1.0)}", &"nan");
+    std.testing.assert_equal(&f"{(-0.0 as r64).min(0.0)} {(-0.0 as r64).max(0.0)}", &"-0 -0");
+    assert((catch { yield opaque_real(1.0).clamp(min = opaque_real(nan), max = 1.0); }) matches .Error(_));
 }
 
 @test
@@ -79,6 +112,11 @@ func infinity() -> r64
     let large: r64 = 1e308;
 
     return large * 10.0;
+}
+
+func opaque_real(pos value: r64) -> r64
+{
+    return value;
 }
 
 func opaque_value(pos value: i8) -> i8

@@ -3,7 +3,6 @@ trusted module std.collection;
 using core.format;
 using core.memory;
 using internal core.memory;
-using core.order;
 using std.hash;
 
 /// The number of items that every node except the root holds at least.

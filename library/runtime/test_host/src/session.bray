@@ -16,7 +16,6 @@ using core.atomic;
 using core.bytes;
 using core.memory;
 using internal core.memory;
-using core.order;
 using std.collection;
 using std.fs;
 using std.path;

@@ -2,7 +2,6 @@ trusted module core.format;
 
 using core.memory;
 using internal core.memory;
-using core.order;
 using internal core.runtime.text;
 using core.string;
 using internal core.string;

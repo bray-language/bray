@@ -1,9 +1,6 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.scheduler;
 
-using core.order;
-
-
 // This many turns are enough to compare how much several workers get done with what one does.
 const ENOUGH_TURNS: u64 = 64;
 

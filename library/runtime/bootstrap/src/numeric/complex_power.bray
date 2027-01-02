@@ -3,7 +3,6 @@ trusted internal module bray.runtime.bootstrap.numeric.power;
 using internal bray.runtime.bootstrap.numeric.number;
 using internal bray.runtime.bootstrap.numeric.format;
 using internal bray.runtime.bootstrap.numeric.math;
-using core.order;
 
 trusted internal func multiply_guarded(
     pos left: &[bray.runtime.bootstrap.numeric.number.Number; 2],

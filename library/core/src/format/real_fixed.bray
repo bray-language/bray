@@ -1,7 +1,5 @@
 trusted module core.format;
 
-using core.order;
-
 // The number of 64-bit words that hold the fraction of every finite value. The integer part needs fewer. One word would
 // hold the fraction of an `r16`, but its integer part follows in the next words.
 internal const REAL_16_WORDS: usize = 3;

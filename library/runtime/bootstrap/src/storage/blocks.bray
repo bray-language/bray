@@ -2,7 +2,6 @@
 trusted internal module bray.runtime.bootstrap.storage;
 
 using core.memory;
-using core.order;
 using core.target;
 using internal bray.runtime.bootstrap.pool.growth;
 using internal core.memory;

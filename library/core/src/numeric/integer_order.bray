@@ -1,0 +1,385 @@
+module core.numeric;
+
+impl i8
+{
+    /// Returns the smaller of two numbers.
+    const func min(pos other: i8) -> i8
+    {
+        if other < self
+        {
+            return other;
+        }
+
+        return self;
+    }
+
+    /// Returns the larger of two numbers.
+    const func max(pos other: i8) -> i8
+    {
+        if other > self
+        {
+            return other;
+        }
+
+        return self;
+    }
+
+    /// Returns the number, or the nearest limit when it lies outside of `min` and `max`.
+    const func clamp(min: i8, max: i8) -> i8
+        requires(assert(min <= max, "the smallest allowed number is larger than the largest one"))
+    {
+        return self.max(min).min(max);
+    }
+}
+
+impl i16
+{
+    /// Returns the smaller of two numbers.
+    const func min(pos other: i16) -> i16
+    {
+        if other < self
+        {
+            return other;
+        }
+
+        return self;
+    }
+
+    /// Returns the larger of two numbers.
+    const func max(pos other: i16) -> i16
+    {
+        if other > self
+        {
+            return other;
+        }
+
+        return self;
+    }
+
+    /// Returns the number, or the nearest limit when it lies outside of `min` and `max`.
+    const func clamp(min: i16, max: i16) -> i16
+        requires(assert(min <= max, "the smallest allowed number is larger than the largest one"))
+    {
+        return self.max(min).min(max);
+    }
+}
+
+impl i32
+{
+    /// Returns the smaller of two numbers.
+    const func min(pos other: i32) -> i32
+    {
+        if other < self
+        {
+            return other;
+        }
+
+        return self;
+    }
+
+    /// Returns the larger of two numbers.
+    const func max(pos other: i32) -> i32
+    {
+        if other > self
+        {
+            return other;
+        }
+
+        return self;
+    }
+
+    /// Returns the number, or the nearest limit when it lies outside of `min` and `max`.
+    const func clamp(min: i32, max: i32) -> i32
+        requires(assert(min <= max, "the smallest allowed number is larger than the largest one"))
+    {
+        return self.max(min).min(max);
+    }
+}
+
+impl i64
+{
+    /// Returns the smaller of two numbers.
+    const func min(pos other: i64) -> i64
+    {
+        if other < self
+        {
+            return other;
+        }
+
+        return self;
+    }
+
+    /// Returns the larger of two numbers.
+    const func max(pos other: i64) -> i64
+    {
+        if other > self
+        {
+            return other;
+        }
+
+        return self;
+    }
+
+    /// Returns the number, or the nearest limit when it lies outside of `min` and `max`.
+    const func clamp(min: i64, max: i64) -> i64
+        requires(assert(min <= max, "the smallest allowed number is larger than the largest one"))
+    {
+        return self.max(min).min(max);
+    }
+}
+
+impl i128
+{
+    /// Returns the smaller of two numbers.
+    const func min(pos other: i128) -> i128
+    {
+        if other < self
+        {
+            return other;
+        }
+
+        return self;
+    }
+
+    /// Returns the larger of two numbers.
+    const func max(pos other: i128) -> i128
+    {
+        if other > self
+        {
+            return other;
+        }
+
+        return self;
+    }
+
+    /// Returns the number, or the nearest limit when it lies outside of `min` and `max`.
+    const func clamp(min: i128, max: i128) -> i128
+        requires(assert(min <= max, "the smallest allowed number is larger than the largest one"))
+    {
+        return self.max(min).min(max);
+    }
+}
+
+impl isize
+{
+    /// Returns the smaller of two numbers.
+    const func min(pos other: isize) -> isize
+    {
+        if other < self
+        {
+            return other;
+        }
+
+        return self;
+    }
+
+    /// Returns the larger of two numbers.
+    const func max(pos other: isize) -> isize
+    {
+        if other > self
+        {
+            return other;
+        }
+
+        return self;
+    }
+
+    /// Returns the number, or the nearest limit when it lies outside of `min` and `max`.
+    const func clamp(min: isize, max: isize) -> isize
+        requires(assert(min <= max, "the smallest allowed number is larger than the largest one"))
+    {
+        return self.max(min).min(max);
+    }
+}
+
+impl u8
+{
+    /// Returns the smaller of two numbers.
+    const func min(pos other: u8) -> u8
+    {
+        if other < self
+        {
+            return other;
+        }
+
+        return self;
+    }
+
+    /// Returns the larger of two numbers.
+    const func max(pos other: u8) -> u8
+    {
+        if other > self
+        {
+            return other;
+        }
+
+        return self;
+    }
+
+    /// Returns the number, or the nearest limit when it lies outside of `min` and `max`.
+    const func clamp(min: u8, max: u8) -> u8
+        requires(assert(min <= max, "the smallest allowed number is larger than the largest one"))
+    {
+        return self.max(min).min(max);
+    }
+}
+
+impl u16
+{
+    /// Returns the smaller of two numbers.
+    const func min(pos other: u16) -> u16
+    {
+        if other < self
+        {
+            return other;
+        }
+
+        return self;
+    }
+
+    /// Returns the larger of two numbers.
+    const func max(pos other: u16) -> u16
+    {
+        if other > self
+        {
+            return other;
+        }
+
+        return self;
+    }
+
+    /// Returns the number, or the nearest limit when it lies outside of `min` and `max`.
+    const func clamp(min: u16, max: u16) -> u16
+        requires(assert(min <= max, "the smallest allowed number is larger than the largest one"))
+    {
+        return self.max(min).min(max);
+    }
+}
+
+impl u32
+{
+    /// Returns the smaller of two numbers.
+    const func min(pos other: u32) -> u32
+    {
+        if other < self
+        {
+            return other;
+        }
+
+        return self;
+    }
+
+    /// Returns the larger of two numbers.
+    const func max(pos other: u32) -> u32
+    {
+        if other > self
+        {
+            return other;
+        }
+
+        return self;
+    }
+
+    /// Returns the number, or the nearest limit when it lies outside of `min` and `max`.
+    const func clamp(min: u32, max: u32) -> u32
+        requires(assert(min <= max, "the smallest allowed number is larger than the largest one"))
+    {
+        return self.max(min).min(max);
+    }
+}
+
+impl u64
+{
+    /// Returns the smaller of two numbers.
+    const func min(pos other: u64) -> u64
+    {
+        if other < self
+        {
+            return other;
+        }
+
+        return self;
+    }
+
+    /// Returns the larger of two numbers.
+    const func max(pos other: u64) -> u64
+    {
+        if other > self
+        {
+            return other;
+        }
+
+        return self;
+    }
+
+    /// Returns the number, or the nearest limit when it lies outside of `min` and `max`.
+    const func clamp(min: u64, max: u64) -> u64
+        requires(assert(min <= max, "the smallest allowed number is larger than the largest one"))
+    {
+        return self.max(min).min(max);
+    }
+}
+
+impl u128
+{
+    /// Returns the smaller of two numbers.
+    const func min(pos other: u128) -> u128
+    {
+        if other < self
+        {
+            return other;
+        }
+
+        return self;
+    }
+
+    /// Returns the larger of two numbers.
+    const func max(pos other: u128) -> u128
+    {
+        if other > self
+        {
+            return other;
+        }
+
+        return self;
+    }
+
+    /// Returns the number, or the nearest limit when it lies outside of `min` and `max`.
+    const func clamp(min: u128, max: u128) -> u128
+        requires(assert(min <= max, "the smallest allowed number is larger than the largest one"))
+    {
+        return self.max(min).min(max);
+    }
+}
+
+impl usize
+{
+    /// Returns the smaller of two numbers.
+    const func min(pos other: usize) -> usize
+    {
+        if other < self
+        {
+            return other;
+        }
+
+        return self;
+    }
+
+    /// Returns the larger of two numbers.
+    const func max(pos other: usize) -> usize
+    {
+        if other > self
+        {
+            return other;
+        }
+
+        return self;
+    }
+
+    /// Returns the number, or the nearest limit when it lies outside of `min` and `max`.
+    const func clamp(min: usize, max: usize) -> usize
+        requires(assert(min <= max, "the smallest allowed number is larger than the largest one"))
+    {
+        return self.max(min).min(max);
+    }
+}

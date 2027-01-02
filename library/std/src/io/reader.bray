@@ -1,6 +1,5 @@
 trusted module std.io;
 
-using core.order;
 using std.collection;
 using core.memory;
 

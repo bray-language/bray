@@ -1,7 +1,6 @@
 trusted internal module bray.runtime.bootstrap.numeric.number;
 
 using internal bray.runtime.bootstrap.numeric.integer;
-using core.order;
 using std.clone;
 
 // Finite values are an unsigned integer times a power of two. Classification

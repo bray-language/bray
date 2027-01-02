@@ -2,7 +2,6 @@ module core.numeric;
 
 using core.format;
 using core.memory;
-using core.order;
 using core.string;
 
 /// Why a text isn't a number of the requested type.

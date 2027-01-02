@@ -1,7 +1,6 @@
 trusted internal module std.net.names;
 
 using core.memory;
-using core.order;
 using std.collection;
 using std.net;
 using internal std.net.system;
