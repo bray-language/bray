@@ -86,6 +86,50 @@ fn a_shared_owner_of_its_type_is_found_through_other_types() {
 }
 
 #[test]
+fn a_type_that_holds_itself_through_a_generic_type_is_reported() {
+    const WRAPPERS: &str = "
+        struct Wrap<T> { value: T; }
+        struct Outer<T> { inner: Wrap<T>; }
+        struct Owned<T> { value: box T; }
+        struct Marker<T> { count: u32; }
+        union Maybe<T> { Some(pos value: T); Nothing; }";
+
+    let reported = |declarations: &str| reported(&format!("{WRAPPERS}\n{declarations}"));
+
+    for (declarations, members) in [
+        ("struct Node { next: Wrap<Self>; }", &["next: Wrap<Self>;"][..]),
+        ("struct Node { next: Wrap<Node?>; }", &["next: Wrap<Node?>;"]),
+        ("struct Node { next: Maybe<Node>; }", &["next: Maybe<Node>;"]),
+        ("struct Node { next: [Wrap<Node>; 2]; }", &["next: [Wrap<Node>; 2];"]),
+        ("struct Node { next: Outer<(u32, Node)>; }", &["next: Outer<(u32, Node)>;"]),
+        ("struct Node { next: Result<Node, u32>; }", &["next: Result<Node, u32>;"]),
+        ("struct Node<T> { value: T; next: Wrap<Node<T>>; }", &["next: Wrap<Node<T>>;"]),
+        ("union Tree { Leaf; Branch(pos left: Wrap<Tree>); }", &["pos left: Wrap<Tree>"]),
+        (
+            "struct Left { right: Wrap<Right>; } struct Right { left: Wrap<Left>; }",
+            &["right: Wrap<Right>;", "left: Wrap<Left>;"],
+        ),
+    ] {
+        let expected = members
+            .iter()
+            .map(|member| (DiagnosticKind::CheckingRecursiveTypeRepresentation, (*member).to_owned()))
+            .collect::<Vec<_>>();
+
+        assert_eq!(reported(declarations), expected, "{declarations}");
+    }
+
+    for declarations in [
+        "struct Node { next: Wrap<box Node?>; }",
+        "struct Node { next: Wrap<(box Node)?>; }",
+        "struct Node { next: Owned<Node>?; }",
+        "struct Node { next: Marker<Node>; }",
+        "struct Node { next: Wrap<Wrap<u32>>; }",
+    ] {
+        assert_eq!(reported(declarations), [], "{declarations}");
+    }
+}
+
+#[test]
 fn a_type_can_reach_itself_through_what_it_does_not_own() {
     for declarations in [
         "struct Message { reply: Sender<Message>; }",

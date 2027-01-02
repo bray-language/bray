@@ -82,6 +82,11 @@ impl Compilation {
         {
             let member = part.field.unwrap_or(definition.into_any());
 
+            // The declarations show a cycle without generic arguments, and then the type has no fields here.
+            if self.leads_to(end, [part.ty], Self::stored_types, cancellation)? {
+                self.add_type_cycle(TypeCycle::Storage, member, &mut diagnostics)?;
+            }
+
             if self.has_function_taking(end, part.ty, cancellation)? {
                 self.add_type_cycle(TypeCycle::TotalFunction, member, &mut diagnostics)?;
             }
