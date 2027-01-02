@@ -192,7 +192,6 @@ func a_condition_calls_a_function_of_another_trait_on_a_view()
         (catch
         {
             yield is_accepted<view Shape>(shape, 1);
-        }
-        ) matches .Error(_)
+        }) matches .Error(_)
     );
 }

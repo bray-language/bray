@@ -3157,6 +3157,73 @@ fn keeps_boxed_match_pattern_closers_together() {
     }
 }
 
+#[test]
+fn a_keyword_before_a_tuple_keeps_a_space() {
+    let source = r"module demo;
+
+func convert(pos pair: (i32, r32), pos pairs: [(i32, i32); 2])
+{
+    let wide: (i64, r64) = pair as (i64, r64);
+    let is_start: bool = pair matches (0, _);
+
+    let sums: [i32; 2] = [
+        each (left, right) in pairs
+        {
+            yield left + right;
+        }
+    ];
+}
+";
+
+    assert_formats_to(source, source);
+}
+
+#[test]
+fn a_comment_after_a_function_without_a_body_stays_on_its_line() {
+    let source = r"module demo;
+
+func first(value: i32); // one
+
+func second(pos value: i32); // two
+";
+
+    assert_formats_to(source, source);
+}
+
+#[test]
+fn a_comment_below_a_final_block_stays_on_its_own_line() {
+    let source = r"module demo;
+
+func check(pos count: i32)
+{
+    if count > 1
+    {
+        stop();
+    }
+    // The rest is valid.
+}
+";
+
+    assert_formats_to(source, source);
+}
+
+#[test]
+fn a_parenthesis_closes_on_the_line_where_its_block_ends() {
+    let source = r"module demo;
+
+func run(pos shape: Shape, pos canvas: Canvas)
+{
+    (match shape
+    {
+        case Circle(radius) { yield draw_circle; }
+        case _ { yield draw_outline; }
+    })(canvas);
+}
+";
+
+    assert_formats_to(source, source);
+}
+
 fn syntax_tokens(source: &str) -> Vec<(bray_syntax::SyntaxKind, String)> {
     let snapshot = test_source_snapshot(source);
     let parsed = parse_source_unit(&snapshot);

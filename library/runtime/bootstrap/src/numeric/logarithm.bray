@@ -100,8 +100,7 @@ trusted internal func logarithm(
             else
             {
                 yield binary_exponent;
-            }
-            ).truncate_to<u64>()
+            }).truncate_to<u64>()
         );
 
         factor.negative = binary_exponent < 0;
@@ -168,8 +167,7 @@ trusted internal func logarithm(
             else
             {
                 yield binary_exponent;
-            }
-            ).truncate_to<u64>()
+            }).truncate_to<u64>()
         );
 
         factor.negative = binary_exponent < 0;
@@ -317,8 +315,7 @@ trusted internal func exponential(
         else
         {
             yield binary_exponent;
-        }
-        ).truncate_to<u64>()
+        }).truncate_to<u64>()
     );
 
     factor.negative = binary_exponent < 0;

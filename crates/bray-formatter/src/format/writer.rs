@@ -82,6 +82,13 @@ impl FormatWriter {
         self.pending = PendingWhitespace::RequiredBreak(count);
     }
 
+    /// Goes on with the current line, although a line break was requested.
+    pub(super) fn clear_newlines(&mut self) {
+        if matches!(self.pending, PendingWhitespace::RequiredBreak(_)) {
+            self.pending = PendingWhitespace::None;
+        }
+    }
+
     pub(super) fn request_space(&mut self) {
         if self.is_line_start() {
             return;
