@@ -294,6 +294,10 @@ impl<C: InliningContext> Inliner<'_, C> {
             return Ok(CallPlan::Stays);
         }
 
+        if matches!(base.kind(), MirUnitKind::Synchronous) && self.loops_over_separate_slices(&callee, &base)? {
+            return Ok(CallPlan::Stays);
+        }
+
         let mut left = available - cost;
 
         stack.push(callee_key);

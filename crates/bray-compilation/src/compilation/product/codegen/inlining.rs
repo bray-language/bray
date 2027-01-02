@@ -639,6 +639,51 @@ mod tests {
     }
 
     #[test]
+    fn a_loop_over_several_slices_stays_a_function_when_it_changes_one() {
+        for (parameters, body, arguments, calls) in [
+            (
+                "pos left: &mut [u64], pos right: &[u64]",
+                "left[0] = right[0];",
+                "&mut first[..], &second[..]",
+                1,
+            ),
+            (
+                "pos left: &[u64], pos right: &[u64]",
+                "if left[0] == right[0] {}",
+                "&first[..], &second[..]",
+                0,
+            ),
+            ("pos left: &mut [u64]", "left[0] = 3;", "&mut first[..]", 0),
+        ] {
+            for (body, calls) in [
+                (format!("while left[0] == 5 {{ {body} }}"), calls),
+                (body.to_owned(), 0),
+            ] {
+                let source = format!(
+                    "module app;
+
+                    func change({parameters})
+                    {{
+                        {body}
+                    }}
+
+                    func main()
+                    {{
+                        let mut first: [u64; 2] = [1, 2];
+                        let second: [u64; 2] = [1, 2];
+
+                        change({arguments});
+                    }}"
+                );
+
+                let full = reachability(&source, crate::BuildConfiguration::Release.codegen_options());
+
+                assert_eq!(direct_calls(&full), calls, "{parameters}: {body}");
+            }
+        }
+    }
+
+    #[test]
     fn arithmetic_with_overflow_policy_keeps_the_call() {
         let source = r#"
             module app;

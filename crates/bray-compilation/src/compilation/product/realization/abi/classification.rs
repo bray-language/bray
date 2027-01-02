@@ -99,15 +99,14 @@ impl Compilation {
             realization.target,
             realization.mappings,
         )? {
+            let borrowed = self.borrow_attributes(ty, realization)?.into_iter();
+
             return Ok(match value.coercion {
-                Some(coercion) => CodegenParameterMapping::coerced(ty, coercion, value.extension, value.attribute),
-                None => CodegenParameterMapping::direct(
-                    ty,
-                    value.extension,
-                    self.borrow_attributes(ty, realization)?
-                        .into_iter()
-                        .chain(stated.iter().copied()),
-                ),
+                // Attributes apply to the first register, which holds the address of a slice.
+                Some(coercion) => {
+                    CodegenParameterMapping::coerced(ty, coercion, value.extension, borrowed.chain(value.attribute))
+                }
+                None => CodegenParameterMapping::direct(ty, value.extension, borrowed.chain(stated.iter().copied())),
             });
         }
 
@@ -127,34 +126,34 @@ impl Compilation {
             return Ok(Vec::new());
         };
 
-        // The address of a slice or of a trait view shares its value with a length or with an implementation.
-        if !matches!(realization.mappings[&ty].kind(), CodegenTypeKind::Pointer { .. }) {
-            return Ok(Vec::new());
+        let mut attributes = Vec::new();
+        let mut size = None;
+
+        if matches!(realization.mappings[&ty].kind(), CodegenTypeKind::Pointer { .. }) {
+            self.codegen_type(target, realization)?;
+
+            attributes.extend([
+                CodegenValueAttribute::NonNull,
+                CodegenValueAttribute::NoUndef,
+            ]);
+
+            // A native type can be incomplete, and has no layout then.
+            if let Some(layout) = realization.mappings[&target].layout() {
+                attributes.push(CodegenValueAttribute::Aligned(layout.alignment()));
+                size = NonZeroU64::new(layout.size());
+            }
+        } else if !matches!(self.semantic_value_store()?.type_data(target), TypeData::Slice(_)) {
+            // The address of a trait view shares its value with an implementation.
+            return Ok(attributes);
         }
 
-        let mut attributes = vec![
-            CodegenValueAttribute::NonNull,
-            CodegenValueAttribute::NoUndef,
-        ];
-
-        self.codegen_type(target, realization)?;
-
-        // A native type can be incomplete, and has no layout then.
-        let layout = realization.mappings[&target].layout();
-
-        attributes.extend(layout.map(|layout| CodegenValueAttribute::Aligned(layout.alignment())));
-
+        // The address of a slice without elements can be any number, so only what follows holds for slices.
         if self.may_have_open_storage(target)? {
             return Ok(attributes);
         }
 
         attributes.push(CodegenValueAttribute::NoAlias);
-
-        attributes.extend(
-            layout
-                .and_then(|layout| NonZeroU64::new(layout.size()))
-                .map(CodegenValueAttribute::Dereferenceable),
-        );
+        attributes.extend(size.map(CodegenValueAttribute::Dereferenceable));
 
         if kind == BorrowKind::Shared {
             attributes.push(CodegenValueAttribute::ReadOnly);
@@ -1096,6 +1095,29 @@ mod tests {
     }
 
     #[test]
+    fn a_borrow_of_a_slice_carries_that_nothing_else_reaches_its_elements() {
+        let compilation = compilation("module app;");
+
+        let (_, pair) = pair_types(&compilation);
+
+        let values = compilation.semantic_value_store().expect("semantic values must be available");
+        let slice = intern_type(values, TypeData::Slice(pair));
+
+        assert_eq!(
+            borrow_attributes(&compilation, BorrowKind::Mutable, slice),
+            [CodegenValueAttribute::NoAlias]
+        );
+
+        assert_eq!(
+            borrow_attributes(&compilation, BorrowKind::Shared, slice),
+            [
+                CodegenValueAttribute::NoAlias,
+                CodegenValueAttribute::ReadOnly
+            ]
+        );
+    }
+
+    #[test]
     fn a_borrow_of_storage_that_others_can_change_only_carries_its_address() {
         let compilation = compilation(
             r#"
@@ -1153,6 +1175,10 @@ mod tests {
                     ),
                     "{name} {kind:?}: {attributes:?}"
                 );
+
+                let slice = intern_type(values, TypeData::Slice(ty));
+
+                assert_eq!(borrow_attributes(&compilation, kind, slice), [], "{name} {kind:?}");
             }
         }
     }

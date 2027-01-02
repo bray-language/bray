@@ -303,8 +303,21 @@ trusted internal func from_utf8(pos data: DataPointer<u8>, length: usize) -> Own
 /// Returns the index of the first byte that doesn't begin a complete, valid character.
 internal func invalid_utf8_offset(pos bytes: &[u8]) -> usize?
 {
+    let ascii: usize = ascii_end(bytes, from = 0);
+
+    if ascii == bytes.length()
+    {
+        return none;
+    }
+
+    return invalid_wide_offset(bytes, from = ascii);
+}
+
+/// Does the same for a text that is ASCII up to `from`, where another scalar begins.
+internal func invalid_wide_offset(pos bytes: &[u8], from: usize) -> usize?
+{
     let length: usize = bytes.length();
-    let mut offset: usize = 0;
+    let mut offset: usize = from;
 
     while offset < length
     {
@@ -315,7 +328,42 @@ internal func invalid_utf8_offset(pos bytes: &[u8]) -> usize?
             continue;
         }
 
-        let width: usize = wide_scalar_width(bytes, offset = offset);
+        let mut end: usize = offset;
+
+        // Many texts change so often between scalars of different lengths that a CPU can't predict the lengths. This
+        // has no branch that depends on them. It costs more than it saves for a single wide scalar among ASCII, so
+        // there has to be another one after the at most four bytes of this one.
+        while offset >= 3 && length - end >= 4 + 2 * TEXT_BLOCK && !ascii_blocks(bytes, from = end + 4) && valid_block(
+            bytes,
+            from = end
+        ) && valid_block(bytes, from = end + TEXT_BLOCK)
+        {
+            end += 2 * TEXT_BLOCK;
+        }
+
+        if end > offset
+        {
+            // Nothing has tested yet how the last scalar goes on after the blocks, so that one doesn't count.
+            offset = end - 1;
+
+            while offset > from && continuation(bytes[offset])
+            {
+                offset -= 1;
+            }
+
+            continue;
+        }
+
+        let start: u64 = if length - offset >= 4
+        {
+            yield internal core.bytes.u32_from_little_endian(bytes, index = offset);
+        }
+        else
+        {
+            yield internal core.bytes.short_from_little_endian(bytes, index = offset);
+        };
+
+        let width: usize = wide_scalar_width(start);
 
         if width == 0
         {
@@ -326,6 +374,65 @@ internal func invalid_utf8_offset(pos bytes: &[u8]) -> usize?
     }
 
     return none;
+}
+
+/// Whether the two blocks at `from` are ASCII.
+internal func ascii_blocks(pos bytes: &[u8], from: usize) -> bool
+    requires(from <= bytes.length() && bytes.length() - from >= 2 * TEXT_BLOCK)
+{
+    return high_bits(
+        core.simd.Simd<u8, TEXT_BLOCK>.load(&bytes[from..]) | core.simd.Simd<u8, TEXT_BLOCK>.load(
+            &bytes[from + TEXT_BLOCK..]
+        )
+    ) == 0;
+}
+
+/// Whether the bytes of the block at `from` continue the scalars before them and each other correctly. A scalar that
+/// the block ends in can still be wrong.
+internal func valid_block(pos bytes: &[u8], from: usize) -> bool
+    requires(from >= 3 && from <= bytes.length() && bytes.length() - from >= TEXT_BLOCK)
+{
+    let block = core.simd.Simd<u8, TEXT_BLOCK>.load(&bytes[from..]);
+    let previous = core.simd.Simd<u8, TEXT_BLOCK>.load(&bytes[from - 1..]);
+    let second_previous = core.simd.Simd<u8, TEXT_BLOCK>.load(&bytes[from - 2..]);
+    let third_previous = core.simd.Simd<u8, TEXT_BLOCK>.load(&bytes[from - 3..]);
+
+    // The differences have their highest bit set after the first byte of a scalar that is long enough.
+    let continues: u64 = high_bits(
+        previous.saturating_subtract(core.simd.Simd<u8, TEXT_BLOCK>.splat(0xc0 - 0x80)) |
+            second_previous.saturating_subtract(core.simd.Simd<u8, TEXT_BLOCK>.splat(0xe0 - 0x80)) |
+            third_previous.saturating_subtract(core.simd.Simd<u8, TEXT_BLOCK>.splat(0xf0 - 0x80))
+    );
+
+    // As signed numbers, the bytes that continue a scalar are the lowest ones.
+    let signed = block.reinterpret<i8, TEXT_BLOCK>();
+
+    let continuations = signed.less_elements(core.simd.Simd<i8, TEXT_BLOCK>.splat(-64));
+
+    // A scalar that begins with 0xc0 or 0xc1 fits into one byte.
+    let short_pairs = (block & core.simd.Simd<u8, TEXT_BLOCK>.splat(0xfe)).equal_elements(
+        core.simd.Simd<u8, TEXT_BLOCK>.splat(0xc0)
+    );
+
+    let first_too_high: u64 = high_bits(block.saturating_subtract(core.simd.Simd<u8, TEXT_BLOCK>.splat(0xf5 - 0x80)));
+
+    // Scalars that fit into fewer bytes, surrogates, and values above 0x10ffff.
+    let wrong_seconds = follows(previous, 0xe0) & signed.less_elements(core.simd.Simd<i8, TEXT_BLOCK>.splat(-96)) |
+        follows(previous, 0xf0) & signed.less_elements(core.simd.Simd<i8, TEXT_BLOCK>.splat(-112)) | follows(
+        previous,
+        0xed
+    ) & core.simd.Simd<i8, TEXT_BLOCK>.splat(-97).less_elements(signed) | follows(previous, 0xf4) & core.simd.Simd<
+        i8,
+        TEXT_BLOCK
+    >.splat(-113).less_elements(signed);
+
+    return continues ^ continuations.bits() | first_too_high | (short_pairs | wrong_seconds).bits() == 0;
+}
+
+/// Tells which bytes come after `first`.
+internal func follows(pos previous: core.simd.Simd<u8, TEXT_BLOCK>, pos first: u8) -> core.simd.SimdMask<TEXT_BLOCK>
+{
+    return previous.equal_elements(core.simd.Simd<u8, TEXT_BLOCK>.splat(first));
 }
 
 /// Returns where the ASCII characters end that begin at `from`.
@@ -396,55 +503,53 @@ internal func high_bits(pos block: core.simd.Simd<u8, TEXT_BLOCK>) -> u64
     return block.reinterpret<i8, TEXT_BLOCK>().less_elements(core.simd.Simd<i8, TEXT_BLOCK>.splat(0)).bits();
 }
 
-/// Returns how many bytes the scalar at `offset` has, or zero if its encoding isn't valid. The scalar isn't ASCII.
-internal func wide_scalar_width(pos bytes: &[u8], offset: usize) -> usize
-    requires(offset < bytes.length())
+/// Returns how many bytes the scalar has that begins with the lowest byte of `start`, or zero if its encoding isn't
+/// valid. The scalar isn't ASCII. `start` has zeros for bytes that the text doesn't have, which continue no scalar.
+internal func wide_scalar_width(pos start: u64) -> usize
+    executes(pure, total)
 {
-    let available: usize = bytes.length() - offset;
-    let first: u8 = bytes[offset];
-
-    if available < 2 || !continuation(bytes[offset + 1])
+    // Each group of masks tests the highest bits of all bytes of a scalar at once. What the other bits of the first two
+    // bytes say then tells whether the form is too long for its value, or stands for a value that no scalar has.
+    if start & 0xc0e0 == 0x80c0
     {
-        return 0;
-    }
-
-    if first >= 0xc2 && first <= 0xdf
-    {
-        return 2;
-    }
-
-    if available < 3 || !continuation(bytes[offset + 2])
-    {
-        return 0;
-    }
-
-    let second: u8 = bytes[offset + 1];
-
-    if first >= 0xe0 && first <= 0xef
-    {
-        // These forms are too long for their value or stand for a surrogate.
-        if first == 0xe0 && second < 0xa0 || first == 0xed && second > 0x9f
+        return if start & 0x1e == 0
         {
-            return 0;
+            yield 0;
         }
-
-        return 3;
-    }
-
-    if available < 4 || !continuation(bytes[offset + 3])
-    {
-        return 0;
-    }
-
-    if first >= 0xf0 && first <= 0xf4
-    {
-        // These forms are too long for their value or stand for a value above the last scalar.
-        if first == 0xf0 && second < 0x90 || first == 0xf4 && second > 0x8f
+        else
         {
-            return 0;
-        }
+            yield 2;
+        };
+    }
 
-        return 4;
+    if start & 0xc0c0f0 == 0x8080e0
+    {
+        let value: u64 = start & 0x200f;
+
+        // The second one stands for the surrogates.
+        return if value == 0 || value == 0x200d
+        {
+            yield 0;
+        }
+        else
+        {
+            yield 3;
+        };
+    }
+
+    if start & 0xc0c0c0f8 == 0x808080f0
+    {
+        // The highest five of the 21 bits. Scalars end at 0x10ffff.
+        let value: u64 = (start & 0x07) << 2 | start >> 12 & 0x03;
+
+        return if value == 0 || value > 0x10
+        {
+            yield 0;
+        }
+        else
+        {
+            yield 4;
+        };
     }
 
     return 0;

@@ -123,7 +123,9 @@ splice exposes new call sites, and the remaining budget decides which callee bod
 up front would evaluate queries the rewrite never uses.
 
 A small function keeps the call of a large one when it can return without it. Its own callers can then still take the
-small function in. Calls in a loop use the budget first, because they run more often than the others.
+small function in. Calls in a loop use the budget first, because they run more often than the others. A function that
+changes one slice while it reads another in a loop stays a function here. Only its parameters tell the backend that the
+slices are separate, and the backend can still inline it.
 
 ## Construction authority
 
