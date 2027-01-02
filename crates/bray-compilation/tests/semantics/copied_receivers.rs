@@ -286,7 +286,11 @@ fn a_consuming_call_through_a_borrow_uses_the_implementation_for_the_copyable_va
         "func run(pos value: &Point) -> bool { return value(Which).which(); }",
         "func run(pos value: &Ticket) -> bool { return value.which(); }",
         "func run(pos letter: &char) -> char { return letter.least('m'); }",
+        "func run<T>(pos value: &T) -> T(Which).Output with(T: Which, &T: Which, T: Copyable) { return value.which(); }",
+        "func run<T>(pos value: &T) -> (&T)(Which).Output with(T: Which, &T: Which) { return value.which(); }",
+        "func run<T>(pos value: &T) -> (&T)(Which).Output with(&T: Which) { return value.which(); }",
         "func run<T>(pos value: &T, pos other: T) -> T with(T: Copyable) { return value.least(other); }",
+        "func run<T>(pos value: &T, pos other: T) -> T with(T: Copyable, &T: Kept) { return value.least(other); }",
         "func run(pos value: &Ticket, pos other: &Ticket) -> &Ticket borrows(value, other) { return value.least(other); }",
     ] {
         assert_eq!(source_errors(&format!("{TRAITS}\n{function}")), [], "{function}");

@@ -115,8 +115,14 @@ impl Compilation {
 
         // A constraint can say that the type implements a trait where no implementation is known.
         if resolution.is_none() {
-            resolution =
-                self.resolve_constrained_member_operation(site, semantics, receiver, innermost, name, diagnostics)?;
+            resolution = self.resolve_constrained_member_operation(
+                site,
+                semantics,
+                (receiver, subjects),
+                false,
+                name,
+                diagnostics,
+            )?;
         }
 
         let is_nullable = matches!(
@@ -223,7 +229,7 @@ impl Compilation {
             let previous_diagnostics = diagnostics.len();
 
             let resolution =
-                self.resolve_abstract_member_operation(site, semantics, receiver, receiver_type, name, diagnostics)?;
+                self.resolve_abstract_member_operation(site, semantics, receiver, &subjects, name, diagnostics)?;
 
             if resolution.is_some() {
                 return Ok(resolution);

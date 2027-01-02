@@ -55,6 +55,26 @@ fn is_copyable(site: &OperationSite<'_, '_>, ty: TypeId) -> Result<bool, FactQue
     Ok(*checker_result(type_is_copyable(request, ty))?.value())
 }
 
+/// Whether a receiver gives the authority that a member of `subject` needs over the value it reaches.
+pub(super) fn accepts_receiver(
+    site: &OperationSite<'_, '_>,
+    receiver: TypeId,
+    subject: TypeId,
+    member: TraitCallableMemberSymbolId,
+) -> Result<bool, FactQueryError> {
+    let context = site.binding_context;
+
+    let Some(borrow) = context.semantic_values().implicit_projection(receiver, subject).flatten() else {
+        return Ok(true);
+    };
+
+    match receiver_mode(context, member)? {
+        None | Some(ReceiverMode::Shared) => Ok(true),
+        Some(ReceiverMode::Mutable) => Ok(borrow == BorrowKind::Mutable),
+        Some(ReceiverMode::Consuming | ReceiverMode::ConsumingMutable) => is_copyable(site, subject),
+    }
+}
+
 /// Keeps the members that receiver matching accepts, and those of one implementation or one trait application once.
 pub(super) fn keep_matching_arms(
     site: &OperationSite<'_, '_>,
@@ -69,18 +89,7 @@ pub(super) fn keep_matching_arms(
     // implementation fits, one that needs more authority over the value doesn't participate. If none fits, all stay, so
     // that the call can say what is wrong.
     for candidate in candidates.iter() {
-        let mode = receiver_mode(context, candidate.2)?;
-
-        let accepts = match values.implicit_projection(receiver, candidate.0).flatten() {
-            Some(borrow) => match mode {
-                None | Some(ReceiverMode::Shared) => true,
-                Some(ReceiverMode::Mutable) => borrow == BorrowKind::Mutable,
-                Some(ReceiverMode::Consuming | ReceiverMode::ConsumingMutable) => is_copyable(site, candidate.0)?,
-            },
-            None => true,
-        };
-
-        if accepts {
+        if accepts_receiver(site, receiver, candidate.0, candidate.2)? {
             fitting.push(*candidate);
         }
     }

@@ -1,7 +1,8 @@
 use bray_binder::BindingQueryContext;
 use bray_symbols::{
-    AnySymbolId, CallableSymbolId, CheckedConstraintKind, ExactSymbolId, GenericOwnerId, ImplementationRequirementKey,
-    MemberLookupResult, SelfTypeContext, SymbolName, TraitApplicationId, TraitCallableMemberSymbolId, TypeData, TypeId,
+    AnySymbolId, CallableSymbolId, CheckedConstraint, CheckedConstraintKind, ExactSymbolId, GenericOwnerId,
+    ImplementationRequirementKey, MemberLookupResult, SelfTypeContext, SymbolName, TraitApplicationId,
+    TraitCallableMemberSymbolId, TypeData, TypeId,
 };
 
 use bray_bound_tree::{BoundExpression, BoundExpressionId, MemberArm, MemberTarget, SelectedOperation};
@@ -26,6 +27,7 @@ use super::super::query::symbol_contract_failure;
 use super::super::signature::{
     member_callable_signature, normalize_callable_type_equalities, substitute_callable_self,
 };
+use super::arms::accepts_receiver;
 use super::selected::provided_member;
 
 impl Compilation {
@@ -35,10 +37,11 @@ impl Compilation {
         site: &OperationSite<'_, '_>,
         semantics: &bray_bound_tree::CheckedExpressionSemantics,
         receiver: BoundExpressionId,
-        receiver_type: TypeId,
+        subjects: &[TypeId],
         name: &SymbolName,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<SemanticResolution>, FactQueryError> {
+        let receiver_type = *subjects.last().expect("an access has a subject");
         let data = site.binding_context.semantic_values().type_data(receiver_type);
 
         if let TypeData::ContextualSelf(SelfTypeContext::Trait(definition)) = *data {
@@ -58,7 +61,7 @@ impl Compilation {
         }
 
         // A constraint can say what a type parameter implements, and which other traits `Self` implements.
-        self.resolve_constrained_member_operation(site, semantics, receiver, receiver_type, name, diagnostics)
+        self.resolve_constrained_member_operation(site, semantics, (receiver, subjects), true, name, diagnostics)
     }
 
     fn resolve_trait_default_body_member_operation(
@@ -180,12 +183,14 @@ impl Compilation {
         self.resolve_constrained_trait_member_operation(site, receiver_type, application, member, &[], diagnostics)
     }
 
+    /// Selects a member of a trait that a constraint gives to one of the receiver's types. With `needs_innermost`, it
+    /// selects nothing when no constraint gives the innermost type such a member, because an implementation can.
     pub(super) fn resolve_constrained_member_operation(
         &self,
         site: &OperationSite<'_, '_>,
         semantics: &bray_bound_tree::CheckedExpressionSemantics,
-        receiver: BoundExpressionId,
-        receiver_type: TypeId,
+        (receiver, subjects): (BoundExpressionId, &[TypeId]),
+        needs_innermost: bool,
         name: &SymbolName,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<SemanticResolution>, FactQueryError> {
@@ -195,61 +200,54 @@ impl Compilation {
 
         let constraints = super::super::constraint::unit_generic_constraints(binding_context, unit.key(), diagnostics)?;
 
-        let requirements = constraints
-            .iter()
-            .filter_map(|constraint| match constraint.kind() {
-                CheckedConstraintKind::TraitSatisfaction { subject, application } if subject == receiver_type => {
-                    Some(application)
-                }
-                _ => None,
-            })
-            .collect::<Vec<_>>();
-
         // A constant and a predicate belong to the type, so a value can't select them.
         let names_type = unit.view().is_compile_time_qualifier(receiver, Some(semantics.selections()));
 
-        let mut matches = Vec::new();
         let mut inaccessible = DiagnosticBag::new();
+        let mut found: Option<(TypeId, Vec<_>)> = None;
 
-        for application in requirements {
-            let application_data = binding_context.semantic_values().trait_application_data(application);
+        // The member belongs to the innermost type for which receiver matching accepts it. If it accepts none, the
+        // innermost one stays, so that the call can say what is wrong.
+        for &subject in subjects.iter().rev() {
+            let matches = constrained_members(site, subject, &constraints, name, names_type, &mut inaccessible)?;
 
-            let MemberLookupResult::Found(member) = binding_context
-                .lookup_member(application_data.definition().into(), name.as_str())
-                .map_err(binding_query_error)?
-            else {
-                continue;
-            };
+            if matches.is_empty() {
+                if needs_innermost && found.is_none() {
+                    break;
+                }
 
-            if TraitCallableMemberSymbolId::try_from_any(member).is_none()
-                && !(names_type
-                    && matches!(
-                        member,
-                        AnySymbolId::TraitConstantMember(_) | AnySymbolId::TraitPredicateMember(_)
-                    ))
-            {
                 continue;
             }
 
-            if !bray_binder::check_member_access(
-                binding_context,
-                unit.view(),
-                expression.into(),
-                application_data.definition().into(),
-                member,
-                &mut inaccessible,
-            )
-            .map_err(binding_query_error)?
-            {
-                continue;
+            let mut fitting = Vec::with_capacity(matches.len());
+
+            for &(application, member) in &matches {
+                let accepts = match TraitCallableMemberSymbolId::try_from_any(member) {
+                    Some(callable) => accepts_receiver(site, subjects[0], subject, callable)?,
+                    None => true,
+                };
+
+                if accepts {
+                    fitting.push((application, member));
+                }
             }
 
-            matches.push((application, member));
+            if !fitting.is_empty() {
+                found = Some((subject, fitting));
+
+                break;
+            }
+
+            if found.is_none() {
+                found = Some((subject, matches));
+            }
         }
 
-        if matches.is_empty() {
+        let Some((receiver_type, matches)) = found else {
             *diagnostics = diagnostics.merged(&inaccessible);
-        }
+
+            return Ok(None);
+        };
 
         let mut selected = narrowest_matches(binding_context, &matches)?;
 
@@ -484,4 +482,66 @@ pub(in crate::compilation::operation) fn is_constrained(
                 if ImplementationRequirementKey::new(subject, application) == requirement
         )
     })
+}
+
+/// Returns the members called `name` of the traits that constraints give to one type.
+fn constrained_members(
+    site: &OperationSite<'_, '_>,
+    subject_type: TypeId,
+    constraints: &[CheckedConstraint],
+    name: &SymbolName,
+    names_type: bool,
+    inaccessible: &mut DiagnosticBag,
+) -> Result<Vec<(TraitApplicationId, AnySymbolId)>, FactQueryError> {
+    let binding_context = site.binding_context;
+
+    let requirements = constraints
+        .iter()
+        .filter_map(|constraint| match constraint.kind() {
+            CheckedConstraintKind::TraitSatisfaction { subject, application } if subject == subject_type => {
+                Some(application)
+            }
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+
+    let mut matches = Vec::new();
+
+    for application in requirements {
+        let application_data = binding_context.semantic_values().trait_application_data(application);
+
+        let MemberLookupResult::Found(member) = binding_context
+            .lookup_member(application_data.definition().into(), name.as_str())
+            .map_err(binding_query_error)?
+        else {
+            continue;
+        };
+
+        if TraitCallableMemberSymbolId::try_from_any(member).is_none()
+            && !(names_type
+                && matches!(
+                    member,
+                    AnySymbolId::TraitConstantMember(_) | AnySymbolId::TraitPredicateMember(_)
+                ))
+        {
+            continue;
+        }
+
+        if !bray_binder::check_member_access(
+            binding_context,
+            site.unit.view(),
+            site.expression.into(),
+            application_data.definition().into(),
+            member,
+            inaccessible,
+        )
+        .map_err(binding_query_error)?
+        {
+            continue;
+        }
+
+        matches.push((application, member));
+    }
+
+    Ok(matches)
 }
