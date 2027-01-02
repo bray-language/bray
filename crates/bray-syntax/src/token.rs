@@ -142,10 +142,23 @@ impl GreenToken {
         }
     }
 
+    /// Returns the width of the source that the token covers with its trivia.
     pub(crate) fn full_width(&self) -> TextSize {
-        let with_leading = checked_add(self.leading_trivia_width(), self.width(), "green token width");
+        let (leading, width, trailing) = match self {
+            Self::Fixed { kind, leading, trailing } => {
+                (leading.width(), text_width(fixed_text(*kind)), trailing.width())
+            }
+            Self::Text { leading, trailing, text, .. } => (leading.width(), text_width(text), trailing.width()),
+            Self::Commented { token, .. } => {
+                (token.leading.as_ref().width(), self.width(), token.trailing.as_ref().width())
+            }
+            Self::Missing { .. } => return TextSize::ZERO,
+            Self::Hidden { width, leading, trailing } => (*leading, *width, *trailing),
+        };
 
-        checked_add(with_leading, self.trailing_trivia_width(), "green token width")
+        let with_leading = checked_add(leading, width, "green token width");
+
+        checked_add(with_leading, trailing, "green token width")
     }
 
     /// Returns the range of the token text, without trivia, for a token whose trivia begins at `start`.
