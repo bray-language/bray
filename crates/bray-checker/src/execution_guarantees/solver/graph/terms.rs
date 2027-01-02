@@ -178,29 +178,6 @@ impl Graph {
         }
     }
 
-    fn add_arguments(&mut self, condition: &ExecutionCondition) {
-        // References to equal integers are still different references.
-        let values = condition
-            .observations()
-            .skip(1)
-            .filter(|argument| !argument.is_reference() && std::ptr::eq(*argument, argument.computed_value()));
-
-        for argument in values.filter(|argument| self.types.is_integer(argument)) {
-            let term = self.terms.term(argument, &self.types);
-            let sum = term.sum;
-
-            let (id, new) = self.arguments.insert((argument.clone(), term));
-
-            if new {
-                let sums = self.arguments_with.len().max(sum + 1);
-
-                self.arguments_with.resize_with(sums, Vec::new);
-                self.arguments_with[sum].push(id);
-                self.compared = false;
-            }
-        }
-    }
-
     /// What `left == right` states. Only a copy of a real or complex number is sure to be the same value.
     fn compare_equal(&mut self, left: &ExecutionCondition, right: &ExecutionCondition) -> Literal {
         if self.types.is_floating(left) || self.types.is_floating(right) {
@@ -294,7 +271,7 @@ impl Graph {
 
             if operator == BoundOperator::Divide {
                 self.add_reduced_quotient(&quotient, &value, &divisor);
-                self.relate_quotients(&quotient, &value, &divisor);
+                self.add_dividend(&quotient, &value, &divisor);
             }
 
             // The smallest divisor, and the smallest one that makes the quotient smaller.
@@ -345,64 +322,21 @@ impl Graph {
         let rest = self.terms.operation(BoundOperator::Divide, vec![reduced, divisor.clone()]);
         let expected = Term { sum: rest.sum, constant: steps };
 
+        self.add_equal_quotient(quotient, &expected, Some(&least));
+    }
+
+    /// Adds that two quotients are the same, when `least` isn't negative.
+    pub(super) fn add_equal_quotient(&mut self, quotient: &Term, expected: &Term, least: Option<&Term>) {
         let equal = [
-            self.comparison(quotient, &expected, false, true),
-            self.comparison(&expected, quotient, false, true),
+            self.comparison(quotient, expected, false, true),
+            self.comparison(expected, quotient, false, true),
         ];
 
         let equal = self.all(equal.into());
-        let applies = self.comparison(&zero, &least, false, true);
-        let rule = self.any([!applies, equal]);
+        let applies = least.map(|least| self.comparison(&Terms::constant(BigInt::ZERO), least, false, true));
+        let rule = self.any(applies.map(|applies| !applies).into_iter().chain([equal]));
 
         self.establish(rule);
-    }
-
-    /// The same rule for two values that the facts relate: where `x == y + c` and `y` isn't negative, `x / c` is the same
-    /// as `y / c + 1`.
-    fn relate_quotients(&mut self, quotient: &Term, value: &Term, divisor: &Term) {
-        if divisor.sum != Terms::constant(BigInt::ZERO).sum || divisor.constant < BigInt::from(1) {
-            return;
-        }
-
-        let divided = [value.clone(), divisor.clone(), quotient.clone()];
-
-        if self.quotients.contains(&divided) {
-            return;
-        }
-
-        let others = self
-            .quotients
-            .iter()
-            .filter(|[_, other, _]| other == divisor)
-            .cloned()
-            .collect::<Vec<_>>();
-
-        self.quotients.push(divided.clone());
-
-        let shifted = |term: &Term, by: &BigInt| Term { sum: term.sum, constant: &term.constant + by };
-
-        for other in &others {
-            for ([greater, _, more], [lesser, _, less]) in [(&divided, other), (other, &divided)] {
-                let raised = shifted(lesser, &divisor.constant);
-                let next = shifted(less, &1.into());
-
-                let conditions = [
-                    self.comparison(&Terms::constant(BigInt::ZERO), lesser, false, true),
-                    self.comparison(greater, &raised, false, true),
-                    self.comparison(&raised, greater, false, true),
-                ];
-
-                let equal = [
-                    self.comparison(more, &next, false, true),
-                    self.comparison(&next, more, false, true),
-                ];
-
-                let equal = self.all(equal.into());
-                let rule = self.any(conditions.map(|condition| !condition).into_iter().chain([equal]));
-
-                self.establish(rule);
-            }
-        }
     }
 
     fn comparison(&mut self, left: &Term, right: &Term, strict: bool, integer: bool) -> Literal {

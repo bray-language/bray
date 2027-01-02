@@ -254,11 +254,8 @@ impl BodyPremises<'_> {
     /// Returns what holds before a location.
     pub(in crate::flow) fn at(&self, known: &KnownFacts, location: BodyLocation) -> PointFacts<'_> {
         let block = self.facts.block(location);
-        let mut facts = self.at_start(known, block);
 
-        self.visit_block_facts_at(&known.blocks, block, location, &mut |fact| self.add(&mut facts, fact));
-
-        facts
+        self.after_operations(known, block, self.passed(&known.blocks, location).len())
     }
 
     /// Visits what holds before a location, from the first fact that the body establishes on.
@@ -271,33 +268,30 @@ impl BodyPremises<'_> {
         let block = self.facts.block(location);
 
         self.visit_start_facts(blocks, block, visit);
-        self.visit_block_facts_at(blocks, block, location, visit);
+
+        for operation in self.passed(blocks, location) {
+            let completes = self.completes(block, operation.operation, None);
+
+            operation.holding(completes).for_each(&mut *visit);
+        }
     }
 
-    /// Visits what the operations of a block say before a location in it.
-    fn visit_block_facts_at<F>(
+    /// Returns the operations with facts that come before a location in its block.
+    fn passed<'facts, F>(
         &self,
-        blocks: &[BlockFacts<F>],
-        block: MirBlockId,
+        blocks: &'facts [BlockFacts<F>],
         location: BodyLocation,
-        visit: &mut impl FnMut(&F),
-    ) {
-        let passed = self
-            .block(block)
-            .operations()
-            .iter()
-            .take_while(|operation| BodyLocation::Operation(**operation) != location)
-            .count();
+    ) -> &'facts [OperationFacts<F>] {
+        let operations = &*blocks[block_index(self.facts.block(location))].operations;
 
-        let passed = &self.block(block).operations()[..passed];
+        let BodyLocation::Operation(location) = location else {
+            return operations;
+        };
 
-        for operation in &blocks[block_index(block)].operations {
-            if passed.contains(&operation.operation) {
-                let completes = self.completes(block, operation.operation, None);
+        let position = self.facts.position_in_block(location);
+        let count = operations.partition_point(|facts| self.facts.position_in_block(facts.operation) < position);
 
-                operation.holding(completes).for_each(&mut *visit);
-            }
-        }
+        &operations[..count]
     }
 
     /// Adds a fact with what holds because of the calls and the values that it names.

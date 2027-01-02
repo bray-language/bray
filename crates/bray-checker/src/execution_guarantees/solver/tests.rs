@@ -188,6 +188,52 @@ fn equal_values_have_quotients_that_differ_by_the_steps_between_them() {
 }
 
 #[test]
+fn quotients_differ_by_one_however_the_facts_relate_their_dividends() {
+    let [larger, smaller, between] = [value(LARGE), value(LARGE + 1), value(LARGE + 2)];
+
+    let two = integer(2);
+    let next = is(Add, &smaller, &two);
+
+    // None of these facts alone says by how much the dividends differ.
+    let chain = vec![
+        is(LessEqual, &larger, &between),
+        is(LessEqual, &between, &next),
+        is(LessEqual, &next, &larger),
+    ];
+
+    let values = vec![
+        is(Equal, &larger, &integer(9)),
+        is(Equal, &smaller, &integer(7)),
+    ];
+
+    let goal = is(
+        Equal,
+        &is(Divide, &larger, &two),
+        &is(Add, &is(Divide, &smaller, &two), &integer(1)),
+    );
+
+    for facts in [chain, values] {
+        for left_out in 0..=facts.len() {
+            let known = facts
+                .iter()
+                .enumerate()
+                .filter(|(index, _)| *index != left_out)
+                .map(|(_, fact)| (fact.clone(), true))
+                .chain([(is(LessEqual, &integer(0), &smaller), true)])
+                .collect::<Vec<_>>();
+
+            let mut graph = super::graph::Graph::new(types(), Arc::default());
+
+            graph.go_to(&known);
+
+            let is_known = left_out == facts.len();
+
+            assert_eq!(graph.decide(&goal) == Some(true), is_known, "{facts:?} without {left_out}");
+        }
+    }
+}
+
+#[test]
 fn a_slice_that_may_be_the_rest_of_another_one_has_one_of_their_elements() {
     let [before, after] = [0, 1]
         .map(MovePathId::from_index)

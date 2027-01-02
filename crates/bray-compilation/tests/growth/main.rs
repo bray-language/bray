@@ -10,6 +10,7 @@
 mod test_support;
 
 mod allocation;
+mod arithmetic;
 mod bodies;
 mod chains;
 mod declarations;

@@ -16,7 +16,8 @@ pub struct BodyFacts {
     /// How many ways there are into each block, with each edge and suspension counted on its own.
     entries: Box<[usize]>,
     dominators: Box<[usize]>,
-    operation_blocks: HashMap<MirOperationId, MirBlockId>,
+    /// The block of each operation, and how many operations come before it there.
+    operations: HashMap<MirOperationId, (MirBlockId, usize)>,
     edges: ImplicitEdges,
     move_paths: MovePaths,
     losses: Losses,
@@ -59,9 +60,13 @@ impl BodyFacts {
 
         let dominators = immediate_dominators(&order, &positions, &predecessors);
 
-        let operation_blocks = unit
+        let operations = unit
             .blocks_with_ids()
-            .flat_map(|(block, data)| data.operations().iter().map(move |operation| (*operation, block)))
+            .flat_map(|(block, data)| {
+                let operations = data.operations().iter().enumerate();
+
+                operations.map(move |(position, operation)| (*operation, (block, position)))
+            })
             .collect();
 
         let move_paths = MovePaths::new(unit);
@@ -92,7 +97,7 @@ impl BodyFacts {
             positions,
             entries,
             dominators,
-            operation_blocks,
+            operations,
             edges,
             predecessors: predecessors.into_iter().map(Vec::into_boxed_slice).collect(),
             losses,
@@ -146,12 +151,21 @@ impl BodyFacts {
     /// Returns the block a location lies in.
     pub fn block(&self, location: BodyLocation) -> MirBlockId {
         match location {
-            BodyLocation::Operation(operation) => *self
-                .operation_blocks
-                .get(&operation)
-                .unwrap_or_else(|| panic!("{operation:?} belongs to a block of its body")),
+            BodyLocation::Operation(operation) => self.operation(operation).0,
             BodyLocation::Terminator(block) => block,
         }
+    }
+
+    /// Returns how many operations come before one in its block.
+    pub(super) fn position_in_block(&self, operation: MirOperationId) -> usize {
+        self.operation(operation).1
+    }
+
+    fn operation(&self, operation: MirOperationId) -> (MirBlockId, usize) {
+        *self
+            .operations
+            .get(&operation)
+            .unwrap_or_else(|| panic!("{operation:?} belongs to a block of its body"))
     }
 
     /// Returns the block that defines a value of the body.

@@ -22,28 +22,30 @@ impl Limits {
     }
 
     fn is_touched(&self, sum: usize) -> bool {
-        !self.touched.is_empty() && self.touched.contains(&self.combined().root(sum))
+        !self.touched.is_empty() && self.combined().ties().path(sum).any(|sum| self.touched.contains(&sum))
     }
 
     /// Returns the sums that the last facts say something new about, unless there are more than `most`.
     pub(in crate::execution_guarantees::solver) fn affected(&self, most: usize) -> Option<HashSet<usize>> {
         let limits = self.combined();
-        let narrowed = || self.narrowed.iter().map(|sum| limits.ties().members(*sum));
+        let members = || self.narrowed.iter().chain(&self.touched).map(|sum| limits.ties().members(*sum));
+        let count = members().map(<[_]>::len).sum::<usize>();
 
-        if narrowed().map(<[_]>::len).sum::<usize>() > most {
-            return None;
-        }
-
-        let mut affected = limits.all_connected(&self.touched, most)?;
-
-        affected.extend(narrowed().flatten());
-
-        Some(affected)
+        (count <= most).then(|| members().flatten().copied().collect())
     }
 
-    /// Whether the last facts can have made another integer equal to this one.
-    pub(in crate::execution_guarantees::solver) fn may_meet(&mut self, term: &Term) -> bool {
-        self.is_touched(term.sum) || self.is_narrowed(term.sum) && self.meeting_term(term).sum == 0
+    /// Returns the sums with a value that can have become equal to others through the last facts.
+    pub(in crate::execution_guarantees::solver) fn met(&self) -> HashSet<usize> {
+        let limits = self.combined();
+        let is_fixed = |sum: &&usize| self.place(&Term { sum: **sum, constant: BigInt::ZERO }).sum == 0;
+
+        let fixed = self
+            .narrowed
+            .iter()
+            .filter(is_fixed)
+            .flat_map(|sum| limits.ties().members(*sum));
+
+        fixed.chain(&self.met).copied().collect()
     }
 
     pub(in crate::execution_guarantees::solver) fn truth(&mut self, comparison: &Comparison) -> Option<bool> {
@@ -57,38 +59,19 @@ impl Limits {
         limits.between(*right, *left)?.plus(limit).is_impossible().then_some(false)
     }
 
-    /// Whether two integers are equal.
-    pub(in crate::execution_guarantees::solver) fn equal(&mut self, left: &Term, right: &Term) -> bool {
-        if left.sum == right.sum {
-            return left.constant == right.constant;
-        }
-
-        let difference = &right.constant - &left.constant;
-        let limits = self.combined_mut();
-
-        limits
-            .between(left.sum, right.sum)
-            .is_some_and(|limit| limit.offset <= difference)
-            && limits
-                .between(right.sum, left.sum)
-                .is_some_and(|limit| limit.offset <= -difference)
-    }
-
-    /// Returns a sum that all sums share that links connect with this one.
-    pub(in crate::execution_guarantees::solver) fn root(&mut self, sum: usize) -> usize {
-        self.combined_mut().root(sum)
-    }
-
-    /// Returns a term that two integers share whenever they are equal. An integer with only one value has that value,
-    /// and any other one can only equal integers that links connect it with.
-    pub(in crate::execution_guarantees::solver) fn meeting_term(&mut self, term: &Term) -> Term {
-        let limits = self.combined_mut();
+    /// Returns a term that two integers share exactly when they are equal. An integer with only one value has that value.
+    pub(in crate::execution_guarantees::solver) fn place(&self, term: &Term) -> Term {
+        let limits = self.combined();
 
         match limits.range(term, usize::MAX) {
             Range { minimum: Some(minimum), maximum: Some(maximum) } if minimum == maximum => {
                 Term { sum: 0, constant: minimum }
             }
-            _ => Term { sum: limits.root(term.sum), constant: BigInt::ZERO },
+            _ => {
+                let (sum, offset) = limits.equal().of(term.sum);
+
+                Term { sum, constant: offset + &term.constant }
+            }
         }
     }
 
@@ -97,7 +80,7 @@ impl Limits {
         self.shifted.as_ref().unwrap_or(&self.known)
     }
 
-    fn combined_mut(&mut self) -> &mut Chains {
+    pub(super) fn combined_mut(&mut self) -> &mut Chains {
         self.shifted.as_mut().unwrap_or(&mut self.known)
     }
 }

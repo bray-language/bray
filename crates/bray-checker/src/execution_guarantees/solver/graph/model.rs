@@ -3,11 +3,13 @@ use std::sync::Arc;
 
 use bray_symbols::UnionVariantSymbolId;
 use hashbrown::HashMap;
+use num_bigint::BigInt;
 
 use super::super::super::ExecutionCondition;
 use super::super::interned::Interned;
 use super::super::order::{Comparison, Limits, LimitsMark, NameLevels, Term, Terms};
 use super::super::types::ValueTypes;
+use super::meetings::Integer;
 
 type Fact = (ExecutionCondition, bool);
 
@@ -66,8 +68,7 @@ struct Mark {
     nodes: usize,
     conditions: usize,
     calls: usize,
-    arguments: usize,
-    quotients: usize,
+    integers: usize,
     replaced: usize,
     terms: [usize; 2],
     seen: Compared,
@@ -81,16 +82,13 @@ struct Mark {
 pub(super) struct Compared {
     pub(super) trail: usize,
     pub(super) nodes: usize,
-    pub(super) arguments: usize,
+    pub(super) integers: usize,
     pub(super) sums: usize,
 }
 
 impl Compared {
     const fn is_beyond(self, other: Self) -> bool {
-        self.trail > other.trail
-            || self.nodes > other.nodes
-            || self.arguments > other.arguments
-            || self.sums > other.sums
+        self.trail > other.trail || self.nodes > other.nodes || self.integers > other.integers || self.sums > other.sums
     }
 }
 
@@ -124,25 +122,28 @@ pub(in crate::execution_guarantees::solver) struct Graph {
     pub(super) replaced: Vec<ExecutionCondition>,
     /// Conditions with a replaced value.
     pub(super) outdated: Vec<usize>,
-    /// The divisions by a constant, each with the divided value, the divisor and the quotient.
-    pub(super) quotients: Vec<[Term; 3]>,
     /// Calls and operations whose results are equal when their operands are.
     pub(super) calls: Interned<ExecutionCondition>,
-    /// The integers inside them, as soon as two calls differ in nothing else.
-    pub(super) arguments: Interned<(ExecutionCondition, Term)>,
+    /// The integers inside them, as soon as two calls differ in nothing else, and those that a constant divides.
+    pub(super) integers: Interned<(Integer, Term)>,
     pub(super) terms: Terms,
     /// How many nodes compare integers or real numbers.
     pub(super) comparisons: usize,
     /// The nodes that compare integers or real numbers, as far as they aren't decided.
     pub(super) undecided: BTreeSet<usize>,
-    /// The arguments with each sum.
-    pub(super) arguments_with: Vec<Vec<usize>>,
+    /// The places where the integers are, with their divisors. Integers that are no longer at an old place never come back
+    /// to it, so the newest places only have to be removed together with the limits that led to them.
+    pub(super) places: Interned<(Term, Option<BigInt>)>,
+    /// The first integer at each place.
+    pub(super) firsts: Vec<usize>,
+    /// The integers with each sum.
+    pub(super) integers_with: Vec<Vec<usize>>,
     /// The comparisons with each sum on one of their sides.
     pub(super) comparisons_of: Vec<Vec<usize>>,
     pub(super) limits: Limits,
     pub(super) seen: Compared,
-    /// What the limits took into account before each time that they learned something.
-    pub(super) steps: Vec<(Compared, LimitsMark)>,
+    /// What the limits took into account before each time that they learned something, and how many places there were.
+    pub(super) steps: Vec<(Compared, LimitsMark, usize)>,
     /// Whether the limits took everything into account.
     pub(super) compared: bool,
     pub(super) contradiction: bool,
@@ -170,13 +171,14 @@ impl Graph {
             replacements: BTreeMap::new(),
             replaced: Vec::new(),
             outdated: Vec::new(),
-            quotients: Vec::new(),
             calls: Interned::new(),
-            arguments: Interned::new(),
+            integers: Interned::new(),
             terms: Terms::new(names),
             comparisons: 0,
             undecided: BTreeSet::new(),
-            arguments_with: Vec::new(),
+            places: Interned::new(),
+            firsts: Vec::new(),
+            integers_with: Vec::new(),
             comparisons_of: Vec::new(),
             limits: Limits::new(),
             seen: Compared::default(),
@@ -211,9 +213,11 @@ impl Graph {
 
     /// Removes what the limits learned last.
     pub(super) fn forget_step(&mut self) {
-        let (seen, limits) = self.steps.pop().expect("the limits learned what they took into account");
+        let (seen, limits, places) = self.steps.pop().expect("the limits learned what they took into account");
 
         self.limits.undo(limits);
+        self.places.truncate(places);
+        self.firsts.truncate(places);
         self.seen = seen;
         self.compared = false;
     }
@@ -405,8 +409,7 @@ impl Graph {
             nodes: self.nodes.len(),
             conditions: self.conditions.len(),
             calls: self.calls.len(),
-            arguments: self.arguments.len(),
-            quotients: self.quotients.len(),
+            integers: self.integers.len(),
             replaced: self.replaced.len(),
             terms: self.terms.mark(),
             seen: self.seen,
@@ -468,12 +471,11 @@ impl Graph {
         self.literals.truncate(mark.conditions);
         self.calls.truncate(mark.calls);
 
-        for (_, term) in self.arguments.keys()[mark.arguments..].iter().rev() {
-            self.arguments_with[term.sum].pop();
+        for (_, term) in self.integers.keys()[mark.integers..].iter().rev() {
+            self.integers_with[term.sum].pop();
         }
 
-        self.arguments.truncate(mark.arguments);
-        self.quotients.truncate(mark.quotients);
+        self.integers.truncate(mark.integers);
         self.terms.undo(mark.terms);
         self.compared = mark.compared;
 

@@ -19,6 +19,12 @@ pub(in crate::execution_guarantees::solver) struct Term {
     pub(in crate::execution_guarantees::solver) constant: BigInt,
 }
 
+impl Term {
+    pub(in crate::execution_guarantees::solver) fn plus(&self, offset: &BigInt) -> Self {
+        Self { sum: self.sum, constant: &self.constant + offset }
+    }
+}
+
 #[derive(Clone, Eq, Hash, PartialEq)]
 pub(super) enum Part {
     Value(ExecutionCondition),

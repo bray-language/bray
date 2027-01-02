@@ -148,6 +148,13 @@ impl Links {
         !self.by_sum[side][sum].is_empty()
     }
 
+    /// Returns one of the limits that `last` returns.
+    pub(super) fn nth(&self, side: usize, sum: usize, index: usize) -> Option<(usize, &Limit)> {
+        let Link { pair, limits, .. } = &self.links[*self.by_sum[side][sum].get(index)?];
+
+        Some((pair[1 - side], last(limits)))
+    }
+
     /// Returns the sums that links limit a sum by, or that they limit by it.
     pub(super) fn of(&self, side: usize, sum: usize) -> impl Iterator<Item = (usize, &LimitByLevel)> {
         self.by_sum[side][sum].iter().map(move |id| {
