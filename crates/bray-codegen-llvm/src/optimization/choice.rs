@@ -12,6 +12,8 @@ use super::arm::{Added, Arm, Branch, branch};
 use crate::translation::llvm;
 
 /// The most values that only depend on a condition and are worth selecting instead of jumping.
+///
+/// Every selected value takes a register and an instruction in any case. A jump chooses all values at once.
 const CHEAP_SELECTIONS: usize = 2;
 
 /// Runs additions under a condition in any case, and adds zero where the condition does not hold.

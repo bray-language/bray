@@ -163,6 +163,8 @@ pub(crate) struct Whitespace {
 const LINE_FEEDS: &str = line_breaks_and_spaces(&spacing::<{ MAX_LINE_BREAKS + MAX_SPACES }>(b"\n"));
 const CARRIAGE_RETURNS: &str = line_breaks_and_spaces(&spacing::<{ 2 * MAX_LINE_BREAKS + MAX_SPACES }>(b"\r\n"));
 
+// A token stores both numbers in one byte each. Longer whitespace is stored as text.
+
 const MAX_LINE_BREAKS: usize = (u8::MAX / 2) as usize;
 const MAX_SPACES: usize = u8::MAX as usize;
 

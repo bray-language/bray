@@ -22,7 +22,8 @@ pub struct CompilationProfileConfiguration {
 }
 
 impl CompilationProfileConfiguration {
-    /// Default maximum number of detailed trace events retained by one invocation.
+    /// Default maximum number of detailed trace events retained by one invocation. A trace stays in memory until the
+    /// build ends, and the report counts the events beyond the limit.
     pub const DEFAULT_TRACE_EVENT_LIMIT: usize = 65_536;
 
     /// Creates a profiling configuration for the selected detail mode.

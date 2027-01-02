@@ -101,7 +101,8 @@ pub struct DiagnosticSelectionCandidates {
 }
 
 impl DiagnosticSelectionCandidates {
-    /// Maximum candidate records rendered and serialized for one diagnostic.
+    /// Maximum candidate records rendered and serialized for one diagnostic. A name can have hundreds of overloads, and
+    /// the message counts the ones that it leaves out.
     pub const MAXIMUM: usize = 8;
 
     /// Creates a bounded candidate set in the checker's canonical selection order.

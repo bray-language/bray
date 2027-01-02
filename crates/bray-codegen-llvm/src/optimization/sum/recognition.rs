@@ -13,6 +13,9 @@ use super::super::choice::{Predecessors, incoming};
 use super::super::elements::Elements;
 use super::reads::{Read, calculations};
 
+// The checks of the additions are a small part of the work of a longer loop, so a copy without them would mostly make
+// the program larger.
+
 /// The most instructions of a loop that is worth a copy.
 const LONGEST_LOOP: usize = 64;
 

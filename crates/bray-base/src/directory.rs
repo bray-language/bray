@@ -4,6 +4,9 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::time::Duration;
 
+// Windows refuses to rename a file while another process, such as a virus scanner or a search index, has it open. They
+// look at new files for a moment. Together the retries wait five seconds before the error is reported.
+
 const PERMISSION_RETRIES: usize = if cfg!(windows) {
     100
 } else {

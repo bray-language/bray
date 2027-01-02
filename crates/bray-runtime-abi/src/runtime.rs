@@ -4,7 +4,8 @@ pub const PERFORMANCE_OBSERVATION_PATH_ENVIRONMENT: &str = "BRAY_PERFORMANCE_OBS
 /// Versioned fixed-record performance observation stream header.
 pub const PERFORMANCE_OBSERVATION_HEADER: [u8; 8] = *b"BRAYPO01";
 
-/// Maximum number of performance events retained by one observed run.
+/// Maximum number of performance events retained by one observed run. Every allocation adds one, so a program that runs
+/// for long would fill the disk.
 pub const MAX_PERFORMANCE_OBSERVATION_RECORDS: u64 = 1_000_000;
 
 /// Status returned by native runtime operations.

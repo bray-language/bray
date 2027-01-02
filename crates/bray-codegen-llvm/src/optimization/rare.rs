@@ -15,6 +15,9 @@ use crate::pointer::build_offset_pointer;
 use crate::translation::llvm;
 
 /// The largest storage that is worth a copy for a rare call.
+///
+/// The copy takes space on the stack even when the call doesn't run. A larger storage rarely fits in registers, which
+/// is what the copy makes possible.
 const COPIED_BYTES: u64 = 128;
 
 /// Gives calls that rarely run a copy of the storage whose address they need.

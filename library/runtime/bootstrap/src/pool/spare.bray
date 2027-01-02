@@ -23,6 +23,7 @@ internal struct Share
     records: core.atomic.Atomic<usize>;
 }
 
+// More threads than this use some shares together, which only makes them wait for each other now and then.
 internal const SHARES: usize = 32;
 
 internal const func empty() -> Spare

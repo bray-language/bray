@@ -15,6 +15,8 @@ use super::choice::Predecessors;
 use crate::translation::llvm;
 
 /// The most instructions of an arm that are worth running where its condition does not hold.
+///
+/// Processors run eight simple instructions in two or three cycles. A wrong guess of a jump costs them 15 to 20.
 const CHEAP_ARM: usize = 8;
 
 /// Blocks that run one after the other under a condition, where only failed checks leave.
