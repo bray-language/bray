@@ -11,15 +11,25 @@ use crate::name::ModulePath;
 use crate::record::DeclarationKind;
 use crate::surface::{DeclarationSurface, SyntaxAnchor};
 
-/// Reports each module whose headers and trusted code disagree about `trusted`.
+/// What the headers and the trusted code of the modules of a product say about `trusted`.
+#[derive(Debug, Default)]
+pub struct TrustedModules {
+    /// An error for each ordinary module that contains trusted code.
+    pub ordinary_with_trusted: DiagnosticBag,
+    /// An error for each trusted module without a trusted declaration. An internal declaration that the module uses can
+    /// still justify it, and only binding finds those.
+    pub without_trusted: BTreeMap<ModulePath, Diagnostic>,
+}
+
+/// Compares the headers of each module with its trusted code.
 ///
 /// `sources` are all sources of the product in source order, none with a syntax error, each with its trusted lambdas.
 /// Only a contribution that `is_enabled` selects can need a trusted module, but the trusted code of any of them justifies
 /// one. A test counts even where this product leaves it out.
-pub fn trusted_module_diagnostics<'source>(
+pub fn trusted_modules<'source>(
     sources: impl IntoIterator<Item = (&'source DeclarationChunk, &'source [SyntaxAnchor])>,
     is_enabled: impl Fn(&DiscoveredModulePart) -> bool,
-) -> DiagnosticBag {
+) -> TrustedModules {
     let mut modules = BTreeMap::<&ModulePath, Vec<Contribution<'_>>>::new();
 
     for (chunk, lambdas) in sources {
@@ -32,14 +42,28 @@ pub fn trusted_module_diagnostics<'source>(
         }
     }
 
-    let mut diagnostics = modules
-        .into_iter()
-        .filter_map(|(path, contributions)| trusted_module_diagnostic(path, &contributions))
-        .collect::<Vec<_>>();
+    let mut ordinary_with_trusted = Vec::new();
+    let mut without_trusted = BTreeMap::new();
 
-    diagnostics.sort_by_key(Diagnostic::primary_span);
+    for (path, contributions) in modules {
+        let Some(diagnostic) = trusted_module_diagnostic(path, &contributions) else {
+            continue;
+        };
 
-    DiagnosticBag::from(diagnostics)
+        if diagnostic.kind() == DiagnosticKind::DeclarationTrustedModuleWithoutTrusted {
+            // The result outlives the sources.
+            without_trusted.insert(path.clone(), diagnostic);
+        } else {
+            ordinary_with_trusted.push(diagnostic);
+        }
+    }
+
+    ordinary_with_trusted.sort_by_key(Diagnostic::primary_span);
+
+    TrustedModules {
+        ordinary_with_trusted: DiagnosticBag::from(ordinary_with_trusted),
+        without_trusted,
+    }
 }
 
 /// Reports each trusted module in `sources`, for a build that accepts no trusted code from `package`.
@@ -201,7 +225,7 @@ mod tests {
     use crate::test_support::parse_source_unit_for_test;
     use crate::{
         DeclarationChunkResult, DeclarationKind, DiscoveredModulePart, ModulePath, discover_source_unit_declarations,
-        merge_selected_declaration_chunks, trusted_module_diagnostics, unaccepted_trusted_module_diagnostics,
+        merge_selected_declaration_chunks, trusted_modules, unaccepted_trusted_module_diagnostics,
     };
 
     #[test]
@@ -408,10 +432,13 @@ mod tests {
             None,
         );
 
-        let trusted_modules =
-            trusted_module_diagnostics(chunks.iter().map(|result| (result.chunk(), [].as_slice())), is_enabled);
+        let modules = trusted_modules(chunks.iter().map(|result| (result.chunk(), [].as_slice())), is_enabled);
+        let without_trusted = DiagnosticBag::from(modules.without_trusted.into_values().collect::<Vec<_>>());
 
-        declarations.diagnostics().merged(&trusted_modules)
+        declarations
+            .diagnostics()
+            .merged(&modules.ordinary_with_trusted)
+            .merged(&without_trusted)
     }
 
     fn primary_text<'text>(text: &'text str, diagnostic: &Diagnostic) -> &'text str {

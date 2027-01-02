@@ -1,4 +1,4 @@
-internal module bray.runtime.test_host.capture;
+trusted internal module bray.runtime.test_host.capture;
 
 using core.atomic;
 using core.memory;

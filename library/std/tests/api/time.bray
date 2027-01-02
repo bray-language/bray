@@ -1,4 +1,4 @@
-module bray.standard_library_tests.time;
+trusted module bray.standard_library_tests.time;
 
 using std.concurrent;
 using internal std.platform;

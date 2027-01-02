@@ -1,5 +1,5 @@
 @target(target.platform.native_threads)
-module bray.runtime.bootstrap.tests.activation;
+trusted module bray.runtime.bootstrap.tests.activation;
 
 using internal bray_runtime_bootstrap.bray.runtime.bootstrap.activation.requirements;
 

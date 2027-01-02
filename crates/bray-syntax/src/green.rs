@@ -51,7 +51,9 @@ impl GreenNode {
             match child {
                 GreenElement::Token(token) => {
                     contains_recovery |= token.presence().is_missing();
-                    has_contract_syntax |= token.kind() == SyntaxKind::TrustedKeyword;
+
+                    has_contract_syntax |= token.kind() == SyntaxKind::TrustedKeyword
+                        || (kind == SyntaxKind::AccessExpression && token.kind() == SyntaxKind::InternalKeyword);
                 }
                 GreenElement::Node(node) => {
                     if node.contains_recovery() && is_body(kind, node) {
@@ -563,11 +565,13 @@ mod tests {
         let around = |child: GreenNode| GreenNode::new(SyntaxKind::SourceUnit, [GreenElement::from(child)]);
         let clause = node(SyntaxKind::RequiresClause, SyntaxKind::RequiresKeyword);
         let trusted = node(SyntaxKind::FunctionModifiers, SyntaxKind::TrustedKeyword);
+        let internal = node(SyntaxKind::AccessExpression, SyntaxKind::InternalKeyword);
         let other = node(SyntaxKind::FunctionModifiers, SyntaxKind::AsyncKeyword);
 
         assert!(clause.has_contract_syntax());
         assert!(around(around(clause)).has_contract_syntax());
         assert!(around(around(trusted)).has_contract_syntax());
+        assert!(around(around(internal)).has_contract_syntax());
         assert!(!around(around(other)).has_contract_syntax());
     }
 

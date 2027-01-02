@@ -1,10 +1,10 @@
 use std::cell::LazyCell;
 use std::collections::BTreeMap;
 
-use bray_bound_tree::{BoundExpression, BoundReferenceTarget, SemanticSelection};
+use bray_bound_tree::{BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundTree, SemanticSelection};
 use bray_declarations::SyntaxAnchor;
 use bray_source::{SourceId, SourceSnapshot, StableRange, TextSize};
-use bray_symbols::{AnySymbolId, MemberLookupResult, ModuleSymbolId, NameAccess};
+use bray_symbols::{AnySymbolId, CallableDefinitionId, MemberLookupResult, ModuleSymbolId, NameAccess};
 use bray_syntax::{
     AccessExpressionSyntax, ExpressionSyntax, ParameterListSyntax, PathSyntax, SourceSyntaxNode, SourceUnitSyntax,
     SyntaxKind, SyntaxToken, SyntaxWalkControl, SyntaxWalkEvent, walk_syntax_node,
@@ -231,7 +231,7 @@ impl Compilation {
                         | BoundExpression::MemberAccess(_)
                         | BoundExpression::StructConstruction(_)
                         | BoundExpression::UnqualifiedVariant(_)
-                )
+                ) || matches!(expression, BoundExpression::Call(call) if names_type(unit.tree(), call.callee()))
             });
 
             let expressions = if has_checked_references {
@@ -541,12 +541,32 @@ fn clause_paths(root: &SourceUnitSyntax) -> Vec<AccessExpressionSyntax> {
     paths
 }
 
+/// Whether an expression names a type, so that a call of it calls a constructor.
+fn names_type(tree: &BoundTree, expression: BoundExpressionId) -> bool {
+    matches!(
+        tree.expression(expression),
+        Some(BoundExpression::Name(name)) if matches!(
+            name.target(),
+            BoundReferenceTarget::Surface(AnySymbolId::Struct(_) | AnySymbolId::Union(_))
+                | BoundReferenceTarget::SelfType(_)
+        )
+    )
+}
+
 fn visit_selection_references(
     selection: &SemanticSelection,
     syntax: &dyn Fn() -> SyntaxAnchor,
     visit: &mut ReferenceVisitor<'_>,
 ) -> Result<(), VisitEnd> {
     match selection {
+        // The callee names only the type.
+        SemanticSelection::Call(call) => {
+            if let Some(constructor @ AnySymbolId::Constructor(_)) =
+                call.target().declaration().map(CallableDefinitionId::symbol)
+            {
+                visit(BoundReferenceTarget::Surface(constructor), syntax)?;
+            }
+        }
         SemanticSelection::Operation(bray_bound_tree::SelectedOperation::Member(member)) => {
             visit(BoundReferenceTarget::Surface(member.member()), syntax)?;
         }

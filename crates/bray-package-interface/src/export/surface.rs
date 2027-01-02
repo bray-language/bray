@@ -76,6 +76,10 @@ fn canonical_symbols(
                 symbol.visibility,
             );
 
+            if symbol.is_trusted {
+                record = record.with_trust();
+            }
+
             if symbol.allows_mutation {
                 record = record.with_mutation();
             }

@@ -9,7 +9,8 @@ This summary is informative. The detailed rules include:
 Source declarations give modules their identity, while the package and build layer supplies package identity and
 selects each product's source and dependency graphs. Modules are declaration containers rather than runtime objects,
 and using declarations and exports do not execute code. Re-exports preserve declaration identity, and internal access
-requires explicit lexical acknowledgement.
+requires explicit lexical acknowledgement. Only a trusted module uses what a trusted module of another package keeps
+internal.
 
 Each runtime product instance owns its realized product statics. Exact native-thread attachments within that product
 own their thread-local statics until deterministic detach cleanup completes.

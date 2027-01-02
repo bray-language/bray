@@ -1,5 +1,5 @@
 @target(target.identity.SYSTEM == "linux" && target.platform.native_threads)
-module bray.standard_library_tests.net_name_servers;
+trusted module bray.standard_library_tests.net_name_servers;
 
 using std.collection;
 using std.io;

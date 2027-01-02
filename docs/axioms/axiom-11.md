@@ -4,7 +4,8 @@ Unchecked memory power is a trusted capability model. Trusted power is named, sc
 function body is read.
 
 A module may opt in to trusted declarations through a code directive. The directive grants permission to declare trusted
-functions inside that module. Ordinary functions in the same module remain ordinary functions.
+functions inside that module. Ordinary functions in the same module remain ordinary functions. A module also has to be
+trusted to use what a trusted module of another package keeps internal.
 
 Trusted capabilities are declared at the function level. A trusted function may use exactly the trusted capabilities it
 declares. If a trusted function declares a capability it does not use, the compiler should treat that as an error.

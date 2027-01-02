@@ -1,4 +1,4 @@
-module bray.standard_library_tests.generator_buffer;
+trusted module bray.standard_library_tests.generator_buffer;
 
 using internal core.runtime.memory;
 using std.testing;

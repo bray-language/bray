@@ -19,6 +19,7 @@ mod guarantees;
 mod header_type_members;
 mod imported_names;
 mod indexing;
+mod internal_uses;
 mod layout;
 mod lifecycle;
 mod matrix;

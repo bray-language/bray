@@ -361,6 +361,7 @@ const fn diagnostic_field(field: InterfaceValidationField) -> DiagnosticInterfac
         Field::RuntimeCapability => Diagnostic::RuntimeCapability,
         Field::ExecutionLaneRequirement => Diagnostic::ExecutionLaneRequirement,
         Field::Place => Diagnostic::Place,
+        Field::ModuleTrust => Diagnostic::ModuleTrust,
         Field::Mutation => Diagnostic::Mutation,
         Field::ProductKind => Diagnostic::ProductKind,
         Field::CompilerKnownReference => Diagnostic::CompilerKnownReference,

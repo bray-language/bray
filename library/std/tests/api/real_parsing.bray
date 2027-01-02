@@ -1,4 +1,4 @@
-module bray.standard_library_tests.real_parsing;
+trusted module bray.standard_library_tests.real_parsing;
 
 using core.bytes;
 using core.format;

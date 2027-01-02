@@ -1,7 +1,6 @@
-module std.net;
+trusted module std.net;
 
 using core.format;
-using internal core.format;
 using core.string;
 using std.hash;
 using internal std.text;
