@@ -11,3 +11,4 @@ pub(super) use contract::{
     decode_identity, decode_specialization_key, encode_identity, encode_specialization_key, specialization_key_identity,
 };
 pub(crate) use wire::missing;
+pub(super) use wire::{read_string, write_string};

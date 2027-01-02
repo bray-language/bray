@@ -65,16 +65,16 @@ pub(crate) enum NativeOutcome {
         formatted_value: Option<String>,
     },
     ExplicitFailure {
-        source: Option<NativeSourceAnchor>,
+        source: Option<NativeSourcePosition>,
         message: String,
     },
     AssertionFailure {
-        source: NativeSourceAnchor,
+        source: NativeSourcePosition,
         message: Option<String>,
     },
     Panicked {
         cause: String,
-        source: Option<NativeSourceAnchor>,
+        source: Option<NativeSourcePosition>,
         message: String,
     },
     TimedOut {
@@ -92,21 +92,10 @@ pub(crate) enum NativeOutcome {
 }
 
 #[derive(Clone, Debug, Deserialize)]
-pub(crate) struct NativeSourceAnchor {
-    pub(crate) package: String,
-    pub(crate) source: u32,
-    pub(crate) start: u32,
-    pub(crate) end: u32,
-    pub(crate) version: u64,
-}
-
-impl NativeSourceAnchor {
-    pub(crate) fn is_valid(&self) -> bool {
-        self.package.len() == 64
-            && bray_base::is_lowercase_hex(&self.package)
-            && self.start < self.end
-            && self.version == 0
-    }
+pub(crate) struct NativeSourcePosition {
+    pub(crate) file: String,
+    pub(crate) line: u32,
+    pub(crate) column: u32,
 }
 
 impl NativeOutcome {

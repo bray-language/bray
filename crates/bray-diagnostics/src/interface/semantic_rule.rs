@@ -385,8 +385,8 @@ define_interface_rules! {
     DiagnosticExecutableTemplateRule {
         /// A frame descriptor describes another protected frame than its unit.
         FrameDescriptorOtherFrame => "frame_descriptor_other_frame";
-        /// A panic location names a generated source instead of a stored source file.
-        PanicSourceGenerated => "panic_source_generated";
+        /// A panic location has a line or a column of zero, although both count from one.
+        PanicSourcePositionZero => "panic_source_position_zero";
         /// A block lists a value that an operation produces as one of its parameters.
         BlockParameterFromOperation => "block_parameter_from_operation";
         /// An operation names a block parameter as its result.

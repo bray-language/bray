@@ -7,17 +7,17 @@ use bray_bound_tree::{
     SelectedConstructionInput, SelectedConversion, SelectedOperation, SemanticSelection,
 };
 use bray_checker::contract_argument_names;
-use bray_diagnostics::DiagnosticName;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_ir::MirPredicateReference;
 use bray_lowering::{
     AssertedPostcondition, BodyChecks, ClauseCheck, EntryCheck, InvokedDeclaration, InvokedDeclarations,
     OperatorChecks, RestatedMembers, TraitMemberCall,
 };
+use bray_messages::FailedContractClause;
 use bray_symbols::{
     BorrowKind, CallableAbi, CallableDefinitionId, CallableInstanceData, CallablePredicateContractsQuery,
-    CallableSignatureQuery, CallableSymbolId, ConstantTermId, ConstantValueId, GenericOwnerId,
-    ImplementationRequirementKey, PredicateSemanticSummary, SymbolOrdinal, SymbolQueryRequest, TypeData, TypeId,
+    CallableSignatureQuery, CallableSymbolId, ConstantValueId, GenericOwnerId, ImplementationRequirementKey,
+    PredicateSemanticSummary, SymbolOrdinal, SymbolQueryRequest, TypeData,
 };
 
 use crate::compilation::Compilation;
@@ -25,7 +25,7 @@ use crate::compilation::binder::binding_query_error;
 use crate::compilation::generic_constraint::KnownConditions;
 use crate::compilation::implementation::entry_checked_requirements;
 use crate::compilation::operation::{restated_calls, unit_generic_constraints};
-use crate::compilation::template::{explicit_parameters, parameter_names};
+use crate::compilation::template::parameter_names;
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
@@ -109,6 +109,7 @@ impl Compilation {
                             ordinal: clause.ordinal(),
                             inputs: check.inputs,
                             message: self.declared_assertion_report(
+                                FailedContractClause::Requirement,
                                 declaration.callable_symbol(),
                                 predicate,
                                 cancellation,
@@ -241,7 +242,8 @@ impl Compilation {
                 return Ok(DiagnosticResult::new(None, diagnostics));
             };
 
-            let message = self.declared_assertion_report(callable, predicate, cancellation)?;
+            let message =
+                self.declared_assertion_report(FailedContractClause::Requirement, callable, predicate, cancellation)?;
 
             requirements.push(EntryCheck { message, ..check });
         }
@@ -263,7 +265,12 @@ impl Compilation {
                 return Ok(DiagnosticResult::new(None, diagnostics));
             };
 
-            let message = self.declared_assertion_report(callable, asserted.predicate, cancellation)?;
+            let message = self.declared_assertion_report(
+                FailedContractClause::Promise,
+                callable,
+                asserted.predicate,
+                cancellation,
+            )?;
 
             postconditions.push(AssertedPostcondition {
                 entry: EntryCheck { message, ..entry },
@@ -400,7 +407,8 @@ impl Compilation {
                             bray_checker::execution_condition_term(values, &entry.condition, &clause.inputs, boolean)?
                                 .expect("checked contract entry has a portable condition");
 
-                        self.condition_report(
+                        self.failed_contract_report(
+                            FailedContractClause::Promise,
                             term,
                             &contract_argument_names(false, &parameter_names(values, ty)),
                             cancellation,
@@ -450,55 +458,8 @@ impl Compilation {
         })
     }
 
-    /// Returns the reports of the asserted requirements without a message of the callable values
-    /// that `selections` call, by the callable type and the condition. A declaration's
-    /// requirements are checked through its own preconditions instead.
-    pub(super) fn lowering_erased_requirement_reports(
-        &self,
-        selections: &CheckedSemanticSelections,
-        cancellation: &CancellationToken,
-    ) -> Result<BTreeMap<(TypeId, ConstantTermId), ConstantValueId>, FactQueryError> {
-        let values = self.semantic_value_store()?;
-        let mut reports = BTreeMap::new();
-
-        for entry in selections.entries() {
-            let SemanticSelection::Call(call) = entry.selection() else {
-                continue;
-            };
-
-            if matches!(call.target(), BoundCallableTarget::Declaration(_)) {
-                continue;
-            }
-
-            for requirement in call.phase_behaviors().invocation().predicate_requirements() {
-                if requirement.assertion() != Some(None) {
-                    continue;
-                }
-
-                let condition = requirement
-                    .condition()
-                    .expect("asserted callable requirement retains its checked condition");
-
-                if let std::collections::btree_map::Entry::Vacant(report) =
-                    reports.entry((call.callable_type(), condition))
-                {
-                    let parameters = parameter_names(values, call.callable_type());
-
-                    let arguments = contract_argument_names(
-                        call.receiver().is_some(),
-                        explicit_parameters(&parameters, call.arguments().len()),
-                    );
-
-                    report.insert(self.condition_report(condition, &arguments, cancellation)?);
-                }
-            }
-        }
-
-        Ok(reports)
-    }
-
     /// Returns the checks of the asserted requirements of the built-in integer operators that `selections` apply. Each
-    /// failed check reports its condition over the operands, named as the methods of the integers name them.
+    /// failed check reports what went wrong with the operation.
     pub(super) fn lowering_operator_checks(
         &self,
         unit: &bray_bound_tree::BoundUnit,
@@ -534,7 +495,7 @@ impl Compilation {
                 continue;
             };
 
-            let entries = self.integer_operator_checks(&checker, operator, unary, ty, cancellation)?;
+            let entries = self.integer_operator_checks(&checker, operator, unary, ty)?;
 
             if !entries.is_empty() {
                 slot.insert(entries);
@@ -545,14 +506,13 @@ impl Compilation {
     }
 
     /// Returns the checks of the asserted requirements of a built-in integer operator on operands of type `ty`. Each
-    /// failed check reports its condition over the operands, named as the methods of the integers name them.
+    /// failed check reports what went wrong with the operation.
     pub(in crate::compilation) fn integer_operator_checks(
         &self,
         checker: &crate::compilation::checker::CompilationCheckerContext<'_>,
         operator: bray_bound_tree::BoundOperator,
         unary: bool,
         ty: bray_symbols::TypeId,
-        cancellation: &CancellationToken,
     ) -> Result<Arc<[EntryCheck]>, FactQueryError> {
         const POISONED: &str = "no thread panics while it holds the operator checks";
 
@@ -566,7 +526,7 @@ impl Compilation {
             return Ok(checks);
         }
 
-        let checks = self.find_integer_operator_checks(checker, operator, unary, ty, cancellation)?;
+        let checks = self.find_integer_operator_checks(checker, operator, unary, ty)?;
 
         self.state
             .operator_checks
@@ -583,33 +543,25 @@ impl Compilation {
         operator: bray_bound_tree::BoundOperator,
         unary: bool,
         ty: bray_symbols::TypeId,
-        cancellation: &CancellationToken,
     ) -> Result<Arc<[EntryCheck]>, FactQueryError> {
         let requirements = bray_checker::integer_operator_requirements(checker, operator, unary, ty)?;
 
-        let names = if unary {
-            &["value"][..]
+        let operands = if unary {
+            1
         } else {
-            &["left", "right"][..]
+            2
         };
 
-        let names = names
-            .iter()
-            .map(|name| bray_symbols::CallableParameterName::try_new(*name).expect("an operand name is not empty"))
-            .collect::<Vec<_>>();
-
-        let arguments = contract_argument_names(false, &names);
-
-        let inputs = (0..names.len()).collect::<Arc<[_]>>();
+        let inputs = (0..operands).collect::<Arc<[_]>>();
 
         requirements
             .into_iter()
-            .map(|condition| {
+            .map(|(condition, check)| {
                 Ok(EntryCheck {
-                    predicate: MirPredicateReference::condition(condition, vec![ty; names.len()]),
+                    predicate: MirPredicateReference::condition(condition, vec![ty; operands]),
                     inputs: Arc::clone(&inputs),
                     reads_result: false,
-                    message: Some(self.condition_report(condition, &arguments, cancellation)?),
+                    message: Some(self.integer_check_report(checker, check, ty)?),
                 })
             })
             .collect()
@@ -621,6 +573,7 @@ impl Compilation {
     /// reports a plain assertion failure.
     fn declared_assertion_report(
         &self,
+        clause: FailedContractClause,
         callable: CallableSymbolId,
         predicate: PredicateSemanticSummary,
         cancellation: &CancellationToken,
@@ -637,29 +590,8 @@ impl Compilation {
 
         let arguments = contract_argument_names(receiver, &parameters);
 
-        self.condition_report(condition, &arguments, cancellation).map(Some)
-    }
-
-    /// Interns the report of a failed contract assertion without a message, which names its
-    /// condition `term` as diagnostics show it. `arguments` names the callable inputs that the
-    /// condition reads, receiver first.
-    pub(super) fn condition_report(
-        &self,
-        term: ConstantTermId,
-        arguments: &[Option<DiagnosticName>],
-        cancellation: &CancellationToken,
-    ) -> Result<ConstantValueId, FactQueryError> {
-        let condition = bray_checker::portable_condition(&self.checker_context(cancellation)?, term, arguments)?;
-
-        let text = bray_messages::DiagnosticRenderer::english().render_condition(&condition);
-        let string = self.compiler_known_type(bray_compiler_known::RepresentationRole::String)?;
-
-        Ok(self
-            .semantic_value_store()?
-            .intern_constant_value(bray_symbols::ConstantValueData::new(
-                string,
-                bray_symbols::ConstantValueKind::string(text),
-            ))?)
+        self.failed_contract_report(clause, condition, &arguments, cancellation)
+            .map(Some)
     }
 }
 

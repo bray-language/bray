@@ -1,12 +1,12 @@
 {
     "exit": 1,
     "stderr": [
-        "body...",
-        "second task...",
-        "first task...",
-        "second finalizer...",
-        "first finalizer...",
-        "second destructor...",
-        "first destructor..."
+        "panic at async-panicking-cleanup:69:5: body",
+        "panic at async-panicking-cleanup:34:5: second task",
+        "panic at async-panicking-cleanup:34:5: first task",
+        "panic at async-panicking-cleanup:26:9: second finalizer",
+        "panic at async-panicking-cleanup:26:9: first finalizer",
+        "panic at async-panicking-cleanup:14:9: second destructor",
+        "panic at async-panicking-cleanup:14:9: first destructor"
     ]
 }

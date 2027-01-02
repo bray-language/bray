@@ -3,7 +3,7 @@ use std::sync::{Arc, OnceLock};
 use bray_checker::LanguagePredicates;
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{DiagnosticBag, DiagnosticSnippet};
-use bray_source::{SourceId, SourceSnapshot, SourceSpan, SourceStore, SourceVersion, TextSpan};
+use bray_source::{DocumentPosition, SourceId, SourceSnapshot, SourceSpan, SourceStore, TextSpan};
 use bray_symbols::{AvailableCompilerKnownSymbols, CompilerKnownSymbolProvider, PackageIdentity};
 use bray_syntax::{PreparsedSyntaxFragment, SourceSyntaxNode, SyntaxTree};
 
@@ -11,6 +11,7 @@ use crate::fact::CompilationInputKey;
 use crate::{CompilationOptions, CompilationProfileReport, WorkerBudget};
 
 use super::Compilation;
+use super::source_names::SourceNames;
 
 fn shared_catalog() -> &'static Arc<CompilerKnownSymbolProvider> {
     // rust-style: allow(global-mutable-state, reason = "the generated catalog never changes, so all compilations share one")
@@ -135,13 +136,28 @@ impl Compilation {
         span.resolve(source)
     }
 
-    /// Returns the text of one source anchor and the version of its source.
-    pub(in crate::compilation) fn anchor_text(&self, source: SyntaxAnchor) -> (TextSpan, SourceVersion) {
-        let snapshot = self
-            .syntax_source(source.source_id())
-            .unwrap_or_else(|| panic!("source of {source:?} must belong to the compilation"));
+    /// Returns where a declaration or an expression starts, in the form that programs and compiled packages keep.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the compilation does not hold the source of the anchor.
+    pub fn anchor_position(&self, anchor: SyntaxAnchor) -> DocumentPosition {
+        let source = self
+            .syntax_source(anchor.source_id())
+            .unwrap_or_else(|| panic!("source of {anchor:?} must belong to the compilation"));
 
-        (source.span().resolve(snapshot), snapshot.version())
+        let position = source
+            .line_index()
+            .line_column(anchor.span().resolve(source).start())
+            .unwrap_or_else(|| panic!("{anchor:?} must start inside its source"));
+
+        let name = self
+            .state
+            .source_names
+            .get_or_init(|| SourceNames::new(&self.state.sources, self.state.options.source_root()))
+            .get(source);
+
+        DocumentPosition::new(name, position)
     }
 
     /// Returns the source of one anchored node. Only the text of the surface or the body with that node may be read.

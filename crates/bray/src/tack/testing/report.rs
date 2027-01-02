@@ -8,10 +8,10 @@ use bray_messages::{
     ProgressField, TestReportActivity, TestReportLineKind, TestReportMessageRenderer, TestReportOutcome,
     TestReportSummaryStatus,
 };
+use bray_source::DocumentPosition;
 use bray_test_protocol::{
     CapturedStream, CapturedStreamPolicy, TestCancellationSource, TestCommandReport, TestHostTermination,
     TestInfrastructureFailureKind, TestInvocationResult, TestOutcome, TestPanicCause, TestProductReport,
-    TestSourceAnchor,
 };
 use bray_tooling::OutputFormat;
 use serde::Serialize;
@@ -139,13 +139,29 @@ pub(super) fn render_details(report: &TestCommandReport, show_output: bool) -> S
     for result in report.products().iter().flat_map(TestProductReport::results) {
         let identity = result.identity().to_string();
 
-        let admission = match result.outcome() {
-            TestOutcome::Panicked(report) => renderer.worker_failure(&identity, report),
+        let detail = match result.outcome() {
+            TestOutcome::ReturnedError { source, formatted_value: Some(value), .. } => {
+                Some(renderer.failure(&identity, source.as_ref(), value))
+            }
+            TestOutcome::ExplicitFailure(failure) => {
+                Some(renderer.failure(&identity, failure.source(), failure.message()))
+            }
+            TestOutcome::AssertionFailure(failure) => {
+                Some(renderer.assertion_failure(&identity, failure.source(), failure.message()))
+            }
+            TestOutcome::Panicked(report) => Some(
+                renderer
+                    .worker_failure(&identity, report)
+                    .unwrap_or_else(|| renderer.failure(&identity, report.source(), report.message())),
+            ),
             TestOutcome::InfrastructureFailed(failure) => Some(renderer.infrastructure_failure(&identity, *failure)),
-            _ => None,
+            TestOutcome::Passed
+            | TestOutcome::ReturnedError { .. }
+            | TestOutcome::TimedOut(_)
+            | TestOutcome::Cancelled(_) => None,
         };
 
-        if let Some(detail) = admission {
+        if let Some(detail) = detail {
             output.push_str(&detail);
             output.push('\n');
         }
@@ -483,22 +499,22 @@ enum JsonTestOutcome<'report> {
     Passed,
     ReturnedError {
         error_type: &'report str,
-        source: Option<JsonSourceAnchor>,
+        source: Option<JsonSourcePosition<'report>>,
         formatted_value: Option<&'report str>,
     },
     ExplicitFailure {
-        source: Option<JsonSourceAnchor>,
+        source: Option<JsonSourcePosition<'report>>,
         message: &'report str,
     },
     AssertionFailure {
-        source: JsonSourceAnchor,
+        source: JsonSourcePosition<'report>,
         message: Option<&'report str>,
     },
     Panicked {
         cause: &'static str,
         #[serde(skip_serializing_if = "Option::is_none", serialize_with = "serialize_worker_failure")]
         worker_failure: Option<bray_runtime_abi::NativeWorkerFailure>,
-        source: Option<JsonSourceAnchor>,
+        source: Option<JsonSourcePosition<'report>>,
         message: &'report str,
     },
     TimedOut {
@@ -526,7 +542,7 @@ impl<'report> From<&'report TestOutcome> for JsonTestOutcome<'report> {
             TestOutcome::Passed => Self::Passed,
             TestOutcome::ReturnedError { error_type, source, formatted_value } => Self::ReturnedError {
                 error_type: error_type.as_str(),
-                source: source.map(Into::into),
+                source: source.as_ref().map(Into::into),
                 formatted_value: formatted_value.as_deref(),
             },
             TestOutcome::ExplicitFailure(failure) => Self::ExplicitFailure {
@@ -653,24 +669,18 @@ struct JsonStreamFailure {
 }
 
 #[derive(Clone, Serialize)]
-struct JsonSourceAnchor {
-    package: String,
-    source: u32,
-    start: u32,
-    end: u32,
-    version: u64,
+struct JsonSourcePosition<'report> {
+    file: &'report str,
+    line: u32,
+    column: u32,
 }
 
-impl From<TestSourceAnchor> for JsonSourceAnchor {
-    fn from(source: TestSourceAnchor) -> Self {
-        let span = source.span();
-
+impl<'report> From<&'report DocumentPosition> for JsonSourcePosition<'report> {
+    fn from(source: &'report DocumentPosition) -> Self {
         Self {
-            package: lowercase_hex(&source.package()),
-            source: span.source_id().raw(),
-            start: span.start().bytes(),
-            end: span.end().bytes(),
-            version: source.version().raw(),
+            file: source.document().as_str(),
+            line: source.position().line(),
+            column: source.position().column(),
         }
     }
 }
@@ -740,12 +750,12 @@ const fn stream_failure(kind: bray_test_protocol::TestStreamFailureKind) -> &'st
 
 #[cfg(test)]
 mod tests {
-    use bray_source::{SourceId, SourceVersion, TextRange, TextSize, TextSpan};
+    use bray_source::DocumentPosition;
     use bray_symbols::{ModulePathKey, ProductIdentity, SymbolName};
     use bray_test_protocol::{
         AssertionFailure, CapturedStream, TestCatalog, TestCatalogDigest, TestCommandReport, TestDeclarationPath,
         TestDuration, TestIdentity, TestInvocationResult, TestOutcome, TestProductReport, TestSelectionSummary,
-        TestSourceAnchor, encode_test_catalog,
+        encode_test_catalog,
     };
     use bray_tooling::OutputFormat;
 
@@ -832,6 +842,7 @@ mod tests {
         assert!(rendered.contains("× Assertion failed"));
         assert!(!rendered.contains("hidden"));
         assert!(rendered.contains("visible"));
+        assert!(rendered.contains("src/main.bray:5:12: expected equality\n"), "{rendered}");
 
         let result_line = rendered
             .lines()
@@ -961,12 +972,8 @@ mod tests {
         .with_duration(TestDuration::from_nanoseconds(6_000_000))
     }
 
-    fn source() -> TestSourceAnchor {
-        TestSourceAnchor::new(
-            [0; 32],
-            TextSpan::new(SourceId::new(4), TextRange::new(TextSize::new(8), TextSize::new(13))),
-            SourceVersion::new(2),
-        )
+    fn source() -> DocumentPosition {
+        DocumentPosition::try_new("src/main.bray", 5, 12).expect("the position must be valid")
     }
 
     fn catalog_digest(product: &ProductIdentity) -> TestCatalogDigest {

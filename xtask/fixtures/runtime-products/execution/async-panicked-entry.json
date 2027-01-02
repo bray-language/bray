@@ -1,6 +1,6 @@
 {
     "exit": 1,
     "stderr": [
-        "main failed..."
+        "panic at async-panicked-entry:39:5: main failed"
     ]
 }

@@ -627,16 +627,17 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
 #[cfg(test)]
 mod tests {
-    use std::num::{NonZeroU16, NonZeroU32, NonZeroU64};
+    use std::num::{NonZeroU16, NonZeroU64};
 
     use bray_codegen::test_support::{
         codegen_request_for_unit, codegen_request_for_unit_with_debug_information, codegen_target,
+        test_document_position,
     };
     use bray_codegen::{
         CodeGenerator, CodegenCallableSignature, CodegenConstantMapping, CodegenDebugLocation, CodegenFieldLayout,
-        CodegenLinkage, CodegenMappings, CodegenResultMapping, CodegenSourceFile, CodegenSymbolKey,
-        CodegenSymbolMapping, CodegenTarget, CodegenTypeBehavior, CodegenTypeKind, CodegenTypeMapping,
-        CodegenUnionVariantLayout, CodegenUnit, DebugInformationMode, TargetAddressSpaceKind,
+        CodegenLinkage, CodegenMappings, CodegenResultMapping, CodegenSymbolKey, CodegenSymbolMapping, CodegenTarget,
+        CodegenTypeBehavior, CodegenTypeKind, CodegenTypeMapping, CodegenUnionVariantLayout, CodegenUnit,
+        DebugInformationMode, TargetAddressSpaceKind,
     };
     use bray_ir::{
         MirBlockKind, MirImmediateValue, MirNullableQuery, MirNullableQueryKind, MirOperand, MirOperationKind,
@@ -1276,10 +1277,7 @@ mod tests {
             CodegenCallableSignature::new([], CodegenResultMapping::Void, CallableAbi::Bray, false),
         );
 
-        let file = CodegenSourceFile::try_new("composite-copy.bray")
-            .unwrap_or_else(|| panic!("copy test source file must be valid"));
-
-        let debug = CodegenDebugLocation::new(source, file, NonZeroU32::MIN, NonZeroU32::MIN);
+        let debug = CodegenDebugLocation::new(source, test_document_position("composite-copy.bray"));
 
         CodegenMappings::new(
             unit,

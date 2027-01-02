@@ -62,15 +62,8 @@ trusted internal func report_primary_value(pos report: PanicReportData) -> Repor
 {
     return
     {
-        source_present = report.source_present,
-        source_identity = report.source_identity,
-        source_start = report.source_start,
-        source_end = report.source_end,
-        source_version = report.source_version,
-        source_namespace_word_0 = report.source_namespace_word_0,
-        source_namespace_word_1 = report.source_namespace_word_1,
-        source_namespace_word_2 = report.source_namespace_word_2,
-        source_namespace_word_3 = report.source_namespace_word_3,
+        source_file = report.source_file,
+        source_position = report.source_position,
         cause = report.cause,
         primary_present = report.primary_present,
         worker_stage = report.worker_stage,
@@ -83,6 +76,45 @@ trusted internal func report_primary_value(pos report: PanicReportData) -> Repor
         provider_context = report.provider_context,
         provider_callbacks = report.provider_callbacks,
     };
+}
+
+/// Where a report comes from.
+@parts(Copyable)
+internal struct ReportSource
+{
+    path: string;
+    line: u32;
+    column: u32;
+}
+
+trusted internal func report_source(pos primary: &ReportPrimary) -> ReportSource?
+    uses(raw_memory)
+{
+    if primary.source_file == 0
+    {
+        return none;
+    }
+
+    let source: PanicSource = trusted core.memory.read<PanicSource>(source_constant(primary.source_file));
+
+    return ReportSource
+    {
+        path = source.path,
+        line = primary.source_position.truncate_to<u32>(),
+        column = (primary.source_position >> 32).truncate_to<u32>()
+    };
+}
+
+// Generated code passes the address of a constant that its provider keeps loaded.
+trusted internal func source_constant(pos address: usize) -> DataPointer<PanicSource>
+    ensures(
+        trusted core.memory.valid_read<PanicSource>(pointer = result, count = 1),
+        trusted core.memory.aligned_for<PanicSource>(pointer = result),
+        trusted core.memory.initialized_as<PanicSource>(pointer = result)
+    )
+    uses(intrinsic)
+{
+    return trusted core.target.from_exposed_address<PanicSource>(address = address);
 }
 
 trusted internal func primary_callbacks(pos primary: &ReportPrimary) -> (PanicMessageCopy?, PanicMessageRelease?)

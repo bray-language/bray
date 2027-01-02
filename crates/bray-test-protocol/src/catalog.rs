@@ -1,15 +1,16 @@
 use std::sync::Arc;
 
 use bray_base::shared_slice;
+use bray_source::DocumentPosition;
 use bray_symbols::{CallableExecution, ProductIdentity, TestExecutionConstraint, TestResultShape};
 
-use crate::{TestErrorTypeIdentity, TestIdentity, TestSourceAnchor};
+use crate::{TestErrorTypeIdentity, TestIdentity};
 
 /// Stable metadata needed to select and invoke one declared test.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct TestEntryMetadata {
     identity: TestIdentity,
-    source: TestSourceAnchor,
+    source: DocumentPosition,
     execution: CallableExecution,
     constraint: TestExecutionConstraint,
     result: TestResultShape,
@@ -20,7 +21,7 @@ impl TestEntryMetadata {
     /// Creates metadata for one semantically valid test declaration.
     pub const fn new(
         identity: TestIdentity,
-        source: TestSourceAnchor,
+        source: DocumentPosition,
         execution: CallableExecution,
         constraint: TestExecutionConstraint,
         result: TestResultShape,
@@ -42,8 +43,8 @@ impl TestEntryMetadata {
     }
 
     /// Returns the exact source occurrence that declares the test.
-    pub const fn source(&self) -> TestSourceAnchor {
-        self.source
+    pub const fn source(&self) -> &DocumentPosition {
+        &self.source
     }
 
     /// Returns whether the test body executes synchronously or asynchronously.
@@ -96,7 +97,7 @@ impl TestCatalog {
         entries.sort_by(|left, right| {
             left.identity()
                 .cmp(right.identity())
-                .then_with(|| left.source().cmp(&right.source()))
+                .then_with(|| left.source().cmp(right.source()))
         });
 
         for entry in &entries {
@@ -141,14 +142,14 @@ impl TestCatalog {
 
 #[cfg(test)]
 mod tests {
-    use bray_source::{SourceId, SourceVersion, TextRange, TextSize, TextSpan};
+    use bray_source::DocumentPosition;
     use bray_symbols::{
         CallableExecution, ModulePathKey, ProductIdentity, SymbolName, TestExecutionConstraint, TestResultShape,
     };
 
     use super::{TestCatalog, TestCatalogBuildError, TestEntryMetadata};
     use crate::test_support::{product, product_named};
-    use crate::{TestDeclarationPath, TestIdentity, TestSourceAnchor};
+    use crate::{TestDeclarationPath, TestIdentity};
 
     #[test]
     fn catalogs_reject_duplicate_test_identities() {
@@ -174,20 +175,15 @@ mod tests {
         assert!(matches!(forward, Err(TestCatalogBuildError::ProductMismatch(_))));
     }
 
-    fn entry(product: ProductIdentity, name: &str, start: u32) -> TestEntryMetadata {
+    fn entry(product: ProductIdentity, name: &str, line: u32) -> TestEntryMetadata {
         let module =
             ModulePathKey::try_new(["app", "tests"]).unwrap_or_else(|_| panic!("test module path must be valid"));
 
         let name = SymbolName::try_new(name).unwrap_or_else(|| panic!("test function name must be valid"));
 
         let identity = TestIdentity::new(product, TestDeclarationPath::new(module, name));
-        let start = TextSize::new(start);
 
-        let source = TestSourceAnchor::new(
-            [0; 32],
-            TextSpan::new(SourceId::new(0), TextRange::new(start, start)),
-            SourceVersion::new(0),
-        );
+        let source = DocumentPosition::try_new("tests/app.bray", line, 1).expect("the position must be valid");
 
         TestEntryMetadata::new(
             identity,

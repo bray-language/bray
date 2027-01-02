@@ -5,11 +5,11 @@ use bray_base::lowercase_hex;
 use bray_compilation::{Compilation, CompilationOptions, CompilationRequest, SelectedTarget, WorkerBudget};
 use bray_declarations::{DeclarationKind, DeclarationName, SyntaxAnchor};
 use bray_project::ProjectProduct;
-use bray_source::SourceSpan;
+use bray_source::{DocumentPosition, SourceSpan};
 use bray_symbols::{CallableExecution, ModulePathKey, ProductIdentity, SymbolName, TestExecutionConstraint};
 use bray_syntax::{SyntaxKind, TestDirectiveSyntax};
 use bray_target::NativeTarget;
-use bray_test_protocol::{TestCatalogDigest, TestDeclarationPath, TestIdentity, TestSourceAnchor, decode_test_catalog};
+use bray_test_protocol::{TestCatalogDigest, TestDeclarationPath, TestIdentity, decode_test_catalog};
 
 use super::command::BuildError;
 use crate::native_test_report::{NativeOutcome, NativeTestReport};
@@ -22,7 +22,7 @@ pub(super) struct SourceTestInventory {
 }
 
 struct SourceTest {
-    source: TestSourceAnchor,
+    source: DocumentPosition,
     execution: CallableExecution,
     constraint: TestExecutionConstraint,
 }
@@ -71,7 +71,8 @@ impl SourceTestInventory {
         let request = CompilationRequest::with_options(
             product.identity().package().clone(),
             sources,
-            CompilationOptions::new(WorkerBudget::default(), product.kind(), SelectedTarget::for_native(target)),
+            CompilationOptions::new(WorkerBudget::default(), product.kind(), SelectedTarget::for_native(target))
+                .with_source_root(workspace),
         )
         .with_standard_library_source_authority();
 
@@ -169,14 +170,8 @@ impl SourceTestInventory {
                     continue;
                 }
 
-                let source = compilation.source(anchor.source_id()).expect("declaring source must exist");
-
                 let test = SourceTest {
-                    source: TestSourceAnchor::new(
-                        product.source_namespace(),
-                        anchor.span().resolve(source),
-                        source.version(),
-                    ),
+                    source: compilation.anchor_position(anchor),
                     execution: if declaration.surface().modifiers().contains(&SyntaxKind::AsyncKeyword) {
                         CallableExecution::Asynchronous
                     } else {
@@ -248,7 +243,7 @@ impl SourceTestInventory {
         for entry in catalog.entries() {
             let expected = &self.tests[entry.identity()];
 
-            if entry.source() != expected.source
+            if entry.source() != &expected.source
                 || entry.constraint() != expected.constraint
                 || entry.execution() != expected.execution
             {
@@ -423,7 +418,7 @@ fn failure(message: impl Into<String>) -> BuildError {
 mod tests {
     use bray_compilation::{Compilation, CompilationOptions, CompilationRequest, SelectedTarget, WorkerBudget};
     use bray_project::load_standard_library_project_graph;
-    use bray_source::{SourceIdentity, SourceInput, SourceVersion};
+    use bray_source::{DocumentPosition, SourceId, SourceIdentity, SourceInput, SourceVersion};
     use bray_symbols::{PackageIdentity, ProductIdentity, ProductKind, TestResultShape};
     use bray_target::NativeTarget;
     use bray_test_protocol::{TestCatalog, TestEntryMetadata, encode_test_catalog};
@@ -473,7 +468,7 @@ mod tests {
             .map(|(identity, test)| {
                 TestEntryMetadata::new(
                     identity.clone(),
-                    test.source,
+                    test.source.clone(),
                     test.execution,
                     test.constraint,
                     TestResultShape::Unit,
@@ -539,7 +534,8 @@ mod tests {
 
         let included = source.tests.get(identity).expect("active alternate");
 
-        assert_ne!(included.source.span().source_id(), excluded.source_id());
+        assert_eq!(included.source.document().as_str(), "source-0");
+        assert_eq!(excluded.source_id(), SourceId::new(1));
 
         let bytes = catalog(&source, entries(&source));
 
@@ -682,7 +678,7 @@ mod tests {
 
         let wrong = TestEntryMetadata::new(
             wrong,
-            original.source(),
+            original.source().clone(),
             original.execution(),
             original.constraint(),
             TestResultShape::Unit,
@@ -731,18 +727,12 @@ mod tests {
             let entries = if change == "empty" {
                 Vec::new()
             } else {
-                let anchor = original.source();
-
                 vec![TestEntryMetadata::new(
                     original.identity().clone(),
                     if change == "source" {
-                        bray_test_protocol::TestSourceAnchor::new(
-                            anchor.package(),
-                            anchor.span(),
-                            SourceVersion::new(1),
-                        )
+                        DocumentPosition::try_new("other.bray", 1, 1).expect("the position must be valid")
                     } else {
-                        anchor
+                        original.source().clone()
                     },
                     if change == "execution" {
                         bray_symbols::CallableExecution::Asynchronous

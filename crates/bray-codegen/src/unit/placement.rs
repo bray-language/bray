@@ -439,12 +439,7 @@ mod tests {
         };
 
         let graph = PartitionGraph::try_new(policy, &reachability, |_| {
-            Some(CodegenPartitionCompatibility::new(
-                package.clone(),
-                [0; 32],
-                linkage,
-                visibility,
-            ))
+            Some(CodegenPartitionCompatibility::new(package.clone(), linkage, visibility))
         })
         .unwrap_or_else(|error| panic!("test graph must have its classes: {error:?}"));
 

@@ -2,7 +2,7 @@
     "exit": 1,
     "stderr": [
         "entry returned an error",
-        "entry error finalizer",
-        "entry error destructor"
+        "panic at sync-result-cleanup:46:9: entry error finalizer",
+        "panic at sync-result-cleanup:52:9: entry error destructor"
     ]
 }

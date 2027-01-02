@@ -92,6 +92,7 @@ pub struct DriverCompilationConfiguration {
     platform_services: Vec<PlatformServiceBinding>,
     runtime_roles: Vec<RuntimeRoleSourceBinding>,
     native_link_inputs: Vec<NativeLinkRequirement>,
+    source_root: Option<PathBuf>,
     accepts_trusted_code: bool,
 }
 
@@ -131,6 +132,7 @@ impl DriverCompilationConfiguration {
             platform_services,
             runtime_roles: Vec::new(),
             native_link_inputs,
+            source_root: None,
             accepts_trusted_code: false,
         }
     }
@@ -138,6 +140,13 @@ impl DriverCompilationConfiguration {
     /// Accepts trusted modules in the source inputs.
     pub const fn with_accepted_trusted_code(mut self, accepts_trusted_code: bool) -> Self {
         self.accepts_trusted_code = accepts_trusted_code;
+
+        self
+    }
+
+    /// Names source files by their path from this directory in programs and compiled packages.
+    pub fn with_source_root(mut self, source_root: impl Into<PathBuf>) -> Self {
+        self.source_root = Some(source_root.into());
 
         self
     }
@@ -166,6 +175,11 @@ impl DriverCompilationConfiguration {
     /// Returns whether this build accepts trusted modules in the source inputs.
     pub const fn accepts_trusted_code(&self) -> bool {
         self.accepts_trusted_code
+    }
+
+    /// Returns the directory from which programs and compiled packages name source files.
+    pub fn source_root(&self) -> Option<&Path> {
+        self.source_root.as_deref()
     }
 
     /// Returns the semantic version of the selected package.
@@ -283,6 +297,8 @@ pub(crate) struct CliCompilationOptions {
         hide = true
     )]
     native_link_inputs: Vec<NativeLinkRequirement>,
+    #[arg(long = "source-root", global = true, value_name = "DIR", help = help::SOURCE_ROOT)]
+    source_root: Option<PathBuf>,
 }
 
 impl CliCompilationOptions {
@@ -374,7 +390,7 @@ impl CliCompilationOptions {
             None => native_target.into(),
         };
 
-        Ok(DriverCompilationConfiguration::new(
+        let configuration = DriverCompilationConfiguration::new(
             product,
             source_package,
             package_version,
@@ -384,7 +400,12 @@ impl CliCompilationOptions {
             platform_services,
             self.native_link_inputs,
         )
-        .with_accepted_trusted_code(self.accept_trusted_code))
+        .with_accepted_trusted_code(self.accept_trusted_code);
+
+        Ok(match self.source_root {
+            Some(root) => configuration.with_source_root(root),
+            None => configuration,
+        })
     }
 }
 

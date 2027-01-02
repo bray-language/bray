@@ -1,9 +1,7 @@
 use std::fs;
 use std::path::Path;
 
-use bray_base::lowercase_hex;
 use bray_project::ProjectGraph;
-use bray_symbols::PackageIdentity;
 use bray_target::{NativeTarget, TargetOutputKind};
 use bray_test_protocol::TestBatchRequest;
 
@@ -12,12 +10,13 @@ use super::batch::{parse_batch_report, run_test_batch, test_batch_plan, test_bat
 use super::driver::source_inventory;
 use super::messages::audit_messages;
 use super::outcome_cases::{OUTCOME_CASES, OutcomeCase, OutcomeExpectation};
-use super::workspace::{PACKAGE_IDENTITY, product_catalog, product_output, read_artifact};
+use super::workspace::{product_catalog, product_output, read_artifact};
 use crate::native_test_report::{NativeOutcome, NativeTestReport};
 use crate::standard_library::command::BuildError;
 use crate::standard_library::test_catalog::VerifiedTestCatalog;
 
-const LIBRARY_PRODUCT: &str = "library";
+/// The file that declares the tests of this audit.
+pub(super) const OUTCOME_SOURCE: &str = "std/tests/outcomes/outcomes.bray";
 const OUTCOME_PRODUCT: &str = "outcomes";
 
 pub(super) fn audit_outcomes(
@@ -64,7 +63,7 @@ pub(super) fn audit_outcomes(
         let report = batch.report(case.plan_identity)?;
 
         catalog.require_report(case.plan_identity, report, std::slice::from_ref(identity))?;
-        audit_outcome(report, case, workspace, graph)?;
+        audit_outcome(report, case, workspace)?;
     }
 
     // The position in the catalog selects the test.
@@ -105,12 +104,7 @@ fn outcome_batch_request() -> Result<TestBatchRequest, BuildError> {
     test_batch_request(plans)
 }
 
-fn audit_outcome(
-    report: &NativeTestReport,
-    case: OutcomeCase,
-    workspace: &Path,
-    graph: &ProjectGraph,
-) -> Result<(), BuildError> {
+fn audit_outcome(report: &NativeTestReport, case: OutcomeCase, workspace: &Path) -> Result<(), BuildError> {
     if report.summary.passed != 0 || report.summary.failed != 1 {
         return Err(BuildError::conformance(
             "native outcomes",
@@ -132,7 +126,7 @@ fn audit_outcome(
     if let (OutcomeExpectation::Explicit { message }, NativeOutcome::ExplicitFailure { source: Some(source), .. }) =
         (case.expectation, &test.outcome)
     {
-        audit_explicit_source(workspace, graph, case.test_identity, message, source)?;
+        audit_explicit_source(workspace, case.test_identity, message, source)?;
     }
 
     require_stream(case.plan_identity, &test.identity, "stdout", &test.stdout, case.stdout)?;
@@ -142,57 +136,31 @@ fn audit_outcome(
 
 fn audit_explicit_source(
     workspace: &Path,
-    graph: &ProjectGraph,
     identity: &str,
     message: &str,
-    source: &crate::native_test_report::NativeSourceAnchor,
+    source: &crate::native_test_report::NativeSourcePosition,
 ) -> Result<(), BuildError> {
-    let package = PackageIdentity::try_new(PACKAGE_IDENTITY).expect("standard library package identity is valid");
-
     let literal = format!("&\"{message}\"");
 
-    let (product_name, source_path, argument) = match identity {
-        "explicit_failure" => (OUTCOME_PRODUCT, "std/tests/outcomes/outcomes.bray", literal.as_str()),
+    let (source_path, argument) = match identity {
+        "explicit_failure" => (OUTCOME_SOURCE, literal.as_str()),
         // These failures show values, so the library puts their messages together.
         "assert_ok_rejects_an_error" | "assert_equal_shows_both_values" => (
-            LIBRARY_PRODUCT,
             "std/src/testing/values.bray",
             r#"&f"{start}{first}{middle}{second}".to_string()"#,
         ),
-        _ => (LIBRARY_PRODUCT, "std/src/testing/outcomes.bray", literal.as_str()),
+        _ => ("std/src/testing/outcomes.bray", literal.as_str()),
     };
 
-    let product = graph
-        .package(&package)
-        .and_then(|package| {
-            package
-                .products()
-                .iter()
-                .find(|product| product.identity().name() == product_name)
-        })
-        .expect("standard library outcome sources must have known products");
-
-    let expected_source = product
-        .sources()
-        .iter()
-        .position(|path| path.as_str() == source_path)
-        .expect("standard library outcome source must belong to its product");
-
-    let expected_source = u32::try_from(expected_source).expect("source index must fit u32");
     let source_file = workspace.join(source_path);
-
     let contents = fs::read_to_string(&source_file).map_err(|error| BuildError::read(&source_file, error))?;
 
-    let source_is_in_call = anchors_fail_call(&contents, source.start as usize, source.end as usize, argument);
+    let is_fail_call = is_fail_call_at(&contents, source.line, source.column, argument);
 
-    let expected_package = lowercase_hex(&product.identity().source_namespace());
-
-    if source.package != expected_package || source.source != expected_source || !source_is_in_call {
+    if source.file != source_path || !is_fail_call {
         return Err(BuildError::conformance(
             "native outcomes",
-            format!(
-                "{identity} did not resolve to {source_path}'s fail call: {source:?}, expected namespace {expected_package}, source {expected_source}, span within call {source_is_in_call}"
-            ),
+            format!("{identity} did not resolve to a fail call of {source_path}: {source:?}"),
         ));
     }
 
@@ -219,16 +187,16 @@ fn require_catalog_separation(bytes: &[u8]) -> Result<(), BuildError> {
     Ok(())
 }
 
-/// Returns whether `start..end` covers exactly one `fail` call with this argument on its line, including
-/// a qualified callee path such as `std.testing.`.
-fn anchors_fail_call(contents: &str, start: usize, end: usize, argument: &str) -> bool {
-    let expected_call = format!("fail({argument})");
+/// Returns whether a `fail` call with this argument starts at a position that counts from one, including a qualified
+/// callee path such as `std.testing.`.
+fn is_fail_call_at(contents: &str, line: u32, column: u32, argument: &str) -> bool {
+    let call = (line as usize)
+        .checked_sub(1)
+        .and_then(|line| contents.lines().nth(line))
+        .zip((column as usize).checked_sub(1))
+        .and_then(|(line, column)| line.get(column..));
 
-    let Some(anchor) = contents.get(start..end) else {
-        return false;
-    };
-
-    let Some(callee_path) = anchor.strip_suffix(&expected_call) else {
+    let Some((callee_path, _)) = call.and_then(|call| call.split_once(&format!("fail({argument})"))) else {
         return false;
     };
 
@@ -242,20 +210,15 @@ fn anchors_fail_call(contents: &str, start: usize, end: usize, argument: &str) -
 #[cfg(test)]
 mod tests {
     #[test]
-    fn fail_call_anchors_cover_the_call_and_its_qualified_callee_only() {
+    fn a_fail_call_starts_at_its_name_or_at_its_qualified_path() {
         let contents = "{\n    let _ = std.testing.fail(&\"stop\");\n}\n";
 
-        let call = contents.find("fail(").expect("the fixture contains the call");
-        let qualified = contents.find("std.").expect("the fixture contains the callee path");
-        let statement = contents.find("let").expect("the fixture contains the statement");
-        let end = call + "fail(&\"stop\")".len();
-
-        assert!(super::anchors_fail_call(contents, call, end, "&\"stop\""));
-        assert!(super::anchors_fail_call(contents, qualified, end, "&\"stop\""));
-        assert!(!super::anchors_fail_call(contents, statement, end, "&\"stop\""));
-        assert!(!super::anchors_fail_call(contents, call + 1, end, "&\"stop\""));
-        assert!(!super::anchors_fail_call(contents, call, end - 1, "&\"stop\""));
-        assert!(!super::anchors_fail_call(contents, call, end, "&\"other\""));
+        assert!(super::is_fail_call_at(contents, 2, 13, "&\"stop\""));
+        assert!(super::is_fail_call_at(contents, 2, 25, "&\"stop\""));
+        assert!(!super::is_fail_call_at(contents, 2, 5, "&\"stop\""));
+        assert!(!super::is_fail_call_at(contents, 2, 26, "&\"stop\""));
+        assert!(!super::is_fail_call_at(contents, 1, 1, "&\"stop\""));
+        assert!(!super::is_fail_call_at(contents, 2, 13, "&\"other\""));
     }
 
     #[test]

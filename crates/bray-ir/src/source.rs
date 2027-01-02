@@ -1,6 +1,6 @@
 use bray_bound_tree::BoundNodeOrigin;
 use bray_declarations::SyntaxAnchor;
-use bray_source::{SourceVersion, TextSpan};
+use bray_source::DocumentPosition;
 use bray_symbols::{CallableDefinitionId, ProductIdentity};
 
 use crate::{MirHelperReference, MirImportedExecutableKey};
@@ -36,9 +36,7 @@ pub enum MirSourceAnchor {
     /// The exact source of an incident in an imported executable template.
     ImportedSource {
         owner: MirImportedExecutableKey,
-        namespace: [u8; 32],
-        span: TextSpan,
-        version: SourceVersion,
+        position: DocumentPosition,
     },
 }
 
@@ -64,13 +62,8 @@ impl MirSourceAnchor {
     }
 
     /// Retains a source occurrence from an imported executable template.
-    pub const fn imported_source(
-        owner: MirImportedExecutableKey,
-        namespace: [u8; 32],
-        span: TextSpan,
-        version: SourceVersion,
-    ) -> Self {
-        Self::ImportedSource { owner, namespace, span, version }
+    pub const fn imported_source(owner: MirImportedExecutableKey, position: DocumentPosition) -> Self {
+        Self::ImportedSource { owner, position }
     }
 
     pub(crate) fn belongs_to(&self, owner: &MirSourceOrigin) -> bool {

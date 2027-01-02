@@ -2,6 +2,7 @@ mod asynchronous;
 mod borrows;
 mod compiler_known;
 mod control_flow;
+mod failure_reports;
 mod iteration;
 mod last_copies;
 mod lifecycle;

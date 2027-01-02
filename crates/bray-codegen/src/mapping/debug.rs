@@ -1,40 +1,17 @@
-use std::num::NonZeroU32;
-use std::sync::Arc;
-
-use bray_base::NonEmptySharedStr;
 use bray_ir::MirSourceAnchor;
+use bray_source::DocumentPosition;
 
-/// Stable file identity used by generated debug information.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct CodegenSourceFile {
-    path: NonEmptySharedStr,
-}
-
-impl CodegenSourceFile {
-    /// Creates a source-file identity from a non-empty normalized path.
-    pub fn try_new(path: impl Into<Arc<str>>) -> Option<Self> {
-        NonEmptySharedStr::try_new(path).map(|path| Self { path })
-    }
-
-    /// Returns the normalized source path.
-    pub fn path(&self) -> &str {
-        self.path.as_str()
-    }
-}
-
-/// Exact source location selected for one MIR source anchor.
+/// The source position that debug information gives for one MIR source anchor.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct CodegenDebugLocation {
     anchor: MirSourceAnchor,
-    file: CodegenSourceFile,
-    line: NonZeroU32,
-    column: NonZeroU32,
+    position: DocumentPosition,
 }
 
 impl CodegenDebugLocation {
-    /// Creates a one-based source location for a MIR anchor.
-    pub const fn new(anchor: MirSourceAnchor, file: CodegenSourceFile, line: NonZeroU32, column: NonZeroU32) -> Self {
-        Self { anchor, file, line, column }
+    /// Creates the source position of a MIR anchor.
+    pub const fn new(anchor: MirSourceAnchor, position: DocumentPosition) -> Self {
+        Self { anchor, position }
     }
 
     /// Returns the MIR source anchor represented by this location.
@@ -42,18 +19,8 @@ impl CodegenDebugLocation {
         &self.anchor
     }
 
-    /// Returns the normalized source-file identity.
-    pub const fn file(&self) -> &CodegenSourceFile {
-        &self.file
-    }
-
-    /// Returns the one-based source line.
-    pub const fn line(&self) -> NonZeroU32 {
-        self.line
-    }
-
-    /// Returns the one-based source column.
-    pub const fn column(&self) -> NonZeroU32 {
-        self.column
+    /// Returns the position in the normalized source file.
+    pub const fn position(&self) -> &DocumentPosition {
+        &self.position
     }
 }

@@ -132,7 +132,7 @@ impl Lowerer<'_> {
 
                 (failure, Some(message))
             }
-            None => (failure, None),
+            None => (failure, self.assertion_message(self.input.assertion_report(id))?),
         };
 
         self.finish_assertion_report(id, failure, source, message)

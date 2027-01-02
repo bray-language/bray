@@ -10,7 +10,7 @@ use bray_package_interface::{
     InterfaceGenericSubstitutionId, InterfaceImplementationInstanceId, InterfaceSymbolReference,
     InterfaceTraitApplicationId, InterfaceTypeId, encode_codegen_mir,
 };
-use bray_source::{SourceVersion, TextSpan};
+use bray_source::DocumentPosition;
 use bray_symbols::{
     AnySymbolId, ConstantTermId, ConstantValueId, GenericSubstitutionId, ImplementationInstanceId,
     ImplementationRequirementKey, InterfaceSymbolId, SemanticValueStore, TraitApplicationId, TypeId,
@@ -141,12 +141,10 @@ fn hash_source_anchor(
             digest.write_u8(4);
             hash_imported_key(key, context, digest)?;
         }
-        MirSourceAnchor::ImportedSource { owner, namespace, span, version } => {
+        MirSourceAnchor::ImportedSource { owner, position } => {
             digest.write_u8(5);
             hash_imported_key(owner, context, digest)?;
-            digest.write(namespace);
-            span.hash(digest);
-            version.hash(digest);
+            position.hash(digest);
         }
     }
 
@@ -224,8 +222,8 @@ impl<'values, 'compilation> MirContentContext<'values, 'compilation> {
 impl ExecutableTemplateEncodeContext for MirContentContext<'_, '_> {
     type Error = FactQueryError;
 
-    fn source_text(&self, source: SyntaxAnchor) -> (TextSpan, SourceVersion) {
-        self.compilation.anchor_text(source)
+    fn source_position(&self, source: SyntaxAnchor) -> DocumentPosition {
+        self.compilation.anchor_position(source)
     }
 
     fn type_id(&mut self, id: TypeId) -> Result<InterfaceTypeId, Self::Error> {

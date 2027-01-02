@@ -2,6 +2,7 @@ mod callable;
 mod contract;
 mod expression;
 mod memory;
+mod operation;
 mod pattern;
 mod selection;
 mod storage;
@@ -21,6 +22,7 @@ pub use expression::{
     DiagnosticExpressionCategory, DiagnosticPropagationProblem,
 };
 pub use memory::{DiagnosticCallbackStateProblem, DiagnosticMemoryOperation};
+pub use operation::{DiagnosticBoundsCheck, DiagnosticIntegerCheck};
 pub use pattern::{DiagnosticPatternCoverage, DiagnosticPatternMissingCase, DiagnosticPatternUnreachability};
 pub use selection::{
     DiagnosticCallableArgumentRejection, DiagnosticConstructionInputRejection, DiagnosticDirectiveArgumentProblem,

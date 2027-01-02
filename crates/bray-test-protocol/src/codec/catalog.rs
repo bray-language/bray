@@ -218,7 +218,7 @@ fn decode_product(decoder: &mut Decoder<'_>) -> Result<ProductIdentity, TestProt
 
 #[cfg(test)]
 mod tests {
-    use bray_source::{SourceId, SourceVersion, TextRange, TextSize, TextSpan};
+    use bray_source::DocumentPosition;
     use bray_symbols::{
         CallableExecution, ModulePathKey, ProductIdentity, SymbolName, TestExecutionConstraint, TestResultShape,
     };
@@ -229,9 +229,7 @@ mod tests {
     };
 
     use crate::test_support::product;
-    use crate::{
-        TestCatalog, TestDeclarationPath, TestEntryMetadata, TestErrorTypeIdentity, TestIdentity, TestSourceAnchor,
-    };
+    use crate::{TestCatalog, TestDeclarationPath, TestEntryMetadata, TestErrorTypeIdentity, TestIdentity};
 
     #[test]
     fn catalogs_round_trip_with_a_stable_digest() {
@@ -258,11 +256,7 @@ mod tests {
 
         let identity = TestIdentity::new(product, TestDeclarationPath::new(module, name));
 
-        let source = TestSourceAnchor::new(
-            [7; 32],
-            TextSpan::new(SourceId::new(2), TextRange::new(TextSize::new(3), TextSize::new(9))),
-            SourceVersion::new(4),
-        );
+        let source = DocumentPosition::try_new("tests/2.bray", 3, 9).expect("the position must be valid");
 
         TestEntryMetadata::new(
             identity,
@@ -297,7 +291,7 @@ mod tests {
 
         let entry = TestEntryMetadata::new(
             valid.identity().clone(),
-            valid.source(),
+            valid.source().clone(),
             valid.execution(),
             valid.constraint(),
             TestResultShape::Unit,
@@ -324,9 +318,9 @@ mod tests {
         product: &'a str,
         segments: &'a [&'a [u8]],
         name: &'a str,
-        source_file: u32,
-        start: u32,
-        end: u32,
+        source_document: &'a str,
+        line: u32,
+        column: u32,
         execution: u8,
         error_type: Option<&'a str>,
     }
@@ -336,9 +330,9 @@ mod tests {
         product: "tests",
         segments: &[b"example", b"tests"],
         name: "runs",
-        source_file: 2,
-        start: 3,
-        end: 9,
+        source_document: "tests/runs.bray",
+        line: 3,
+        column: 9,
         execution: 0,
         error_type: None,
     };
@@ -356,11 +350,13 @@ mod tests {
         }
 
         encoder.string(Field::TestName, entry.name).expect("name");
-        encoder.bytes(Field::SourcePackage, &[7; 32]).expect("source package");
-        encoder.u32(entry.source_file);
-        encoder.u32(entry.start);
-        encoder.u32(entry.end);
-        encoder.u64(4);
+
+        encoder
+            .string(Field::SourceDocument, entry.source_document)
+            .expect("source document");
+
+        encoder.u32(entry.line);
+        encoder.u32(entry.column);
         encoder.u8(entry.execution);
         encoder.u8(0);
         encoder.u8(u8::from(entry.error_type.is_some()));
@@ -422,14 +418,14 @@ mod tests {
                 Cause::Empty { field: Field::ErrorType },
             ),
             (
-                RawEntry { source_file: 1 << 31, ..VALID },
+                RawEntry { source_document: "", ..VALID },
                 entry,
-                Cause::GeneratedSourceFile { actual: 1 << 31 },
+                Cause::Empty { field: Field::SourceDocument },
             ),
             (
-                RawEntry { start: 9, end: 3, ..VALID },
+                RawEntry { column: 0, ..VALID },
                 entry,
-                Cause::ReversedSourceRange { start: 9, end: 3 },
+                Cause::ZeroSourcePosition { line: 3, column: 0 },
             ),
             (
                 RawEntry { execution: 2, ..VALID },

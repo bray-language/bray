@@ -318,12 +318,7 @@ mod tests {
                     CodegenDefinitionVisibility::Product
                 };
 
-                Some(CodegenPartitionCompatibility::new(
-                    package.clone(),
-                    [0; 32],
-                    linkage,
-                    visibility,
-                ))
+                Some(CodegenPartitionCompatibility::new(package.clone(), linkage, visibility))
             },
             test_mir_content_identity,
         )

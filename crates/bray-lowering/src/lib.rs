@@ -29,7 +29,7 @@ pub use host::{ExecutableHostLoweringInput, ExecutableHostStatic, lower_executab
 pub use identity::executable_unit_kind;
 pub use input::{
     AssertedPostcondition, BodyChecks, BoundsReports, ClauseCheck, EntryCheck, ErasedRequirementReports,
-    InvokedDeclaration, InvokedDeclarations, LoweringInput, OperatorChecks, QuietEnds, RestatedMembers,
+    FailureReports, InvokedDeclaration, InvokedDeclarations, LoweringInput, OperatorChecks, QuietEnds, RestatedMembers,
     TraitMemberCall,
 };
 pub use lowering::{

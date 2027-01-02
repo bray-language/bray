@@ -91,8 +91,8 @@ fn imported_asserted_requirements_without_a_message_name_their_condition() {
     assert_eq!(
         reported,
         [
-            bray_symbols::ConstantValueKind::string("(value < limit)"),
-            bray_symbols::ConstantValueKind::string("(value > 0)"),
+            bray_symbols::ConstantValueKind::string("requirement not met: value < limit"),
+            bray_symbols::ConstantValueKind::string("requirement not met: value > 0"),
         ]
     );
 }

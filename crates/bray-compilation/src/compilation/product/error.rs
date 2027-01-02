@@ -49,8 +49,6 @@ pub(crate) enum ProductQueryContext {
     Container(ContainerId),
     /// Product construction for one stable symbol key.
     SymbolKey(SymbolKey),
-    /// Product construction for one source snapshot.
-    Source(SourceId),
     /// Product construction for one concrete code generation instance.
     Instance(CodegenInstanceKey),
     /// Product construction for one resolved callable instance value.
@@ -105,8 +103,6 @@ pub(crate) enum ProductDataKind {
     MemberName,
     /// A declaration source anchor.
     SourceAnchor,
-    /// A loaded source snapshot.
-    SourceSnapshot,
     /// A stable symbol identity key.
     SymbolKey,
     /// A concrete code generation instance.
