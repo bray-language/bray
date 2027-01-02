@@ -7,10 +7,13 @@ use bray_symbols::{
 
 pub(crate) fn can_lower_directly(
     values: &SemanticValueStore,
-    callable: bray_symbols::CallableInstanceData,
+    callable: CallableInstanceData,
+    input: Option<TypeId>,
     hook: ImplementationHook,
 ) -> bool {
-    hook == ImplementationHook::NumericTruncate || values.substitution_is_concrete(callable.substitution())
+    hook == ImplementationHook::NumericTruncate
+        || values.substitution_is_concrete(callable.substitution())
+            && input.is_none_or(|input| values.type_is_concrete(input))
 }
 
 #[expect(
@@ -33,7 +36,8 @@ pub(crate) fn lower_numeric_value<E>(
         ty: result,
     };
 
-    let domain = || NumericDomain::for_instance(values, symbols, callable, hook, pointer_width);
+    let receiver = input.as_ref().map(|(_, ty)| *ty);
+    let domain = || NumericDomain::for_instance(values, symbols, callable, receiver, hook, pointer_width);
 
     if hook.is_numeric_support_query() {
         assert!(input.is_none(), "numeric type query has no value arguments");

@@ -80,17 +80,7 @@ trait NumberConversion
     const func round_to<Target>(rule: RoundingRule = RoundingRule.NearestEven) -> Target
         with(supports_rounding<Target, Self>())
         requires(self.in_rounding_domain<Target>())
-        executes(pure, total)
-    {
-        match rule
-        {
-            case RoundingRule.NearestEven { return round_nearest_even<Target, Self>(self); }
-            case RoundingRule.TowardZero { return round_toward_zero<Target, Self>(self); }
-            case RoundingRule.TowardNegativeInfinity { return round_toward_negative_infinity<Target, Self>(self); }
-            case RoundingRule.TowardPositiveInfinity { return round_toward_positive_infinity<Target, Self>(self); }
-            case RoundingRule.AwayFromZero { return round_away_from_zero<Target, Self>(self); }
-        }
-    }
+        executes(pure, total);
 
     /// Returns whether `truncate_to` accepts the number. An integer target rejects NaN, the infinities and every real
     /// number that it can't hold without its fraction. Every other target accepts all values.
@@ -119,7 +109,23 @@ trait NumberConversion
 }
 
 impl NumberConversions = T(NumberConversion)
-    with(T: Copyable) {}
+    with(T: Copyable)
+{
+    const func round_to<Target>(rule: RoundingRule = RoundingRule.NearestEven) -> Target
+        with(supports_rounding<Target, T>())
+        requires(self.in_rounding_domain<Target>())
+        executes(pure, total)
+    {
+        match rule
+        {
+            case RoundingRule.NearestEven { return round_nearest_even<Target, T>(self); }
+            case RoundingRule.TowardZero { return round_toward_zero<Target, T>(self); }
+            case RoundingRule.TowardNegativeInfinity { return round_toward_negative_infinity<Target, T>(self); }
+            case RoundingRule.TowardPositiveInfinity { return round_toward_positive_infinity<Target, T>(self); }
+            case RoundingRule.AwayFromZero { return round_away_from_zero<Target, T>(self); }
+        }
+    }
+}
 
 /// Calculations and bit operations of every integer type.
 trait Integer

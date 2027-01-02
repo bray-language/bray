@@ -51,16 +51,17 @@ pub enum NumericDomain {
 }
 
 impl NumericDomain {
-    /// Returns the domain of the policy that `hook` asks about, for the Target and Source types of its instance, or
-    /// nothing when the policy doesn't support these types.
+    /// Returns the domain of the policy that `hook` asks about, for the types of its instance, or nothing when the policy
+    /// doesn't support these types. `receiver` is the type of the number that a method is called on.
     pub fn for_instance(
         values: &SemanticValueStore,
         symbols: &AvailableCompilerKnownSymbols,
         callable: crate::CallableInstanceData,
+        receiver: Option<TypeId>,
         hook: ImplementationHook,
         pointer_width: u16,
     ) -> Option<Self> {
-        let (source, target) = instance_types(values, callable);
+        let (source, target) = instance_types(values, callable, receiver);
 
         Self::for_roles(
             hook,
@@ -116,21 +117,28 @@ impl NumericDomain {
     }
 }
 
-/// Returns the Source and the Target type of an instance of a recognized numeric policy.
-fn instance_types(values: &SemanticValueStore, callable: crate::CallableInstanceData) -> (TypeId, TypeId) {
-    let substitution = values.generic_substitution_data(callable.substitution());
+/// Returns the source and the target type of an instance of a recognized numeric policy. A function names both. A method
+/// names the target, and `receiver` is the type of the number that it is called on.
+fn instance_types(
+    values: &SemanticValueStore,
+    callable: crate::CallableInstanceData,
+    receiver: Option<TypeId>,
+) -> (TypeId, TypeId) {
+    let types = values
+        .generic_substitution_data(callable.substitution())
+        .bindings()
+        .iter()
+        .map(|binding| match binding.argument() {
+            crate::GenericArgument::Type(ty) => ty,
+            argument => panic!("the arguments of a recognized numeric policy are types, not {argument:?}"),
+        })
+        .collect::<Vec<_>>();
 
-    let [target, source] = substitution.bindings() else {
-        panic!("recognized numeric policy retains its Target and Source type arguments");
-    };
-
-    let (crate::GenericArgument::Type(target), crate::GenericArgument::Type(source)) =
-        (target.argument(), source.argument())
-    else {
-        panic!("recognized numeric policy arguments are types");
-    };
-
-    (source, target)
+    match (types.as_slice(), receiver) {
+        ([target, source], None) => (*source, *target),
+        ([target], Some(source)) => (source, *target),
+        _ => panic!("a recognized numeric policy has a source and a target type, not {types:?} and {receiver:?}"),
+    }
 }
 
 /// Returns the positive power of two of a real type, which is infinity when the type has no such value.

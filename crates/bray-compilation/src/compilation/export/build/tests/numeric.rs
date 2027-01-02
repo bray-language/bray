@@ -503,22 +503,25 @@ fn numeric_truncation_queries_keep_their_static_domains() {
                     "{:#?}",
                     compilation.check_diagnostics()
                 );
-
-                assert!(
-                    compilation
-                        .codegen_instance_count_for_test(|key| matches!(
-                            key,
-                            bray_ir::MirUnitKey::CompilerProvidedCallable(_)
-                        ))
-                        .expect("fixture `codegen_instance_count_for_test` call must succeed")
-                        >= 2
-                );
             } else {
                 bray_testing::assert_goal_state_diagnostic_kind(
                     compilation.check_diagnostics(),
                     DiagnosticKind::CheckingStaticConstraintUnsatisfied,
                 );
             }
+        }
+
+        if valid {
+            // The query of a value is one comparison. Only the function value has code of its own.
+            assert_eq!(
+                imported
+                    .codegen_instance_count_for_test(|key| matches!(
+                        key,
+                        bray_ir::MirUnitKey::CompilerProvidedCallable(_)
+                    ))
+                    .expect("fixture `codegen_instance_count_for_test` call must succeed"),
+                1
+            );
         }
     }
 }
