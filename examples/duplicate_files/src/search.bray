@@ -1,0 +1,88 @@
+/// Finds the files in a folder that have the same content.
+///
+/// Reading every file would take long in a large folder. Two files with different sizes can't be equal, so only files
+/// that share their size with another one are read.
+module duplicate_files.search;
+
+using std.collection;
+using std.fs;
+using std.io;
+using std.path;
+
+/// Files that have the same content.
+struct Group
+{
+    bytes: u64;
+    mut paths: std.collection.List<std.path.Path>;
+}
+
+func find_duplicates(pos folder: &std.path.Path) -> Result<std.collection.List<Group>, std.io.IoError>
+{
+    let mut by_size = std.collection.OrderedMap<u64, std.collection.List<std.path.Path>>();
+
+    try collect_files(folder, by_size = &mut by_size);
+
+    let mut groups = std.collection.List<Group>();
+
+    for (bytes, paths) in move by_size
+    {
+        if paths.length() > 1
+        {
+            groups.append(try group_by_content(paths, bytes = bytes));
+        }
+    }
+
+    return Ok(groups);
+}
+
+/// Adds the files of a folder and of all folders in it.
+internal func collect_files(
+    pos folder: &std.path.Path,
+    by_size: &mut std.collection.OrderedMap<u64, std.collection.List<std.path.Path>>,
+) -> Result<unit, std.io.IoError>
+{
+    for entry in try std.fs.entries(folder)
+    {
+        let path: std.path.Path = folder.join(&entry.name);
+
+        match entry.metadata.kind
+        {
+            case Directory { try collect_files(&path, by_size = by_size); }
+            case File
+            {
+                by_size.get_or_insert(entry.metadata.bytes, std.collection.List<std.path.Path>()).push(path);
+            }
+            case _ {}
+        }
+    }
+
+    return Ok(unit);
+}
+
+/// Divides files of the same size into groups with the same content. A file without a twin is in none of them.
+internal func group_by_content(
+    pos paths: std.collection.List<std.path.Path>,
+    bytes: u64,
+) -> Result<std.collection.List<Group>, std.io.IoError>
+{
+    let mut by_content = std.collection.OrderedMap<std.collection.List<u8>, std.collection.List<std.path.Path>>();
+
+    for path in move paths
+    {
+        let content = try std.fs.read(&path);
+
+        by_content.get_or_insert(content, std.collection.List<std.path.Path>()).push(path);
+    }
+
+    let mut groups = std.collection.List<Group>();
+
+    for (_, equal) in move by_content
+    {
+        if equal.length() > 1
+        {
+            groups.push(Group { bytes = bytes, paths = equal });
+        }
+    }
+
+    return Ok(groups);
+}

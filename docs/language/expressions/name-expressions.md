@@ -301,7 +301,9 @@ A local binding declaration introduces one or more unqualified lookup names into
 
 Each introduced unqualified lookup name must not already resolve in the ordinary lookup namespace from that scope.
 
-Bray has one general identifier lookup namespace, so name shadowing is checked by unqualified ordinary name.
+Bray has one general identifier lookup namespace, so name shadowing is checked by unqualified ordinary name. This
+includes the first component of each
+[visible module or package path](../modules-and-packages/module-paths-and-package-identity.md#path-lookup-and-ordinary-names).
 
 Qualified paths distinguish declarations through their resolved left-hand entity.
 

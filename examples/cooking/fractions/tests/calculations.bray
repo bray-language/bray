@@ -1,0 +1,53 @@
+@test
+module calculations;
+
+using core.format;
+using fractions;
+using std.testing;
+
+@test
+func sums_are_exact()
+{
+    let third: fractions.Fraction = fractions.Fraction(1, 3);
+
+    std.testing.assert_equal(&(third + third + third), &fractions.Fraction(1));
+}
+
+@test
+func equal_fractions_have_the_lowest_terms()
+{
+    std.testing.assert_equal(&fractions.Fraction(6, 8), &fractions.Fraction(3, 4));
+    std.testing.assert_equal(&fractions.Fraction(1, -2), &fractions.Fraction(-1, 2));
+}
+
+@test
+func products_and_quotients()
+{
+    std.testing.assert_equal(&(fractions.Fraction(2, 3) * fractions.Fraction(3, 4)), &fractions.Fraction(1, 2));
+    std.testing.assert_equal(&(fractions.Fraction(1, 2) / fractions.Fraction(1, 4)), &fractions.Fraction(2));
+}
+
+@test
+func a_cook_can_read_them()
+{
+    std.testing.assert_equal(&f"{fractions.Fraction(3, 2)}".to_string(), &"1 1/2");
+    std.testing.assert_equal(&f"{fractions.Fraction(4, 2)}".to_string(), &"2");
+    std.testing.assert_equal(&f"{fractions.Fraction(2, 3)}".to_string(), &"2/3");
+}
+
+@test
+func texts_become_fractions()
+{
+    std.testing.assert_equal(&std.testing.assert_present(fractions.Fraction.parse(&"1 1/2")), &fractions.Fraction(3, 2));
+    std.testing.assert_equal(&std.testing.assert_present(fractions.Fraction.parse(&"2")), &fractions.Fraction(2));
+    std.testing.assert_absent(fractions.Fraction.parse(&"1/0"));
+    std.testing.assert_absent(fractions.Fraction.parse(&"a few"));
+}
+
+@test
+func the_lower_number_can_not_be_zero()
+{
+    let zero: i64 = 0;
+
+    _ = std.testing.assert_error(catch fractions.Fraction(1) / fractions.Fraction(zero));
+}

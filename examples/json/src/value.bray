@@ -1,0 +1,139 @@
+/// What a JSON text says, as a tree of values.
+module json.value;
+
+using core.format;
+using core.string;
+using std.collection;
+using std.iteration;
+
+@parts(Equatable, core.format.Format)
+union Value
+{
+    Null;
+    Boolean(pos value: bool);
+    Number(pos value: r64);
+    Text(pos value: string);
+    Array(pos elements: std.collection.List<Value>);
+    Object(pos members: std.collection.OrderedMap<string, Value>);
+
+    /// Returns the part that a name or a number leads to: the member with that name, or the element at that place.
+    func part(pos key: &string) -> (&Value)?
+        borrows(&self)
+    {
+        return match self
+        {
+            case Object(members) { yield members.get(key); }
+            case Array(elements)
+            {
+                yield if let Ok(place) = usize.parse(key)
+                {
+                    yield elements.get(place);
+                }
+                else
+                {
+                    yield none;
+                };
+            }
+            case _ { yield none; }
+        };
+    }
+
+    /// Returns the value as JSON, with every element and member on a line of its own.
+    func to_json() -> string
+    {
+        let mut text = core.format.TextSink();
+
+        write_value(&self, text = &mut text, depth = 0);
+
+        return text.to_string();
+    }
+}
+
+internal func write_value(pos value: &Value, text: &mut core.format.TextSink, depth: usize)
+{
+    match value.*
+    {
+        case Null { text.append("null"); }
+        case Boolean(truth) { text.append(truth); }
+        case Number(number) { text.append(number); }
+        case Text(content) { write_text(&content, text = text); }
+        case Array(elements) when elements.is_empty() { text.append("[]"); }
+        case Array(elements)
+        {
+            text.append('[');
+
+            for (place, element) in (&elements).iterate().enumerate()
+            {
+                start_line(text, depth = depth + 1, first = place == 0);
+                write_value(element, text = text, depth = depth + 1);
+            }
+
+            end_lines(text, depth = depth);
+            text.append(']');
+        }
+        case Object(members) when members.is_empty() { text.append("{}"); }
+        case Object(members)
+        {
+            text.append('{');
+
+            for (place, (name, member)) in (&members).iterate().enumerate()
+            {
+                start_line(text, depth = depth + 1, first = place == 0);
+                write_text(name, text = text);
+                text.append(": ");
+                write_value(member, text = text, depth = depth + 1);
+            }
+
+            end_lines(text, depth = depth);
+            text.append('}');
+        }
+    }
+}
+
+/// Starts the line of an element or a member, with a comma behind the one before it.
+internal func start_line(pos text: &mut core.format.TextSink, depth: usize, first: bool)
+{
+    if !first
+    {
+        text.append(',');
+    }
+
+    end_lines(text, depth = depth);
+}
+
+internal func end_lines(pos text: &mut core.format.TextSink, depth: usize)
+{
+    text.append('\n');
+
+    for _ in 0..depth
+    {
+        text.append("  ");
+    }
+}
+
+/// Writes a text in quotes. The characters that JSON doesn't allow there get a backslash.
+internal func write_text(pos content: &string, text: &mut core.format.TextSink)
+{
+    text.append('"');
+
+    for character in content.characters()
+    {
+        match character
+        {
+            case '"' { text.append("\\\""); }
+            case '\\' { text.append("\\\\"); }
+            case '\n' { text.append("\\n"); }
+            case '\r' { text.append("\\r"); }
+            case '\t' { text.append("\\t"); }
+            case _ when character < ' '
+            {
+                let code: u32 = character.code_point();
+
+                text.append(f"\\u00{code / 16}{code % 16: radix = HexadecimalLowercase}");
+            }
+            case _ { text.append(character); }
+        }
+    }
+
+    text.append('"');
+}

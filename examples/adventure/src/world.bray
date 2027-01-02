@@ -1,0 +1,110 @@
+/// The places of the story, the ways between them, and what lies around there.
+///
+/// To add a place, give it a case in `Place`. The compiler then names every `match` that has to know about it.
+module adventure.world;
+
+using core.format;
+using std.hash;
+
+@parts(Copyable, Equatable, std.hash.Hashable, core.format.Format)
+union Place
+{
+    Beach;
+    Garden;
+    Hall;
+    Cellar;
+    LampRoom;
+
+    func description() -> string
+    {
+        return match self
+        {
+            case Beach
+            {
+                yield "You stand on a beach. The wind tears at your coat. North of you is the lighthouse, and it's dark.";
+            }
+            case Garden
+            {
+                yield "You are in a small garden below the lighthouse. Its door is in the north, the beach in the south.";
+            }
+            case Hall
+            {
+                yield "You are in a round hall. One staircase leads up, another one down into the cellar.";
+            }
+            case Cellar { yield "You are in the cellar. It smells of salt and old rope."; }
+            case LampRoom
+            {
+                yield "You are at the top of the tower. The great lamp is here, cold and empty. Waves roar below.";
+            }
+        };
+    }
+
+    /// Returns the place that a direction leads to, or `none` when there's no way.
+    func neighbor(pos direction: Direction) -> Place?
+    {
+        return match (self, direction)
+        {
+            case (Beach, North) { yield Garden; }
+            case (Garden, South) { yield Beach; }
+            case (Garden, North) { yield Hall; }
+            case (Hall, South) { yield Garden; }
+            case (Hall, Down) { yield Cellar; }
+            case (Hall, Up) { yield LampRoom; }
+            case (Cellar, Up) { yield Hall; }
+            case (LampRoom, Down) { yield Hall; }
+            case _ { yield none; }
+        };
+    }
+}
+
+@parts(Copyable, Equatable, core.format.Format)
+union Direction
+{
+    North;
+    East;
+    South;
+    West;
+    Up;
+    Down;
+}
+
+@parts(Copyable, Equatable, std.hash.Hashable, core.format.Format)
+union Item
+{
+    Key;
+    Oil;
+    Matches;
+
+    func name() -> string
+    {
+        return match self
+        {
+            case Key { yield "key"; }
+            case Oil { yield "oil"; }
+            case Matches { yield "matches"; }
+        };
+    }
+
+    /// Returns a sentence about the item at the place where the player finds it.
+    func sight() -> string
+    {
+        return match self
+        {
+            case Key { yield "A key sticks out from under a flowerpot."; }
+            case Oil { yield "A can of oil stands in the corner."; }
+            case Matches { yield "Someone has left matches on the table."; }
+        };
+    }
+
+    func first_place() -> Place
+    {
+        return match self
+        {
+            case Key { yield Garden; }
+            case Oil { yield Cellar; }
+            case Matches { yield Hall; }
+        };
+    }
+}
+
+const ITEMS: [Item; 3] = [Key, Oil, Matches];

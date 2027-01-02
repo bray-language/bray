@@ -1,0 +1,93 @@
+@test
+module reading;
+
+using core.string;
+using json.reader;
+using json.value;
+using std.collection;
+using std.testing;
+
+@test
+func values_of_every_kind()
+{
+    std.testing.assert_equal(&read("null"), &json.value.Value.Null);
+    std.testing.assert_equal(&read(" true "), &json.value.Value.Boolean(true));
+    std.testing.assert_equal(&read("-12.5e1"), &json.value.Value.Number(-125.0));
+    std.testing.assert_equal(&read("\"hay\""), &json.value.Value.Text("hay"));
+    std.testing.assert_equal(&read("[]"), &json.value.Value.Array(std.collection.List<json.value.Value>()));
+}
+
+@test
+func names_and_numbers_lead_to_a_part()
+{
+    let shop: json.value.Value = read(
+        """
+        {"goods": [{"name": "oats"}, {"name": "hay"}]}
+        """
+    );
+
+    let goods: &json.value.Value = std.testing.assert_present(shop.part(&"goods"));
+    let hay: &json.value.Value = std.testing.assert_present(goods.part(&"1"));
+
+    std.testing.assert_equal(std.testing.assert_present(hay.part(&"name")), &json.value.Value.Text("hay"));
+    assert(goods.part(&"2") matches none);
+    assert(shop.part(&"price") matches none);
+}
+
+@test
+func escapes_become_characters()
+{
+    std.testing.assert_equal(&read("\"\\n \\/ \\u00e9\""), &json.value.Value.Text("\n / é"));
+    std.testing.assert_equal(&read("\"\\ud83e\\udecf\""), &json.value.Value.Text("🫏"));
+}
+
+@test
+func a_written_text_reads_back_the_same()
+{
+    let text: string = """
+        {"a": [1, 2.5, -3e300, []], "b": {"c": "\\u0001\\"\\\\", "d": {}}, "e": [null, false]}
+        """;
+    let value: json.value.Value = read(text);
+
+    std.testing.assert_equal(&read(value.to_json()), &value);
+}
+
+@test
+func problems_name_their_place()
+{
+    assert_problem("{\n  \"price\" 12\n}", reason = "unexpected '1'", line = 2, column = 11);
+    assert_problem("[1, 2", reason = "the text ends too early", line = 1, column = 6);
+    assert_problem("[1,]", reason = "unexpected ']'", line = 1, column = 4);
+    assert_problem("01", reason = "unexpected '1'", line = 1, column = 2);
+    assert_problem("nul", reason = "the text ends too early", line = 1, column = 4);
+    assert_problem("1e999", reason = "this number is too large", line = 1, column = 6);
+}
+
+@test
+func deep_texts_are_refused()
+{
+    let mut text: string = "";
+
+    for _ in 0..json.reader.DEEPEST + 2
+    {
+        text = f"{text}[".to_string();
+    }
+
+    let problem: json.reader.Problem = std.testing.assert_error(json.reader.read(&text));
+
+    std.testing.assert_equal(&problem.reason, &"too many arrays and objects stand in each other here");
+}
+
+@track_caller
+func read(pos text: string) -> json.value.Value
+{
+    return std.testing.assert_ok(json.reader.read(&text));
+}
+
+@track_caller
+func assert_problem(pos text: string, reason: string, line: usize, column: usize)
+{
+    let problem: json.reader.Problem = std.testing.assert_error(json.reader.read(&text));
+
+    std.testing.assert_equal(&problem, &json.reader.Problem { reason = reason, line = line, column = column });
+}

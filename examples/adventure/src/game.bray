@@ -1,0 +1,181 @@
+/// The rules of the story. Nothing here prints or reads anything, so a test can play the whole game.
+module adventure.game;
+
+using adventure.command;
+using adventure.world;
+using core.format;
+using std.collection;
+
+const OPENING: string = """
+    A ship is on its way to the coast, and the lighthouse is out. You have until midnight.
+    Type "help" to see what you can do.
+    """;
+
+const HELP: string = """
+    look            describes the place
+    go <direction>  walks north, south, up or down
+    take <item>     picks something up
+    light <thing>   sets fire to something
+    items           lists what you carry
+    quit            ends the game
+    """;
+
+/// How many steps the player can walk before the ship arrives.
+const STEPS_UNTIL_MIDNIGHT: i32 = 12;
+
+union State
+{
+    Playing;
+    Won;
+    Lost;
+    Left;
+}
+
+struct Game
+{
+    mut place: adventure.world.Place = adventure.world.Place.Beach;
+    mut carried: std.collection.HashSet<adventure.world.Item> = std.collection.HashSet<adventure.world.Item>();
+    mut steps: i32 = 0;
+    mut state: State = State.Playing;
+
+    func is_over() -> bool
+    {
+        return !(self.state matches Playing);
+    }
+
+    /// Carries out a command and returns what the player gets to read.
+    mut func play(pos command: adventure.command.Command) -> string
+    {
+        return match command
+        {
+            case Look { yield self.look(); }
+            case Go(direction) { yield self.go(direction); }
+            case Take(name) { yield self.take(&name); }
+            case Light(name) { yield self.light(&name); }
+            case ShowItems { yield self.list_items(); }
+            case Help { yield HELP; }
+            case Quit
+            {
+                self.state = Left;
+
+                yield "You turn around and walk home.";
+            }
+            case Unknown { yield "You don't know how to do that."; }
+        };
+    }
+
+    /// Describes the place and what lies around there.
+    func look() -> string
+    {
+        let mut text = core.format.TextSink();
+
+        text.append(self.place.description());
+
+        for item in adventure.world.ITEMS
+        {
+            if self.lies_here(item.*)
+            {
+                text.append(f" {item.sight()}");
+            }
+        }
+
+        return text.to_string();
+    }
+
+    func lies_here(pos item: adventure.world.Item) -> bool
+    {
+        return item.first_place() == self.place && !self.carried.contains(&item);
+    }
+
+    mut func go(pos direction: adventure.world.Direction) -> string
+    {
+        let next: adventure.world.Place = match self.place.neighbor(direction)
+        {
+            case ?next { yield next; }
+            case none { return "There's no way in that direction."; }
+        };
+
+        if self.place == adventure.world.Place.Garden
+            && next == adventure.world.Place.Hall
+            && !self.carried.contains(&adventure.world.Item.Key)
+        {
+            return "The door of the lighthouse is locked.";
+        }
+
+        self.place = next;
+        self.steps += 1;
+
+        if self.steps > STEPS_UNTIL_MIDNIGHT
+        {
+            self.state = Lost;
+
+            return "A terrible crash comes from the sea. You're too late.";
+        }
+
+        return self.look();
+    }
+
+    mut func take(pos name: &string) -> string
+    {
+        for item in adventure.world.ITEMS
+        {
+            if item.name() == name.* && self.lies_here(item.*)
+            {
+                self.carried.insert(item.*);
+
+                return f"You take the {name}.".to_string();
+            }
+        }
+
+        return f"There's no {name} here.".to_string();
+    }
+
+    mut func light(pos name: &string) -> string
+    {
+        if name.* != "lamp"
+        {
+            return "That would be dangerous.";
+        }
+
+        if self.place != adventure.world.Place.LampRoom
+        {
+            return "There's no lamp here.";
+        }
+
+        if !self.carried.contains(&adventure.world.Item.Oil)
+        {
+            return "The lamp has no oil.";
+        }
+
+        if !self.carried.contains(&adventure.world.Item.Matches)
+        {
+            return "You have nothing to light it with.";
+        }
+
+        self.state = Won;
+
+        return "The flame grows, and a beam of light sweeps over the sea. Far away, a ship turns. You made it.";
+    }
+
+    func list_items() -> string
+    {
+        if self.carried.is_empty()
+        {
+            return "You carry nothing.";
+        }
+
+        let mut text = core.format.TextSink();
+
+        text.append("You carry:");
+
+        for item in adventure.world.ITEMS
+        {
+            if self.carried.contains(item)
+            {
+                text.append(f"\n    {item.name()}");
+            }
+        }
+
+        return text.to_string();
+    }
+}

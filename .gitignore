@@ -8,8 +8,12 @@
 # A pattern for every `build` directory would hide Rust modules with that name.
 /build/
 /*/build/
+/examples/*/build/
 /library/runtime/build/
 .bray/
+
+# The list that the example in examples/todo writes.
+/examples/todo/todo.md
 
 # Generated compiler profiles
 profiles/

@@ -1,0 +1,95 @@
+/// The to-do list while the program runs. Nothing here knows about files, so the tests can use it without one.
+module todo.entries;
+
+using core.format;
+using core.string;
+using std.collection;
+using std.iteration;
+
+const OPEN_MARK: string = "- [ ] ";
+const DONE_MARK: string = "- [x] ";
+
+@parts(Equatable, core.format.Format)
+struct Entry
+{
+    text: string;
+    mut done: bool = false;
+
+    /// Returns the entry as a line of the file, such as `- [x] feed the donkey`.
+    func line() -> string
+    {
+        return f"{if self.done { yield DONE_MARK; } else { yield OPEN_MARK; }}{self.text}".to_string();
+    }
+}
+
+struct List
+{
+    mut entries: std.collection.List<Entry> = std.collection.List<Entry>();
+
+    mut func add(pos text: string)
+    {
+        self.entries.push(Entry { text = text });
+    }
+
+    /// Marks an entry as done. The first entry has the number 1. Returns `false` when no entry has that number.
+    mut func finish(pos number: usize) -> bool
+    {
+        if let ?entry = self.entries.get_mut(number.wrapping_subtract(1))
+        {
+            entry.done = true;
+
+            return true;
+        }
+
+        return false;
+    }
+
+    /// Removes an entry. The first entry has the number 1. Returns `false` when no entry has that number.
+    mut func remove(pos number: usize) -> bool
+    {
+        if number == 0 || number > self.entries.length()
+        {
+            return false;
+        }
+
+        self.entries.remove(number - 1);
+
+        return true;
+    }
+
+    /// Returns the list as the text of its file, with one line for each entry.
+    func to_text() -> string
+    {
+        let mut text = core.format.TextSink();
+
+        for entry in self.entries
+        {
+            text.append(f"{entry.line()}\n");
+        }
+
+        return text.to_string();
+    }
+}
+
+/// Reads a list from the text of its file, or returns the number of the first line that isn't an entry.
+func read(pos text: &string) -> Result<List, usize>
+{
+    let mut list: List = {};
+
+    for (place, line) in text.lines().enumerate()
+    {
+        let done: bool = line.starts_with(DONE_MARK);
+
+        if !done && !line.starts_with(OPEN_MARK)
+        {
+            return Error(place + 1);
+        }
+
+        // Both marks have the same length.
+        let entry: core.string.TextSlice = line.slice(start = OPEN_MARK.length(), end = line.length());
+
+        list.entries.push(Entry { text = entry.to_string(), done = done });
+    }
+
+    return Ok(list);
+}

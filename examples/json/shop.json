@@ -1,0 +1,4 @@
+{"name": "Bo's Oats & Hay", "open": true, "closed on": ["Sunday"],
+ "goods": [{"name": "oats", "kilograms": 25, "price": 12.5},
+           {"name": "hay", "kilograms": 15, "price": 7}],
+ "manager": null, "motto": "\u201cNobody leaves hungry\u201d"}

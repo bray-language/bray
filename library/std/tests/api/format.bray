@@ -629,6 +629,29 @@ trusted func a_list_of_bytes_collects_text_behind_its_elements()
 }
 
 @test
+func a_text_grows_piece_by_piece()
+{
+    let mut text = core.format.TextSink();
+
+    text.append("sacks: ");
+    text.append(12);
+    text.append(',');
+
+    for number in 0..3
+    {
+        text.append(f" {number * 2: width = 2}");
+    }
+
+    std.testing.assert_equal(&text.to_string(), &"sacks: 12,  0  2  4");
+
+    let name: string = f"{text.to_string().length()} characters".to_string();
+
+    text.append(&name);
+
+    assert(text.to_string().ends_with("419 characters"));
+}
+
+@test
 trusted func a_text_sink_keeps_its_text_after_a_copy()
 {
     let mut sink: core.format.TextSink = core.format.TextSink();

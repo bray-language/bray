@@ -221,7 +221,7 @@ internal func ensure_fixed_capacity(pos length: usize, capacity: usize, count: u
     return Ok(unit);
 }
 
-/// Collects formatted text in owned growable storage.
+/// Collects text piece by piece. Adding a piece takes the same short time however long the text already is.
 struct TextSink
 {
     internal mut bytes: core.memory.ByteBuffer;
@@ -237,6 +237,15 @@ struct TextSink
             bytes = internal core.memory.ByteBuffer(capacity = capacity),
             unchecked_from = none,
         };
+    }
+
+    /// Adds the text of a value at the end.
+    ///
+    /// Pass a borrow of a value that isn't copied automatically, such as `append(&path)`.
+    mut func append<Value>(pos value: Value)
+        with(Value: Format<TextSink>, disposable<Value>())
+    {
+        _ = value.format(&mut self, &Options());
     }
 
     /// Returns the text that was written so far.

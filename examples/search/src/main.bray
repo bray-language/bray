@@ -1,0 +1,104 @@
+module search;
+
+using search.files;
+using std.collection;
+using std.io;
+using std.path;
+using std.process;
+
+/// How many files the program searches at the same time. The operating system limits how many can be open.
+const FILES_AT_ONCE: usize = 32;
+
+async func main() -> i32
+{
+    let arguments = std.process.arguments();
+
+    if arguments.length() != 2
+    {
+        std.io.print_line("Usage: bray run -- <text> <folder>");
+
+        return 2;
+    }
+
+    let text: string = f"{arguments[0]}".to_string();
+
+    let folder: std.path.Path = match std.path.Path.from_native(arguments[1].clone())
+    {
+        case ?folder { yield folder; }
+        case none
+        {
+            std.io.print_line("This isn't the name of a folder");
+
+            return 2;
+        }
+    };
+
+    return match await search_folder(folder, text = text)
+    {
+        case Ok(_) { yield 0; }
+        case Error(error)
+        {
+            std.io.print_line(f"Can't search the folder: {error}");
+
+            yield 1;
+        }
+    };
+}
+
+/// Searches every file of a folder and prints the lines with `text`.
+///
+/// Many files are searched at the same time, but their lines appear in the order of the files. So the queue starts a
+/// task at its end for each new file, and takes the result of the oldest task from its front.
+async func search_folder(pos folder: std.path.Path, text: string) -> Result<unit, std.io.IoError>
+{
+    let mut running = std.collection.Queue<Task<search.files.FileResult>>();
+    let mut total: usize = 0;
+
+    for path in try await search.files.list_files(folder)
+    {
+        if running.length() == FILES_AT_ONCE
+        {
+            total += await print_oldest(&mut running);
+        }
+
+        running.push(search.files.search_file(path, text = text).start());
+    }
+
+    while !running.is_empty()
+    {
+        total += await print_oldest(&mut running);
+    }
+
+    std.io.print_line(f"Found {total} lines");
+
+    return Ok(unit);
+}
+
+/// Waits for the oldest task, prints what it found and returns the number of lines.
+async func print_oldest(pos running: &mut std.collection.Queue<Task<search.files.FileResult>>) -> usize
+{
+    let result: search.files.FileResult = match running.pop_first()
+    {
+        case ?task { yield try await task.join(); }
+        case none { return 0; }
+    };
+
+    match result.lines
+    {
+        case Ok(lines)
+        {
+            for line in lines
+            {
+                std.io.print_line(f"{result.path}:{line.number}: {line.text}");
+            }
+
+            return lines.length();
+        }
+        case Error(error)
+        {
+            std.io.print_line(f"{result.path}: {error}");
+
+            return 0;
+        }
+    }
+}

@@ -1,0 +1,28 @@
+{
+  "format": 1,
+  "identity": "cooking",
+  "version": {
+    "workspace": true
+  },
+  "features": [],
+  "source_roots": [
+    {
+      "name": "main",
+      "path": "src"
+    }
+  ],
+  "products": [
+    {
+      "name": "application",
+      "kind": "executable",
+      "source_roots": ["main"],
+      "dependencies": [
+        {
+          "package": "fractions",
+          "product": "fractions"
+        }
+      ],
+      "outputs": ["executable"]
+    }
+  ]
+}

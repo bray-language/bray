@@ -1,0 +1,36 @@
+module adventure;
+
+using adventure.command;
+using adventure.game;
+using core.string;
+using std.io;
+
+func main() -> Result<unit, std.io.IoError>
+{
+    let mut input = std.io.BufferedReader(std.io.standard_input());
+    let mut game: adventure.game.Game = {};
+
+    std.io.print_line(adventure.game.OPENING);
+    std.io.print_line(game.look());
+
+    while !game.is_over()
+    {
+        std.io.print("> ");
+
+        let line = match try input.read_line()
+        {
+            case ?line { yield line; }
+            case none { break; }
+        };
+
+        let answer: string = match string.from_utf8(line.as_slice())
+        {
+            case Ok(text) { yield game.play(adventure.command.read(&text)); }
+            case Error(_) { yield "You mumble something that nobody can read."; }
+        };
+
+        std.io.print_line(answer);
+    }
+
+    return Ok(unit);
+}

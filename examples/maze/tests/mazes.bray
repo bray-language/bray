@@ -1,0 +1,60 @@
+@test
+module mazes;
+
+using maze.grid;
+using maze.path;
+using std.collection;
+using std.random;
+using std.testing;
+
+@test
+func a_way_leads_to_every_cell()
+{
+    for number in 0..20
+    {
+        let grid: maze.grid.Grid = create_maze(number.wrap_to<u8>());
+
+        for row in 0..grid.height
+        {
+            for column in 0..grid.width
+            {
+                let goal: maze.grid.Cell = { row = row, column = column };
+                let path = maze.path.shortest(&grid, start = { row = 0, column = 0 }, goal = goal);
+
+                std.testing.assert_equal(std.testing.assert_present(path.last()), &goal);
+            }
+        }
+    }
+}
+
+@test
+func every_step_of_the_way_is_open()
+{
+    let grid: maze.grid.Grid = create_maze(7);
+
+    let path = maze.path.shortest(
+        &grid,
+        start = { row = 0, column = 0 },
+        goal = { row = grid.height - 1, column = grid.width - 1 }
+    );
+
+    for place in 1..path.length()
+    {
+        assert(grid.is_open(from = path[place - 1], to = path[place]));
+    }
+}
+
+@test
+func the_same_number_gives_the_same_maze()
+{
+    let nothing = std.collection.HashSet<maze.grid.Cell>();
+
+    std.testing.assert_equal(&create_maze(3).picture(&nothing), &create_maze(3).picture(&nothing));
+}
+
+func create_maze(pos number: u8) -> maze.grid.Grid
+{
+    let mut generator = std.random.Generator(seed = [number; 32]);
+
+    return maze.grid.Grid(width = 8, height = 5, generator = &mut generator);
+}

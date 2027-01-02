@@ -1,0 +1,77 @@
+/// Lists and searches files without blocking the other tasks.
+module search.files;
+
+using core.string;
+using std.collection;
+using std.fs;
+using std.io;
+using std.iteration;
+using std.path;
+
+struct Line
+{
+    number: usize;
+    text: string;
+}
+
+struct FileResult
+{
+    path: std.path.Path;
+    lines: Result<std.collection.List<Line>, std.io.IoError>;
+}
+
+/// Returns the files of a folder and of all folders in it.
+async func list_files(pos folder: std.path.Path) -> Result<std.collection.List<std.path.Path>, std.io.IoError>
+{
+    let mut files = std.collection.List<std.path.Path>();
+    let mut folders = std.collection.Queue<std.path.Path>();
+
+    folders.push(folder);
+
+    while let ?current = folders.pop_first()
+    {
+        for entry in try await std.fs.entries_async(&current)
+        {
+            let path: std.path.Path = current.join(&entry.name);
+
+            match entry.metadata.kind
+            {
+                case Directory { folders.push(path); }
+                case File { files.push(path); }
+                case Other {}
+            }
+        }
+    }
+
+    return Ok(files);
+}
+
+async func search_file(pos path: std.path.Path, text: string) -> FileResult
+{
+    let lines: Result<std.collection.List<Line>, std.io.IoError> = match await std.fs.read_async(&path)
+    {
+        case Ok(bytes) { yield Ok(find_lines(bytes.as_slice(), text = &text)); }
+        case Error(error) { yield Error(error); }
+    };
+
+    return { path = path, lines = lines };
+}
+
+/// Returns the lines with `text`. A file that isn't a text, such as a picture, has none.
+func find_lines(pos bytes: &[u8], text: &string) -> std.collection.List<Line>
+{
+    let mut found = std.collection.List<Line>();
+
+    if let Ok(content) = string.from_utf8(bytes)
+    {
+        for (place, line) in content.lines().enumerate()
+        {
+            if line.contains(text.*)
+            {
+                found.push(Line { number = place + 1, text = line.trim().to_string() });
+            }
+        }
+    }
+
+    return found;
+}

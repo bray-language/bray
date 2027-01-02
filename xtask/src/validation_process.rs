@@ -92,12 +92,17 @@ impl Write for ObservedCapture<'_> {
 
 /// Runs `command` within `timeout` and returns its bounded output.
 pub fn output(command: Exec, timeout: Duration) -> Result<Output, Box<Failure>> {
-    execute(command, timeout, false, &mut |_| {})
+    execute(command.stdin(Redirection::Null), timeout, false, &mut |_| {})
+}
+
+/// Runs `command` within `timeout` with `input` as its standard input and returns its bounded output.
+pub fn output_with_input(command: Exec, input: Vec<u8>, timeout: Duration) -> Result<Output, Box<Failure>> {
+    execute(command.stdin(input), timeout, false, &mut |_| {})
 }
 
 /// Runs `command` within `timeout` and requires it to succeed.
 pub fn success(command: Exec, timeout: Duration) -> Result<Output, Box<Failure>> {
-    execute(command, timeout, true, &mut |_| {})
+    execute(command.stdin(Redirection::Null), timeout, true, &mut |_| {})
 }
 
 pub(crate) fn output_observed(
@@ -105,7 +110,7 @@ pub(crate) fn output_observed(
     timeout: Duration,
     observe_stdout: &mut dyn FnMut(&[u8]),
 ) -> Result<Output, Box<Failure>> {
-    execute(command, timeout, false, observe_stdout)
+    execute(command.stdin(Redirection::Null), timeout, false, observe_stdout)
 }
 
 fn execute(
@@ -129,7 +134,6 @@ fn execute(
         let _starting = STARTING.lock().unwrap_or_else(PoisonError::into_inner);
 
         command
-            .stdin(Redirection::Null)
             .stdout(Redirection::Pipe)
             .stderr(Redirection::Pipe)
             .start()

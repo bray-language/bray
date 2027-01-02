@@ -1,0 +1,62 @@
+/// Keeps the to-do list in a file. The file is Markdown, so an editor can change it as well.
+module todo.file;
+
+using core.format;
+using core.string;
+using std.collection;
+using std.fs;
+using std.io;
+using std.path;
+using todo.entries;
+
+/// Why a command can't be carried out.
+union Problem
+{
+    NoSuchEntry(pos number: usize);
+    NotAList(pos line: usize);
+    NotText;
+    Refused(pos reason: std.io.IoError);
+
+    func explanation() -> string
+    {
+        return match self
+        {
+            case NoSuchEntry(number) { yield f"The list has no entry {number}".to_string(); }
+            case NotAList(line) { yield f"Line {line} of the file isn't an entry of a list".to_string(); }
+            case NotText { yield "The file isn't a text file"; }
+            case Refused(reason) { yield f"Can't use the file: {reason}".to_string(); }
+        };
+    }
+}
+
+/// Reads the list from its file. A file that doesn't exist yet is an empty list.
+func load(pos path: &std.path.Path) -> Result<todo.entries.List, Problem>
+{
+    let bytes = match consume std.fs.read(path)
+    {
+        case Ok(bytes) { yield bytes; }
+        case Error(error) when error.kind == std.io.IoErrorKind.NotFound { return Ok({}); }
+        case Error(error) { return Error(Refused(error)); }
+    };
+
+    let text: string = match string.from_utf8(bytes.as_slice())
+    {
+        case Ok(text) { yield text; }
+        case Error(_) { return Error(NotText); }
+    };
+
+    return match consume todo.entries.read(&text)
+    {
+        case Ok(list) { yield Ok(list); }
+        case Error(line) { yield Error(NotAList(line)); }
+    };
+}
+
+func save(pos path: &std.path.Path, list: &todo.entries.List) -> Result<unit, Problem>
+{
+    return match std.fs.write(path, list.to_text().as_bytes())
+    {
+        case Ok(_) { yield Ok(unit); }
+        case Error(error) { yield Error(Refused(error)); }
+    };
+}

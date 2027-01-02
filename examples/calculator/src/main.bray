@@ -1,0 +1,48 @@
+module calculator;
+
+using calculator.parser;
+using std.collection;
+using std.io;
+using std.path;
+using std.process;
+
+func main() -> i32
+{
+    let arguments = std.process.arguments();
+
+    if arguments.is_empty()
+    {
+        std.io.print_line("Usage: bray run -- \"<calculation>\"...");
+
+        return 2;
+    }
+
+    let mut status: i32 = 0;
+
+    for argument in arguments.*
+    {
+        let text: string = f"{argument}".to_string();
+
+        match calculate(&text)
+        {
+            case Ok(result) { std.io.print_line(f"{text} = {result}"); }
+            case Error(problem)
+            {
+                std.io.print_line(text);
+                std.io.print_line(f"{"^": width = problem.position + 1, alignment = Right} {problem.reason}");
+
+                status = 1;
+            }
+        }
+    }
+
+    return status;
+}
+
+/// Works out the result of a calculation such as `2 * (3 + 4)`.
+func calculate(pos text: &string) -> Result<r64, calculator.parser.Problem>
+{
+    let expression = try calculator.parser.parse(text);
+
+    return expression.evaluate();
+}

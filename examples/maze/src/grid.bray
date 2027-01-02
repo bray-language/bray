@@ -1,0 +1,182 @@
+/// A rectangle of cells with walls between them.
+module maze.grid;
+
+using core.format;
+using std.collection;
+using std.hash;
+using std.order;
+using std.random;
+
+@parts(Copyable, Equatable, std.hash.Hashable, core.format.Format)
+struct Cell
+{
+    row: usize;
+    column: usize;
+}
+
+struct Grid
+{
+    width: usize;
+    height: usize;
+    /// Whether the wall on the right of each cell is open, row by row.
+    internal mut open_right: std.collection.List<bool>;
+    /// Whether the wall below each cell is open, row by row.
+    internal mut open_below: std.collection.List<bool>;
+
+    /// Creates a maze where exactly one way leads from any cell to any other.
+    ///
+    /// The way through the maze is dug like a mole would do it. It goes on in a random direction until every
+    /// neighbor has been visited, and then returns to the last cell that still has one that hasn't.
+    construct(width: usize, height: usize, generator: &mut std.random.Generator) -> Self
+    {
+        let mut open_right = std.collection.List<bool>();
+        let mut open_below = std.collection.List<bool>();
+
+        open_right.resize(new_length = width * height, fill = false);
+        open_below.resize(new_length = width * height, fill = false);
+
+        let mut grid: Grid =
+        {
+            width = width,
+            height = height,
+            open_right = open_right,
+            open_below = open_below,
+        };
+
+        let mut visited = std.collection.HashSet<Cell>();
+        let mut way = std.collection.Stack<Cell>();
+
+        visited.insert(Cell { row = 0, column = 0 });
+        way.push(Cell { row = 0, column = 0 });
+
+        while let ?cell = way.last()
+        {
+            let mut choices = std.collection.List<Cell>();
+
+            for neighbor in grid.neighbors(cell.*)
+            {
+                if !visited.contains(&neighbor)
+                {
+                    choices.push(neighbor);
+                }
+            }
+
+            if choices.is_empty()
+            {
+                _ = way.pop();
+            }
+            else
+            {
+                let next: Cell = choices[generator.next_below(choices.length())];
+
+                grid.open_wall(from = cell.*, to = next);
+                visited.insert(next);
+                way.push(next);
+            }
+        }
+
+        return grid;
+    }
+
+    /// Returns the cells next to a cell, without those that would be outside.
+    func neighbors(pos cell: Cell) -> std.collection.List<Cell>
+    {
+        let mut neighbors = std.collection.List<Cell>();
+
+        if cell.row > 0
+        {
+            neighbors.push(Cell { row = cell.row - 1, column = cell.column });
+        }
+
+        if cell.column > 0
+        {
+            neighbors.push(Cell { row = cell.row, column = cell.column - 1 });
+        }
+
+        if cell.row + 1 < self.height
+        {
+            neighbors.push(Cell { row = cell.row + 1, column = cell.column });
+        }
+
+        if cell.column + 1 < self.width
+        {
+            neighbors.push(Cell { row = cell.row, column = cell.column + 1 });
+        }
+
+        return neighbors;
+    }
+
+    /// Reports whether a step leads from one cell to a neighbor without a wall between them.
+    func is_open(from: Cell, to: Cell) -> bool
+    {
+        // The wall belongs to the cell on its left or above it.
+        return if from.row == to.row
+        {
+            yield self.open_right[self.place(Cell { row = from.row, column = std.order.minimum(from.column, to.column) })];
+        }
+        else
+        {
+            yield self.open_below[self.place(Cell { row = std.order.minimum(from.row, to.row), column = from.column })];
+        };
+    }
+
+    internal mut func open_wall(from: Cell, to: Cell)
+    {
+        if from.row == to.row
+        {
+            let place: usize = self.place(Cell { row = from.row, column = std.order.minimum(from.column, to.column) });
+
+            self.open_right[place] = true;
+        }
+        else
+        {
+            let place: usize = self.place(Cell { row = std.order.minimum(from.row, to.row), column = from.column });
+
+            self.open_below[place] = true;
+        }
+    }
+
+    internal func place(pos cell: Cell) -> usize
+    {
+        return cell.row * self.width + cell.column;
+    }
+
+    /// Draws the maze, with a dot in every cell of `path`.
+    func picture(pos path: &std.collection.HashSet<Cell>) -> string
+    {
+        let mut text = core.format.TextSink();
+
+        for _ in 0..self.width
+        {
+            text.append("+---");
+        }
+
+        text.append("+\n");
+
+        for row in 0..self.height
+        {
+            text.append('|');
+
+            for column in 0..self.width
+            {
+                let cell: Cell = { row = row, column = column };
+
+                text.append(if path.contains(&cell) { yield " . "; } else { yield "   "; });
+                text.append(if self.open_right[self.place(cell)] { yield ' '; } else { yield '|'; });
+            }
+
+            text.append('\n');
+
+            for column in 0..self.width
+            {
+                let open: bool = self.open_below[self.place(Cell { row = row, column = column })];
+
+                text.append(if open { yield "+   "; } else { yield "+---"; });
+            }
+
+            text.append("+\n");
+        }
+
+        return text.to_string();
+    }
+}

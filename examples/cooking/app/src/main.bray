@@ -1,0 +1,83 @@
+module cooking;
+
+using core.string;
+using fractions;
+using cooking.recipe;
+using std.collection;
+using std.fs;
+using std.io;
+using std.path;
+using std.process;
+
+func main() -> i32
+{
+    let arguments = std.process.arguments();
+
+    if arguments.length() != 2
+    {
+        std.io.print_line("Usage: bray run -- <file> <number of people>");
+
+        return 2;
+    }
+
+    return match print_recipe(&arguments[0], people = &f"{arguments[1]}".to_string())
+    {
+        case Ok(_) { yield 0; }
+        case Error(problem)
+        {
+            std.io.print_line(problem);
+
+            yield 1;
+        }
+    };
+}
+
+/// Prints the ingredients of a recipe for a number of people, or returns what's wrong.
+func print_recipe(pos name: &std.path.NativeText, people: &string) -> Result<unit, string>
+{
+    let text: string = try read_text(name);
+
+    let wanted: fractions.Fraction = match fractions.Fraction.parse(people)
+    {
+        case ?number { yield number; }
+        case none { return Error(f"'{people}' isn't a number of people".to_string()); }
+    };
+
+    let recipe = try cooking.recipe.read(&text);
+
+    std.io.print_line(f"{recipe.name} for {wanted}:");
+
+    for ingredient in recipe.ingredients
+    {
+        let amount: fractions.Fraction = ingredient.amount * wanted / recipe.people;
+
+        std.io.print_line(f"{amount: width = 8} {ingredient.name}");
+    }
+
+    return Ok(unit);
+}
+
+/// Returns the content of a file, or the reason why that isn't possible.
+func read_text(pos name: &std.path.NativeText) -> Result<string, string>
+{
+    if let ?path = std.path.Path.from_native(name.clone())
+    {
+        return match consume std.fs.read(&path)
+        {
+            case Ok(bytes)
+            {
+                yield if let Ok(text) = string.from_utf8(bytes.as_slice())
+                {
+                    yield Ok(text);
+                }
+                else
+                {
+                    yield Error("this isn't a text file");
+                };
+            }
+            case Error(error) { yield Error(f"{error}".to_string()); }
+        };
+    }
+
+    return Error("this isn't a file name");
+}

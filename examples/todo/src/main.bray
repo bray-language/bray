@@ -1,0 +1,136 @@
+module todo;
+
+using core.numeric;
+using std.collection;
+using std.io;
+using std.path;
+using std.process;
+using todo.entries;
+using todo.file;
+
+const FILE_NAME: string = "todo.md";
+
+const USAGE: string = """
+    Usage:
+      bray run -- list
+      bray run -- add <text>
+      bray run -- done <number>
+      bray run -- remove <number>
+    """;
+
+union Command
+{
+    List;
+    Add(pos text: string);
+    Finish(pos number: usize);
+    Remove(pos number: usize);
+}
+
+func main() -> i32
+{
+    let mut arguments = std.collection.List<string>();
+
+    for argument in std.process.arguments().*
+    {
+        arguments.push(f"{argument}".to_string());
+    }
+
+    let command: Command = match read_command(&arguments)
+    {
+        case ?command { yield command; }
+        case none
+        {
+            std.io.print_line(USAGE);
+
+            return 2;
+        }
+    };
+
+    return match run(command)
+    {
+        case Ok(_) { yield 0; }
+        case Error(problem)
+        {
+            std.io.print_line(problem.explanation());
+
+            yield 1;
+        }
+    };
+}
+
+/// Returns what the arguments ask for, or `none` when they don't make sense.
+func read_command(pos arguments: &std.collection.List<string>) -> Command?
+{
+    return match (arguments.get(0), arguments.get(1))
+    {
+        case (?"list", none) { yield List; }
+        case (?"add", ?text) { yield Add(text.*); }
+        case (?"done", ?number) { yield Finish(read_number(number)?); }
+        case (?"remove", ?number) { yield Remove(read_number(number)?); }
+        case _ { yield none; }
+    };
+}
+
+func read_number(pos text: &string) -> usize?
+{
+    return match usize.parse(text)
+    {
+        case Ok(number) { yield number; }
+        case Error(_) { yield none; }
+    };
+}
+
+/// Carries out a command. Every command starts from the file, and the ones that change the list write it back.
+func run(pos command: Command) -> Result<unit, todo.file.Problem>
+{
+    let path: std.path.Path = match std.path.Path.from_string(&FILE_NAME)
+    {
+        case ?path { yield path; }
+        case none { panic("the name of the file must be valid on every system"); }
+    };
+
+    let mut list = try todo.file.load(&path);
+
+    match command
+    {
+        case List
+        {
+            print_list(&list);
+
+            return Ok(unit);
+        }
+        case Add(text) { list.add(text); }
+        case Finish(number)
+        {
+            if !list.finish(number)
+            {
+                return Error(NoSuchEntry(number));
+            }
+        }
+        case Remove(number)
+        {
+            if !list.remove(number)
+            {
+                return Error(NoSuchEntry(number));
+            }
+        }
+    }
+
+    try todo.file.save(&path, list = &list);
+    print_list(&list);
+
+    return Ok(unit);
+}
+
+func print_list(pos list: &todo.entries.List)
+{
+    if list.entries.is_empty()
+    {
+        std.io.print_line("There's nothing to do");
+    }
+
+    for (place, entry) in (&list.entries).iterate().enumerate()
+    {
+        std.io.print_line(f"{place + 1}. {entry.line()}");
+    }
+}

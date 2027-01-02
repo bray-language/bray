@@ -1,0 +1,23 @@
+@test
+module finding;
+
+using core.string;
+using search.files;
+using std.testing;
+
+@test
+func lines_start_with_one()
+{
+    let found = search.files.find_lines("oats\nhay\n  more oats\n".as_bytes(), text = &"oats");
+
+    std.testing.assert_equal(&found.length(), &2);
+    std.testing.assert_equal(&found[0].number, &1);
+    std.testing.assert_equal(&found[1].number, &3);
+    std.testing.assert_equal(&found[1].text, &"more oats");
+}
+
+@test
+func a_picture_has_no_lines()
+{
+    assert(search.files.find_lines(&b"\xFF\xD8oats"[..], text = &"oats").is_empty());
+}

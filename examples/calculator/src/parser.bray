@@ -1,0 +1,184 @@
+/// Turns the text of a calculation into an expression.
+///
+/// Each function reads one level of the calculation. The levels that bind tighter are called from the ones that bind
+/// looser, so `1 + 2 * 3` becomes `1 + (2 * 3)` without any table of priorities.
+module calculator.parser;
+
+using calculator.expression;
+using core.format;
+using core.numeric;
+using core.string;
+using std.iteration;
+
+/// Why a calculation has no result, and the character where that shows.
+@parts(Equatable, core.format.Format)
+struct Problem
+{
+    reason: string;
+    position: usize;
+}
+
+func parse(pos text: &string) -> Result<calculator.expression.Expression, Problem>
+{
+    let mut characters = text.characters();
+    let mut reader: Reader = { current = characters.next(), rest = characters };
+    let expression = try reader.read_sum();
+
+    if let ?character = reader.next_character()
+    {
+        return Error({ reason = f"unexpected '{character}'".to_string(), position = reader.position });
+    }
+
+    return Ok(expression);
+}
+
+/// Walks through the text once and always knows the character that comes next.
+internal struct Reader
+{
+    /// The character that comes next, or `none` at the end.
+    mut current: char?;
+    mut rest: core.string.Characters;
+    mut position: usize = 0;
+
+    /// Moves to the next character and returns where the one before it was.
+    mut func advance() -> usize
+    {
+        let position: usize = self.position;
+
+        self.position += 1;
+        self.current = self.rest.next();
+
+        return position;
+    }
+
+    /// Skips spaces and returns the character after them without moving past it.
+    mut func next_character() -> char?
+    {
+        while self.current == ' '
+        {
+            _ = self.advance();
+        }
+
+        return self.current;
+    }
+
+    mut func read_sum() -> Result<calculator.expression.Expression, Problem>
+    {
+        let mut left = try self.read_product();
+
+        loop
+        {
+            let operator: calculator.expression.Operator = match self.next_character()
+            {
+                case ?'+' { yield Add; }
+                case ?'-' { yield Subtract; }
+                case _ { return Ok(left); }
+            };
+
+            let position: usize = self.advance();
+            let right = try self.read_product();
+
+            left = Operation(operator, left = box(left), right = box(right), position = position);
+        }
+    }
+
+    mut func read_product() -> Result<calculator.expression.Expression, Problem>
+    {
+        let mut left = try self.read_power();
+
+        loop
+        {
+            let operator: calculator.expression.Operator = match self.next_character()
+            {
+                case ?'*' { yield Multiply; }
+                case ?'/' { yield Divide; }
+                case _ { return Ok(left); }
+            };
+
+            let position: usize = self.advance();
+            let right = try self.read_power();
+
+            left = Operation(operator, left = box(left), right = box(right), position = position);
+        }
+    }
+
+    /// Reads a power. `2 ^ 3 ^ 2` means `2 ^ (3 ^ 2)`, so the right side is a power again.
+    mut func read_power() -> Result<calculator.expression.Expression, Problem>
+    {
+        let left = try self.read_value();
+
+        if self.next_character() != '^'
+        {
+            return Ok(left);
+        }
+
+        let position: usize = self.advance();
+        let right = try self.read_power();
+
+        return Ok(Operation(Power, left = box(left), right = box(right), position = position));
+    }
+
+    /// Reads a number, a calculation in parentheses, or one of both with a minus in front of it.
+    mut func read_value() -> Result<calculator.expression.Expression, Problem>
+    {
+        match self.next_character()
+        {
+            case ?'-'
+            {
+                _ = self.advance();
+
+                return Ok(Negative(box(try self.read_power())));
+            }
+            case ?'('
+            {
+                let start: usize = self.advance();
+                let inner = try self.read_sum();
+
+                if self.next_character() != ')'
+                {
+                    return Error({ reason = "this parenthesis is never closed", position = start });
+                }
+
+                _ = self.advance();
+
+                return Ok(inner);
+            }
+            case ?character when is_part_of_number(character) { return self.read_number(); }
+            case ?character
+            {
+                return Error({ reason = f"unexpected '{character}'".to_string(), position = self.position });
+            }
+            case none { return Error({ reason = "something is missing here", position = self.position }); }
+        }
+    }
+
+    mut func read_number() -> Result<calculator.expression.Expression, Problem>
+    {
+        let start: usize = self.position;
+        let mut digits = core.format.TextSink();
+
+        while let ?character = self.current
+        {
+            if !is_part_of_number(character)
+            {
+                break;
+            }
+
+            digits.append(character);
+            _ = self.advance();
+        }
+
+        let text: string = digits.to_string();
+
+        return match r64.parse(&text)
+        {
+            case Ok(value) { yield Ok(Number(value)); }
+            case Error(_) { yield Error({ reason = f"'{text}' isn't a number".to_string(), position = start }); }
+        };
+    }
+}
+
+internal func is_part_of_number(pos character: char) -> bool
+{
+    return character.is_numeric() || character == '.';
+}

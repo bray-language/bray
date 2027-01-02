@@ -1,0 +1,60 @@
+@test
+module lists;
+
+using std.testing;
+using todo.entries;
+
+@test
+func a_list_survives_the_way_through_its_file()
+{
+    let mut list: todo.entries.List = {};
+
+    list.add("feed the donkey");
+    list.add("buy hay");
+
+    assert(list.finish(1));
+
+    let text: string = list.to_text();
+
+    std.testing.assert_equal(&text, &"- [x] feed the donkey\n- [ ] buy hay\n");
+
+    let copy: todo.entries.List = std.testing.assert_ok(todo.entries.read(&text));
+
+    std.testing.assert_equal(&copy.entries, &list.entries);
+}
+
+@test
+func the_first_entry_has_the_number_one()
+{
+    let mut list: todo.entries.List = {};
+
+    list.add("feed the donkey");
+    list.add("buy hay");
+
+    assert(list.remove(2));
+
+    std.testing.assert_equal(&list.to_text(), &"- [ ] feed the donkey\n");
+}
+
+@test
+func a_wrong_number_changes_nothing()
+{
+    let mut list: todo.entries.List = {};
+
+    list.add("feed the donkey");
+
+    assert(!list.finish(0));
+    assert(!list.finish(2));
+    assert(!list.remove(0));
+    assert(!list.remove(2));
+
+    std.testing.assert_equal(&list.to_text(), &"- [ ] feed the donkey\n");
+}
+
+@test
+func a_line_without_a_mark_is_named()
+{
+    let line: usize = std.testing.assert_error(todo.entries.read(&"- [ ] buy hay\nsomething else\n"));
+
+    std.testing.assert_equal(&line, &2);
+}

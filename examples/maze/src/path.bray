@@ -1,0 +1,69 @@
+/// Finds the way through a maze.
+module maze.path;
+
+using maze.grid;
+using std.collection;
+
+/// Returns the cells of the shortest way from `start` to `goal`, with both of them. It's empty when there's no way.
+///
+/// The search spreads out like water. It first visits every cell that is one step away, then the ones two steps away,
+/// and so on. So the first time that it reaches a cell, no shorter way leads there.
+func shortest(
+    pos grid: &maze.grid.Grid,
+    start: maze.grid.Cell,
+    goal: maze.grid.Cell,
+) -> std.collection.List<maze.grid.Cell>
+{
+    // The cell from which the search came to each cell that it has reached.
+    let mut came_from = std.collection.HashMap<maze.grid.Cell, maze.grid.Cell>();
+    let mut waiting = std.collection.Queue<maze.grid.Cell>();
+
+    came_from.insert(start, start);
+    waiting.push(start);
+
+    while let ?cell = waiting.pop_first()
+    {
+        if cell == goal
+        {
+            return way_back(&came_from, start = start, goal = goal);
+        }
+
+        for neighbor in grid.neighbors(cell)
+        {
+            if grid.is_open(from = cell, to = neighbor) && !came_from.contains(&neighbor)
+            {
+                came_from.insert(neighbor, cell);
+                waiting.push(neighbor);
+            }
+        }
+    }
+
+    return std.collection.List<maze.grid.Cell>();
+}
+
+/// Follows the steps of the search back from the goal, and turns them around.
+internal func way_back(
+    pos came_from: &std.collection.HashMap<maze.grid.Cell, maze.grid.Cell>,
+    start: maze.grid.Cell,
+    goal: maze.grid.Cell,
+) -> std.collection.List<maze.grid.Cell>
+{
+    let mut path = std.collection.List<maze.grid.Cell>();
+    let mut cell: maze.grid.Cell = goal;
+
+    while let ?previous = came_from.get(&cell)
+    {
+        path.push(cell);
+
+        if cell == start
+        {
+            break;
+        }
+
+        cell = previous.*;
+    }
+
+    path.reverse();
+
+    return path;
+}

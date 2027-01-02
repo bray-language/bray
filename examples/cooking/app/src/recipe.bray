@@ -1,0 +1,85 @@
+/// Reads recipes. The first line has the name and the number of people, and each other line has an ingredient:
+///
+///     Oat pancakes: 4
+///     1 1/2 cups of oats
+module cooking.recipe;
+
+using core.string;
+using fractions;
+using std.collection;
+using std.iteration;
+
+struct Recipe
+{
+    name: string;
+    people: fractions.Fraction;
+    mut ingredients: std.collection.List<Ingredient> = std.collection.List<Ingredient>();
+}
+
+struct Ingredient
+{
+    amount: fractions.Fraction;
+    name: string;
+}
+
+/// Reads a recipe, or returns a sentence about the first line that is wrong.
+func read(pos text: &string) -> Result<Recipe, string>
+{
+    let mut lines = text.lines().enumerate();
+
+    let mut recipe: Recipe = match lines.next()
+    {
+        case ?(_, line)
+        {
+            yield match read_title(line)
+            {
+                case ?recipe { yield recipe; }
+                case none { return Error("Line 1 needs a name and a number of people, such as 'Oat pancakes: 4'"); }
+            };
+        }
+        case none { return Error("The recipe is empty"); }
+    };
+
+    for (place, line) in move lines
+    {
+        match read_ingredient(line)
+        {
+            case ?ingredient { recipe.ingredients.push(ingredient); }
+            case none { return Error(f"Line {place + 1} needs an amount and a name, such as '1/2 cup of milk'".to_string()); }
+        }
+    }
+
+    return Ok(recipe);
+}
+
+internal func read_title(pos line: core.string.TextSlice) -> Recipe?
+{
+    let (name, people) = line.split_first(':')?;
+    let number: fractions.Fraction = fractions.Fraction.parse(&people.trim().to_string())?;
+
+    // Nothing can be divided among nobody.
+    return if number == fractions.Fraction(0)
+    {
+        yield none;
+    }
+    else
+    {
+        yield { name = name.to_string(), people = number };
+    };
+}
+
+/// Reads an amount and a name. The amount can have two parts, such as in `1 1/2 cups of oats`.
+internal func read_ingredient(pos line: core.string.TextSlice) -> Ingredient?
+{
+    let (first, rest) = line.split_first(' ')?;
+
+    if let ?(second, name) = rest.split_first(' ')
+    {
+        if let ?amount = fractions.Fraction.parse(&f"{first} {second}".to_string())
+        {
+            return { amount = amount, name = name.to_string() };
+        }
+    }
+
+    return { amount = fractions.Fraction.parse(&first.to_string())?, name = rest.to_string() };
+}

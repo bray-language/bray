@@ -1,0 +1,394 @@
+/// Reads JSON as RFC 8259 describes it.
+module json.reader;
+
+using core.format;
+using core.numeric;
+using core.string;
+using json.value;
+using std.collection;
+
+/// How deep arrays and objects can stand in each other. Each level is a call of `read_value`, so a text with
+/// millions of brackets would otherwise use up the stack. The RFC lets a reader set such a limit.
+const DEEPEST: usize = 500;
+
+/// Why a text isn't JSON, and where that shows. Lines and columns start with 1.
+@parts(Equatable, core.format.Format)
+struct Problem
+{
+    reason: string;
+    line: usize;
+    column: usize;
+}
+
+func read(pos text: &string) -> Result<json.value.Value, Problem>
+{
+    let mut characters = text.characters();
+    let mut reader: Reader = { current = characters.next(), rest = characters };
+
+    let value = try reader.read_value(depth = 0);
+
+    reader.skip_spaces();
+
+    if reader.current matches ?_
+    {
+        return Error(reader.unexpected());
+    }
+
+    return Ok(value);
+}
+
+/// Walks through the text once and always knows the character that comes next.
+internal struct Reader
+{
+    /// The character that comes next, or `none` at the end.
+    mut current: char?;
+    mut rest: core.string.Characters;
+    mut line: usize = 1;
+    mut column: usize = 1;
+
+    mut func advance()
+    {
+        if self.current == '\n'
+        {
+            self.line += 1;
+            self.column = 1;
+        }
+        else
+        {
+            self.column += 1;
+        }
+
+        self.current = self.rest.next();
+    }
+
+    mut func skip_spaces()
+    {
+        while self.current matches ?(' ' | '\t' | '\n' | '\r')
+        {
+            self.advance();
+        }
+    }
+
+    func is_at_digit() -> bool
+    {
+        return match self.current
+        {
+            case ?character { yield is_digit(character); }
+            case none { yield false; }
+        };
+    }
+
+    func problem(pos reason: string) -> Problem
+    {
+        return { reason = reason, line = self.line, column = self.column };
+    }
+
+    func unexpected() -> Problem
+    {
+        return self.problem(
+            match self.current
+            {
+                case ?character { yield f"unexpected {character: escaping = Quoted}".to_string(); }
+                case none { yield "the text ends too early"; }
+            }
+        );
+    }
+
+    mut func expect(pos character: char) -> Result<unit, Problem>
+    {
+        if self.current != character
+        {
+            return Error(self.unexpected());
+        }
+
+        self.advance();
+
+        return Ok(unit);
+    }
+
+    mut func read_value(depth: usize) -> Result<json.value.Value, Problem>
+    {
+        if depth > DEEPEST
+        {
+            return Error(self.problem("too many arrays and objects stand in each other here"));
+        }
+
+        self.skip_spaces();
+
+        return match self.current
+        {
+            case ?'{' { yield self.read_object(depth = depth); }
+            case ?'[' { yield self.read_array(depth = depth); }
+            case ?'"' { yield Ok(Text(try self.read_text())); }
+            case ?'t' { yield self.read_word("true", value = Boolean(true)); }
+            case ?'f' { yield self.read_word("false", value = Boolean(false)); }
+            case ?'n' { yield self.read_word("null", value = Null); }
+            case ?character when character == '-' || is_digit(character) { yield self.read_number(); }
+            case _ { yield Error(self.unexpected()); }
+        };
+    }
+
+    mut func read_word(pos word: string, value: json.value.Value) -> Result<json.value.Value, Problem>
+    {
+        for character in word.characters()
+        {
+            try self.expect(character);
+        }
+
+        return Ok(value);
+    }
+
+    mut func read_array(depth: usize) -> Result<json.value.Value, Problem>
+    {
+        let mut elements = std.collection.List<json.value.Value>();
+
+        try self.expect('[');
+        self.skip_spaces();
+
+        if self.current == ']'
+        {
+            self.advance();
+
+            return Ok(Array(elements));
+        }
+
+        loop
+        {
+            elements.push(try self.read_value(depth = depth + 1));
+            self.skip_spaces();
+
+            if self.current == ']'
+            {
+                self.advance();
+
+                return Ok(Array(elements));
+            }
+
+            try self.expect(',');
+        }
+    }
+
+    mut func read_object(depth: usize) -> Result<json.value.Value, Problem>
+    {
+        let mut members = std.collection.OrderedMap<string, json.value.Value>();
+
+        try self.expect('{');
+        self.skip_spaces();
+
+        if self.current == '}'
+        {
+            self.advance();
+
+            return Ok(Object(members));
+        }
+
+        loop
+        {
+            self.skip_spaces();
+
+            let name: string = try self.read_text();
+
+            self.skip_spaces();
+            try self.expect(':');
+
+            members.insert(name, try self.read_value(depth = depth + 1));
+            self.skip_spaces();
+
+            if self.current == '}'
+            {
+                self.advance();
+
+                return Ok(Object(members));
+            }
+
+            try self.expect(',');
+        }
+    }
+
+    mut func read_text() -> Result<string, Problem>
+    {
+        let mut text = core.format.TextSink();
+
+        try self.expect('"');
+
+        loop
+        {
+            match self.current
+            {
+                case ?'"'
+                {
+                    self.advance();
+
+                    return Ok(text.to_string());
+                }
+                case ?'\\' { text.append(try self.read_escape()); }
+                case ?character when character >= ' '
+                {
+                    text.append(character);
+                    self.advance();
+                }
+                case _ { return Error(self.unexpected()); }
+            }
+        }
+    }
+
+    /// Reads a character that is written with a backslash, such as `\n` or `\u00e9`.
+    mut func read_escape() -> Result<char, Problem>
+    {
+        try self.expect('\\');
+
+        let character: char = match self.current
+        {
+            case ?'"' { yield '"'; }
+            case ?'\\' { yield '\\'; }
+            case ?'/' { yield '/'; }
+            case ?'b' { yield '\u{8}'; }
+            case ?'f' { yield '\u{C}'; }
+            case ?'n' { yield '\n'; }
+            case ?'r' { yield '\r'; }
+            case ?'t' { yield '\t'; }
+            case ?'u' { return self.read_code_point(); }
+            case _ { return Error(self.unexpected()); }
+        };
+
+        self.advance();
+
+        return Ok(character);
+    }
+
+    /// Reads the code of a character, which starts with the `u`. JSON writes a code above `ffff` as two halves, such
+    /// as `\ud83e\udecf` for a donkey.
+    mut func read_code_point() -> Result<char, Problem>
+    {
+        let first: u32 = try self.read_four_digits();
+
+        let code: u32 = if first >= 0xD800 && first < 0xDC00
+        {
+            try self.expect('\\');
+
+            let second: u32 = try self.read_four_digits();
+
+            if second < 0xDC00 || second > 0xDFFF
+            {
+                return Error(self.problem("the second half of a character is missing"));
+            }
+
+            yield 0x10000 + (first - 0xD800) * 0x400 + (second - 0xDC00);
+        }
+        else
+        {
+            yield first;
+        };
+
+        return match char.from_code_point(code)
+        {
+            case ?character { yield Ok(character); }
+            case none { yield Error(self.problem("the first half of a character is missing")); }
+        };
+    }
+
+    mut func read_four_digits() -> Result<u32, Problem>
+    {
+        let mut code: u32 = 0;
+
+        try self.expect('u');
+
+        for _ in 0..4
+        {
+            let digit: u32 = match self.current
+            {
+                case ?character when is_digit(character) { yield character.code_point() - '0'.code_point(); }
+                case ?character when character >= 'a' && character <= 'f'
+                {
+                    yield character.code_point() - 'a'.code_point() + 10;
+                }
+                case ?character when character >= 'A' && character <= 'F'
+                {
+                    yield character.code_point() - 'A'.code_point() + 10;
+                }
+                case _ { return Error(self.unexpected()); }
+            };
+
+            code = code * 16 + digit;
+            self.advance();
+        }
+
+        return Ok(code);
+    }
+
+    /// Reads a number such as `-12.5e3`.
+    mut func read_number() -> Result<json.value.Value, Problem>
+    {
+        let mut text = core.format.TextSink();
+
+        if self.current == '-'
+        {
+            self.take_into(&mut text);
+        }
+
+        // A number only starts with zero when nothing else stands before the point.
+        if self.current == '0'
+        {
+            self.take_into(&mut text);
+        }
+        else
+        {
+            try self.read_digits(&mut text);
+        }
+
+        if self.current == '.'
+        {
+            self.take_into(&mut text);
+            try self.read_digits(&mut text);
+        }
+
+        if self.current matches ?('e' | 'E')
+        {
+            self.take_into(&mut text);
+
+            if self.current matches ?('+' | '-')
+            {
+                self.take_into(&mut text);
+            }
+
+            try self.read_digits(&mut text);
+        }
+
+        return match r64.parse(&text.to_string())
+        {
+            case Ok(number) { yield Ok(Number(number)); }
+            case Error(_) { yield Error(self.problem("this number is too large")); }
+        };
+    }
+
+    mut func read_digits(pos text: &mut core.format.TextSink) -> Result<unit, Problem>
+    {
+        if !self.is_at_digit()
+        {
+            return Error(self.unexpected());
+        }
+
+        while self.is_at_digit()
+        {
+            self.take_into(text);
+        }
+
+        return Ok(unit);
+    }
+
+    /// Adds the current character to a text and goes on to the next one.
+    mut func take_into(pos text: &mut core.format.TextSink)
+    {
+        if let ?character = self.current
+        {
+            text.append(character);
+            self.advance();
+        }
+    }
+}
+
+/// JSON only knows the digits from 0 to 9, while `char.is_numeric` also accepts the ones of other scripts.
+internal func is_digit(pos character: char) -> bool
+{
+    return character >= '0' && character <= '9';
+}

@@ -1,0 +1,56 @@
+@test
+module calculations;
+
+using calculator;
+using calculator.parser;
+using std.testing;
+
+@test
+func products_come_before_sums()
+{
+    assert_result("1 + 2 * 3", expected = 7.0);
+    assert_result("(1 + 2) * 3", expected = 9.0);
+}
+
+@test
+func equal_operators_apply_from_the_left()
+{
+    assert_result("10 - 4 - 3", expected = 3.0);
+    assert_result("24 / 4 / 3", expected = 2.0);
+}
+
+@test
+func powers_apply_from_the_right()
+{
+    assert_result("2 ^ 3 ^ 2", expected = 512.0);
+    assert_result("-2 ^ 2", expected = -4.0);
+}
+
+@test
+func spaces_do_not_matter()
+{
+    assert_result(" 1+ 2 ", expected = 3.0);
+}
+
+@test
+func problems_name_their_position()
+{
+    assert_problem("1 + (2 * 3", reason = "this parenthesis is never closed", position = 4);
+    assert_problem("1 + * 2", reason = "unexpected '*'", position = 4);
+    assert_problem("1 +", reason = "something is missing here", position = 3);
+    assert_problem("7 / (2 - 2)", reason = "can't divide by zero", position = 2);
+}
+
+@track_caller
+func assert_result(pos text: string, expected: r64)
+{
+    std.testing.assert_equal(&std.testing.assert_ok(calculator.calculate(&text)), &expected);
+}
+
+@track_caller
+func assert_problem(pos text: string, reason: string, position: usize)
+{
+    let problem: calculator.parser.Problem = std.testing.assert_error(calculator.calculate(&text));
+
+    std.testing.assert_equal(&problem, &calculator.parser.Problem { reason = reason, position = position });
+}

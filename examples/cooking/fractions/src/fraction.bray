@@ -1,0 +1,137 @@
+/// Exact fractions, such as a third of a cup.
+///
+/// Real numbers can't hold a third exactly, so sums of them are often slightly wrong. A fraction is always exact.
+module fractions;
+
+using core.format;
+using core.numeric;
+using core.string;
+
+/// A fraction in lowest terms, so equal fractions have the same numbers in them. The lower number is above zero.
+@parts(Copyable, Equatable)
+struct Fraction
+{
+    internal upper: i64;
+    internal lower: i64;
+
+    /// Creates a fraction. A whole number has 1 as its lower number.
+    @track_caller
+    construct(pos upper: i64, pos lower: i64 = 1) -> Self
+        requires(assert(lower != 0, "the lower number of a fraction can't be zero"))
+    {
+        let divisor: i64 = greatest_common_divisor(upper, lower);
+        let sign: i64 = if lower < 0 { yield -1; } else { yield 1; };
+
+        return { upper = sign * (upper / divisor), lower = sign * (lower / divisor) };
+    }
+
+    /// Reads a fraction such as `3/4`, a whole number such as `2`, or both such as `1 1/2`.
+    static func parse(pos text: &string) -> Fraction?
+    {
+        if let ?(whole, part) = text.split_first(' ')
+        {
+            return Fraction(parse_number(whole)?) + parse_part(part)?;
+        }
+
+        return parse_part(text.as_slice());
+    }
+}
+
+internal func parse_part(pos text: core.string.TextSlice) -> Fraction?
+{
+    return match text.split_first('/')
+    {
+        case ?(upper, lower)
+        {
+            let lower: i64 = parse_number(lower)?;
+
+            yield if lower == 0 { yield none; } else { yield Fraction(parse_number(upper)?, lower); };
+        }
+        case none { yield Fraction(parse_number(text)?); }
+    };
+}
+
+internal func parse_number(pos text: core.string.TextSlice) -> i64?
+{
+    return match i64.parse(text)
+    {
+        case Ok(number) { yield number; }
+        case Error(_) { yield none; }
+    };
+}
+
+impl Fraction(Add<Fraction>)
+{
+    type Output = Fraction;
+
+    func add(pos rhs: &Fraction) -> Fraction
+    {
+        return Fraction(self.upper * rhs.lower + rhs.upper * self.lower, self.lower * rhs.lower);
+    }
+}
+
+impl Fraction(Multiply<Fraction>)
+{
+    type Output = Fraction;
+
+    func multiply(pos rhs: &Fraction) -> Fraction
+    {
+        return Fraction(self.upper * rhs.upper, self.lower * rhs.lower);
+    }
+}
+
+impl Fraction(Divide<Fraction>)
+{
+    type Output = Fraction;
+
+    func divide(pos rhs: &Fraction) -> Fraction
+    {
+        return Fraction(self.upper * rhs.lower, self.lower * rhs.upper);
+    }
+}
+
+/// Writes a fraction like a cook does, such as `1 1/2`.
+impl Fraction(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
+    {
+        let whole: i64 = self.upper / self.lower;
+        let rest: i64 = self.upper % self.lower;
+
+        let text: string = if rest == 0
+        {
+            yield f"{whole}".to_string();
+        }
+        else if whole == 0
+        {
+            yield f"{self.upper}/{self.lower}".to_string();
+        }
+        else
+        {
+            yield f"{whole} {rest}/{self.lower}".to_string();
+        };
+
+        return destination.write_value(&text, options = options.*);
+    }
+}
+
+/// Returns the largest number that divides both numbers, with the algorithm of Euclid.
+internal func greatest_common_divisor(pos left: i64, pos right: i64) -> i64
+{
+    let mut larger: i64 = left;
+    let mut smaller: i64 = right;
+
+    while smaller != 0
+    {
+        let rest: i64 = larger % smaller;
+
+        larger = smaller;
+        smaller = rest;
+    }
+
+    return if larger < 0 { yield -larger; } else { yield larger; };
+}

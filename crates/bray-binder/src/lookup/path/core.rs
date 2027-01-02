@@ -446,11 +446,14 @@ where
 
     /// Looks up a name in the scopes around it. The predicates of a trait have their own names in its members and in
     /// those of its implementations.
+    ///
+    /// Also returns whether a module can have the name too. A name that is declared inside the module, such as a
+    /// parameter, hides the modules with this name.
     fn lookup_ordinary_name(
         &self,
         context: PathBindingContext,
         name: &str,
-    ) -> BindingQueryResult<NameLookupResult<ResolvedName>, C::UpstreamError> {
+    ) -> BindingQueryResult<(NameLookupResult<ResolvedName>, bool), C::UpstreamError> {
         let symbols = self.binding_context().symbols();
 
         let key = self.unit().key();
@@ -461,7 +464,9 @@ where
             found = self.lookup_refined_trait_name(name)?;
         }
 
-        if matches!(found, MemberLookupResult::NotFound) {
+        let is_outer = matches!(found, MemberLookupResult::NotFound);
+
+        if is_outer {
             found = lookup_module_name(symbols, context.module, name, context.access);
         }
 
@@ -479,8 +484,8 @@ where
         };
 
         Ok(match predicate {
-            Some((predicate, _)) => MemberLookupResult::Found(ResolvedName::Surface(predicate.into())),
-            None => found,
+            Some((predicate, _)) => (MemberLookupResult::Found(ResolvedName::Surface(predicate.into())), false),
+            None => (found, is_outer),
         })
     }
 
@@ -513,22 +518,34 @@ where
         })
     }
 
+    fn module_scope(&self, context: PathBindingContext) -> Option<(&bray_declarations::DeclarationTable, ModuleSymbolId)> {
+        context
+            .module
+            .map(|module| (self.binding_context().declarations(), module))
+    }
+
     fn lookup_reference_name(
         &self,
         context: PathBindingContext,
         reference: &NameReference,
     ) -> BindingQueryResult<NameLookupResult<ResolvedName>, C::UpstreamError> {
-        let ordinary = self.lookup_ordinary_name(context, reference.text())?;
+        let (ordinary, is_outer) = self.lookup_ordinary_name(context, reference.text())?;
+        let symbols = self.binding_context().symbols();
 
-        let module_prefix = source_module_prefix(
-            self.binding_context().symbols(),
-            context.module_owner,
-            None,
-            reference,
-            context.access,
-        );
+        if !is_outer {
+            return Ok(ordinary);
+        }
 
-        Ok(combine_with_module(self.binding_context().symbols(), ordinary, module_prefix))
+        let module = source_module_prefix(symbols, context.module_owner, None, reference, context.access);
+        let module_scope = self.module_scope(context);
+
+        if !matches!(ordinary, MemberLookupResult::NotFound)
+            && !is_visible_prefix(symbols, module_scope, std::slice::from_ref(reference), &module)
+        {
+            return Ok(ordinary);
+        }
+
+        Ok(combine_with_module(symbols, ordinary, module))
     }
 
     #[cfg(test)]
@@ -582,24 +599,51 @@ where
 
         let components = references.iter().map(NameReference::text).collect::<Vec<_>>();
 
+        let (ordinary, is_outer) = self.lookup_ordinary_name(context, first.text())?;
+
+        if !is_outer {
+            return bind_remaining_path(
+                self.binding_context().symbols(),
+                None,
+                context.access,
+                references,
+                ordinary,
+                1,
+                &mut |owner, name, access| self.binding_context().semantic_member_lookup(owner, name, access),
+            );
+        }
+
         let imported_root = match context.module {
             Some(module) => visible_imported_path_root(self.binding_context(), module, &components)?,
             None => None,
         };
 
-        let ordinary = self.lookup_ordinary_name(context, first.text())?;
-
         bind_path_with_ordinary(
             self.binding_context().symbols(),
             imported_root,
             context.module_owner,
-            context.module.map(|module| (self.binding_context().declarations(), module)),
+            self.module_scope(context),
             context.access,
             references,
             ordinary,
             &mut |owner, name, access| self.binding_context().semantic_member_lookup(owner, name, access),
         )
     }
+}
+
+/// Reports whether the module that a path can start with is visible in `module_scope`, so that it can't share its name
+/// with a declaration there.
+fn is_visible_prefix(
+    symbols: &SymbolGraph,
+    module_scope: Option<(&bray_declarations::DeclarationTable, ModuleSymbolId)>,
+    references: &[NameReference],
+    prefix: &NameLookupResult<ResolvedName>,
+) -> bool {
+    module_scope.is_none_or(|(declarations, module)| {
+        let components = references.iter().map(NameReference::text).collect::<Vec<_>>();
+
+        super::dependency::lookup_dependency_declared(symbols, declarations, module, &components, prefix)
+    })
 }
 
 pub(crate) fn classify_pattern_target(name: ResolvedName) -> Option<BoundPatternTarget> {
@@ -630,7 +674,12 @@ fn bind_path_with_ordinary<Upstream>(
     members: &mut impl FnMut(AnySymbolId, &str, NameAccess) -> BindingQueryResult<MemberLookupResult<AnySymbolId>, Upstream>,
 ) -> BindingQueryResult<PathLookup, Upstream> {
     let access = imported_root.map_or(access, |root| root.name_access(access));
-    let source_prefix = next_module_prefix(symbols, module_owner, None, &references, access);
+
+    let source_prefix = next_module_prefix(symbols, module_owner, None, &references, access).filter(|prefix| {
+        matches!(ordinary, MemberLookupResult::NotFound)
+            || is_visible_prefix(symbols, module_scope, &references, &prefix.2)
+    });
+
     let imported_prefix = imported_root.map(|root| imported_path_prefix(root, &references, access));
     let starts_with_package = source_prefix.is_some() || imported_prefix.is_some();
 

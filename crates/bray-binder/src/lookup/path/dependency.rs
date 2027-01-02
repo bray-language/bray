@@ -1,4 +1,5 @@
 use bray_declarations::{DeclarationKind, DeclarationRecord, DeclarationTable};
+use bray_source::SourceSpan;
 use bray_symbols::{AnySymbolId, MemberLookupResult, ModulePathKey, ModuleSymbolId, SymbolGraph};
 use bray_syntax::{AccessExpressionSyntax, SyntaxKind, SyntaxToken, SyntaxWalkControl, walk_direct_child_nodes};
 
@@ -87,6 +88,39 @@ pub(crate) fn module_using_access(
     }
 
     matched
+}
+
+/// Returns what makes `name` the beginning of a path inside `module`: its own declaration, or a `using`.
+pub(crate) fn visible_module_name(
+    symbols: &SymbolGraph,
+    declarations: &DeclarationTable,
+    module: ModuleSymbolId,
+    name: &str,
+) -> Option<SourceSpan> {
+    let module = symbols.module(module).expect("dependency scope has a module identity");
+
+    if module.path().segments().next() == Some(name) {
+        return module
+            .module_parts()
+            .iter()
+            .find_map(|part| declarations.module_part(*part))
+            .map(|part| part.span());
+    }
+
+    module
+        .module_parts()
+        .iter()
+        .filter_map(|part| declarations.link_declarations(*part))
+        .flatten()
+        .filter_map(|declaration| declarations.declaration(*declaration))
+        .filter(|declaration| declaration.kind() == DeclarationKind::Using)
+        .find(|declaration| {
+            declaration
+                .name()
+                .and_then(|path| path.as_path())
+                .is_some_and(|path| path.segments().first().is_some_and(|first| first == name))
+        })
+        .map(|declaration| declaration.span())
 }
 
 /// Dependency availability is a property of the namespace spelled at this reference.

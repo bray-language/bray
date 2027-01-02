@@ -1,0 +1,55 @@
+/// Understands what the player types.
+module adventure.command;
+
+using adventure.world;
+using core.string;
+
+union Command
+{
+    Look;
+    Go(pos direction: adventure.world.Direction);
+    Take(pos item: string);
+    Light(pos target: string);
+    ShowItems;
+    Help;
+    Quit;
+    Unknown;
+}
+
+/// Reads a command of one or two words, such as `go north`. Upper and lower case make no difference.
+func read(pos line: &string) -> Command
+{
+    let text: string = line.trim().to_lowercase();
+
+    let (verb, rest) = match text.split_first(' ')
+    {
+        case ?(verb, rest) { yield (verb.to_string(), rest.trim().to_string()); }
+        case none { yield (text, ""); }
+    };
+
+    return match verb
+    {
+        case "look" | "l" { yield Look; }
+        case "go" { yield read_direction(&rest); }
+        case "take" | "get" { yield Take(rest); }
+        case "light" { yield Light(rest); }
+        case "items" | "i" { yield ShowItems; }
+        case "help" { yield Help; }
+        case "quit" { yield Quit; }
+        case _ { yield read_direction(&verb); }
+    };
+}
+
+internal func read_direction(pos word: &string) -> Command
+{
+    return match word.*
+    {
+        case "north" | "n" { yield Go(North); }
+        case "east" | "e" { yield Go(East); }
+        case "south" | "s" { yield Go(South); }
+        case "west" | "w" { yield Go(West); }
+        case "up" | "u" { yield Go(Up); }
+        case "down" | "d" { yield Go(Down); }
+        case _ { yield Unknown; }
+    };
+}

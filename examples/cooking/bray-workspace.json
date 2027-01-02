@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "package": {
+    "version": "0.1.0"
+  },
+  "output_root": "build",
+  "packages": [
+    {
+      "path": "app",
+      "role": "root",
+      "features": []
+    },
+    {
+      "path": "fractions",
+      "role": "root",
+      "features": []
+    }
+  ]
+}

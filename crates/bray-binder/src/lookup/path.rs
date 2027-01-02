@@ -14,7 +14,7 @@ pub(crate) use core::{
     PathBindingContext, bind_module_path, bind_source_path, surface_lookup, visible_imported_path_root,
 };
 pub use dependency::{access_path_tokens, using_covers_path};
-pub(crate) use dependency::{lookup_dependency_declared, module_using_access};
+pub(crate) use dependency::{lookup_dependency_declared, module_using_access, visible_module_name};
 pub use imported::ImportedPathRoot;
 pub(crate) use owner::bind_owner_path;
 pub use owner::{NamedPath, bind_owner_static, bind_owner_surface_path};

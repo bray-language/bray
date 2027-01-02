@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "identity": "word_count",
+  "version": {
+    "workspace": true
+  },
+  "features": [],
+  "source_roots": [
+    {
+      "name": "main",
+      "path": "src"
+    }
+  ],
+  "products": [
+    {
+      "name": "application",
+      "kind": "executable",
+      "source_roots": [
+        "main"
+      ],
+      "dependencies": [],
+      "outputs": [
+        "executable"
+      ]
+    }
+  ]
+}

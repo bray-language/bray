@@ -1,0 +1,47 @@
+module calculator.expression;
+
+using calculator.parser;
+
+union Operator
+{
+    Add;
+    Subtract;
+    Multiply;
+    Divide;
+    Power;
+}
+
+/// A calculation as a tree. Each operation holds the two calculations that it applies to.
+union Expression
+{
+    Number(pos value: r64);
+    Negative(pos operand: box Expression);
+    Operation(pos operator: Operator, left: box Expression, right: box Expression, position: usize);
+
+    func evaluate() -> Result<r64, calculator.parser.Problem>
+    {
+        return match self
+        {
+            case Number(value) { yield Ok(value); }
+            case Negative(operand) { yield Ok(-try operand.evaluate()); }
+            case Operation(operator, left = left, right = right, position = position)
+            {
+                let left_value: r64 = try left.evaluate();
+                let right_value: r64 = try right.evaluate();
+
+                yield match operator
+                {
+                    case Add { yield Ok(left_value + right_value); }
+                    case Subtract { yield Ok(left_value - right_value); }
+                    case Multiply { yield Ok(left_value * right_value); }
+                    case Divide when right_value == 0.0
+                    {
+                        yield Error({ reason = "can't divide by zero", position = position });
+                    }
+                    case Divide { yield Ok(left_value / right_value); }
+                    case Power { yield Ok(left_value ** right_value); }
+                };
+            }
+        };
+    }
+}

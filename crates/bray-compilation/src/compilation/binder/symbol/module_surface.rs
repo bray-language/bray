@@ -354,9 +354,30 @@ impl<'binding_context, 'compilation> ModuleSurfaceResolver<'binding_context, 'co
             return self.context.semantic_member_lookup(owner, name, access);
         };
 
+        // The surface of this module isn't complete yet, but only an export could still add the name to it.
+        if self.active.contains(&module) && !self.exports_name(module, name)? {
+            return Ok(MemberLookupResult::NotFound);
+        }
+
         let surface = self.bind(module)?;
 
         Ok(surface_member_lookup(surface.value(), name, access))
+    }
+
+    /// Reports whether an `export` of the module has a path that ends with `name`.
+    fn exports_name(&self, module: ModuleSymbolId, name: &str) -> BindingQueryResult<bool> {
+        let declarations = self.link_declaration_ids(module)?;
+
+        Ok(declarations
+            .iter()
+            .filter_map(|declaration| self.context.declarations().declaration(*declaration))
+            .filter(|declaration| declaration.kind() == DeclarationKind::Export)
+            .filter_map(|declaration| {
+                declaration
+                    .syntax_anchor()
+                    .find_descendant::<ExportDeclarationSyntax>(|anchor| self.context.syntax(anchor))
+            })
+            .any(|syntax| path_name(&syntax.path()).is_some_and(|exported| exported.as_str() == name)))
     }
 
     fn link_declaration_ids(
@@ -812,6 +833,14 @@ export b.run;
         let cyclic_diagnostics = assert_surface_diagnostic(&cyclic, "a", DiagnosticKind::BindingCyclicModuleExport);
 
         bray_testing::assert_goal_state_diagnostic_kind(&cyclic_diagnostics, DiagnosticKind::BindingCyclicModuleExport);
+
+        let missing = compilation([r#"
+            module a;
+
+            using a.missing;
+        "#]);
+
+        assert_surface_diagnostic(&missing, "a", DiagnosticKind::BindingUnresolvedName);
 
         let compiler_known = compilation([r#"
             module app;

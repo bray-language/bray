@@ -1,0 +1,56 @@
+module maze;
+
+using core.numeric;
+using maze.grid;
+using maze.path;
+using std.collection;
+using std.io;
+using std.path;
+using std.process;
+using std.random;
+
+const WIDTH: usize = 16;
+const HEIGHT: usize = 6;
+
+func main() -> i32
+{
+    let arguments = std.process.arguments();
+
+    // The same number always gives the same maze.
+    let number: u8 = match arguments.first()
+    {
+        case ?argument
+        {
+            yield match u8.parse(&f"{argument}".to_string())
+            {
+                case Ok(number) { yield number; }
+                case Error(_)
+                {
+                    std.io.print_line("Usage: bray run -- [<number from 0 to 255>]");
+
+                    return 2;
+                }
+            };
+        }
+        case none { yield 1; }
+    };
+
+    let mut generator = std.random.Generator(seed = [number; 32]);
+
+    let grid: maze.grid.Grid = maze.grid.Grid(width = WIDTH, height = HEIGHT, generator = &mut generator);
+    let start: maze.grid.Cell = { row = 0, column = 0 };
+    let goal: maze.grid.Cell = { row = HEIGHT - 1, column = WIDTH - 1 };
+    let path = maze.path.shortest(&grid, start = start, goal = goal);
+
+    let mut on_path = std.collection.HashSet<maze.grid.Cell>();
+
+    for cell in path
+    {
+        on_path.insert(cell.*);
+    }
+
+    std.io.print(grid.picture(&on_path));
+    std.io.print_line(f"The way out is {path.length() - 1} steps long");
+
+    return 0;
+}

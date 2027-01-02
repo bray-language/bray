@@ -1,0 +1,68 @@
+@test
+module story;
+
+using adventure.command;
+using adventure.game;
+using adventure.world;
+using core.string;
+using std.testing;
+
+@test
+func the_ship_can_be_saved()
+{
+    let mut game: adventure.game.Game = {};
+
+    play(&mut game, "north, take key, north, take matches, down, take oil, up, up");
+
+    assert(!game.is_over());
+
+    play(&mut game, "light lamp");
+
+    assert(game.state matches adventure.game.State.Won);
+}
+
+@test
+func the_door_needs_the_key()
+{
+    let mut game: adventure.game.Game = {};
+
+    play(&mut game, "north, north");
+    std.testing.assert_equal(&game.place, &adventure.world.Place.Garden);
+
+    play(&mut game, "take key, north");
+    std.testing.assert_equal(&game.place, &adventure.world.Place.Hall);
+}
+
+@test
+func the_lamp_needs_oil()
+{
+    let mut game: adventure.game.Game = {};
+
+    play(&mut game, "north, take key, north, take matches, up");
+
+    let answer: string = game.play(adventure.command.read(&"light lamp"));
+
+    std.testing.assert_equal(&answer, &"The lamp has no oil.");
+}
+
+@test
+func walking_around_takes_too_long()
+{
+    let mut game: adventure.game.Game = {};
+
+    for _ in 0..7
+    {
+        play(&mut game, "north, south");
+    }
+
+    assert(game.state matches adventure.game.State.Lost);
+}
+
+/// Carries out commands that stand between commas.
+func play(pos game: &mut adventure.game.Game, pos commands: string)
+{
+    for command in commands.split(", ")
+    {
+        _ = game.play(adventure.command.read(&command.to_string()));
+    }
+}

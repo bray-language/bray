@@ -8,7 +8,7 @@ use bray_syntax::{PathSyntax, SyntaxToken};
 
 use crate::BindingQueryContext;
 use crate::binder::Binder;
-use crate::lookup::{PathBindingContext, ResolvedName, lookup_unqualified_name};
+use crate::lookup::{PathBindingContext, ResolvedName, lookup_unqualified_name, visible_module_name};
 
 pub(crate) fn symbol_name(token: &SyntaxToken) -> Option<SymbolName> {
     SymbolName::try_new(token.shared_text())
@@ -66,11 +66,16 @@ where
         context.access(),
     );
 
-    if matches!(lookup, MemberLookupResult::NotFound) {
-        return None;
-    }
+    let prior_spans = match lookup {
+        MemberLookupResult::NotFound => {
+            let binding = binder.binding_context();
 
-    Some(name_already_defined(name, span, occupied_name_spans(binder, &lookup)))
+            vec![visible_module_name(binding.symbols(), binding.declarations(), context.module()?, name.as_str())?]
+        }
+        lookup => occupied_name_spans(binder, &lookup),
+    };
+
+    Some(name_already_defined(name, span, prior_spans))
 }
 
 pub(super) fn name_already_defined(

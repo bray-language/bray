@@ -1,0 +1,65 @@
+module duplicate_files;
+
+using duplicate_files.search;
+using std.collection;
+using std.io;
+using std.path;
+using std.process;
+
+func main() -> i32
+{
+    let arguments = std.process.arguments();
+
+    if arguments.length() != 1
+    {
+        std.io.print_line("Usage: bray run -- <folder>");
+
+        return 2;
+    }
+
+    let folder: std.path.Path = match std.path.Path.from_native(arguments[0].clone())
+    {
+        case ?folder { yield folder; }
+        case none
+        {
+            std.io.print_line("This isn't the name of a folder");
+
+            return 2;
+        }
+    };
+
+    return match consume duplicate_files.search.find_duplicates(&folder)
+    {
+        case Ok(groups)
+        {
+            print_groups(&groups);
+
+            yield 0;
+        }
+        case Error(error)
+        {
+            std.io.print_line(f"Can't search the folder: {error}");
+
+            yield 1;
+        }
+    };
+}
+
+func print_groups(pos groups: &std.collection.List<duplicate_files.search.Group>)
+{
+    let mut wasted: u64 = 0;
+
+    for group in groups.*
+    {
+        std.io.print_line(f"{group.paths.length()} files with the same {group.bytes} bytes:");
+
+        for path in group.paths
+        {
+            std.io.print_line(f"    {path}");
+        }
+
+        wasted += group.bytes * (group.paths.length() as u64 - 1);
+    }
+
+    std.io.print_line(f"The copies take up {wasted} bytes");
+}

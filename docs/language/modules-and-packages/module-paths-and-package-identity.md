@@ -46,6 +46,11 @@ A visible package identity, module path component, or declaration cannot share a
 surface when each could occupy the same path position. A selected package and source graph that would create such a
 conflict is rejected rather than resolved through a precedence rule.
 
+A module or package is visible inside a module when a using declaration names it or a module below it. A module and the
+modules above it are also visible inside the module itself. Any other module of the package doesn't reserve its name, so
+adding a module doesn't change what a name means in modules that don't use it. For example, without a using declaration
+for a module `lines`, a local binding, a parameter or a constant can be called `lines`.
+
 ## Package identity
 
 A package has a package identity supplied outside Bray source.

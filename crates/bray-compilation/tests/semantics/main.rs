@@ -114,6 +114,7 @@ mod member_types;
 mod memory_operations;
 mod method_arguments;
 mod mismatched_types;
+mod module_names;
 mod moved_values;
 mod nested_borrows;
 mod never_arguments;

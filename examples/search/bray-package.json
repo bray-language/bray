@@ -1,0 +1,43 @@
+{
+  "format": 1,
+  "identity": "search",
+  "version": {
+    "workspace": true
+  },
+  "features": [],
+  "source_roots": [
+    {
+      "name": "main",
+      "path": "src"
+    },
+    {
+      "name": "tests",
+      "path": "tests"
+    }
+  ],
+  "products": [
+    {
+      "name": "application",
+      "kind": "executable",
+      "source_roots": [
+        "main"
+      ],
+      "dependencies": [],
+      "outputs": [
+        "executable"
+      ]
+    },
+    {
+      "name": "tests",
+      "kind": "test",
+      "source_roots": [
+        "main",
+        "tests"
+      ],
+      "dependencies": [],
+      "outputs": [
+        "executable"
+      ]
+    }
+  ]
+}

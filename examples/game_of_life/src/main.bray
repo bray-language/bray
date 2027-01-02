@@ -1,0 +1,141 @@
+module game_of_life;
+
+using core.numeric;
+using core.string;
+using std.collection;
+using std.io;
+using std.path;
+using std.process;
+
+/// A glider, which moves towards the lower right, and a blinker, which turns around in place.
+const START: string = """
+    .#..................
+    ..#.................
+    ###.................
+    ....................
+    .............###....
+    ....................
+    """;
+
+func main() -> i32
+{
+    let arguments = std.process.arguments();
+    let mut generations: usize = 4;
+
+    if let ?argument = arguments.first()
+    {
+        match usize.parse(&f"{argument}".to_string())
+        {
+            case Ok(number) { generations = number; }
+            case Error(_)
+            {
+                std.io.print_line("Usage: bray run -- [<generations>]");
+
+                return 2;
+            }
+        }
+    }
+
+    let mut field = Field.from_text(START);
+
+    field.print();
+
+    for generation in 1..generations + 1
+    {
+        field = field.next();
+
+        std.io.print_line(f"\nGeneration {generation}:");
+        field.print();
+    }
+
+    return 0;
+}
+
+/// A rectangle of cells. Its opposite edges touch, so a glider that leaves on the right comes back on the left.
+struct Field
+{
+    width: usize;
+    /// Whether each cell lives, row by row.
+    cells: std.collection.List<bool>;
+
+    /// Reads a field with `#` for each living cell. All lines need the same length.
+    static func from_text(pos text: string) -> Self
+    {
+        let mut width: usize = 0;
+        let mut cells = std.collection.List<bool>();
+
+        for line in text.lines()
+        {
+            width = line.length();
+
+            for character in line.characters()
+            {
+                cells.push(character == '#');
+            }
+        }
+
+        return { width = width, cells = cells };
+    }
+
+    func height() -> usize
+    {
+        return self.cells.length() / self.width;
+    }
+
+    /// Counts the living cells among the eight around a cell.
+    func neighbors(row: usize, column: usize) -> i32
+    {
+        let height: usize = self.height();
+        let mut count: i32 = 0;
+
+        // Going forward by one less than the size is the same as going back by one.
+        for down in [0, 1, height - 1]
+        {
+            for right in [0, 1, self.width - 1]
+            {
+                let other_row: usize = (row + down) % height;
+                let other_column: usize = (column + right) % self.width;
+
+                if (down != 0 || right != 0) && self.cells[other_row * self.width + other_column]
+                {
+                    count += 1;
+                }
+            }
+        }
+
+        return count;
+    }
+
+    /// Returns the field one generation later. A living cell stays alive with two or three living neighbors, and an
+    /// empty place gets a cell when it has exactly three.
+    func next() -> Self
+    {
+        let mut cells = std.collection.List<bool>.with_capacity(self.cells.length());
+
+        for row in 0..self.height()
+        {
+            for column in 0..self.width
+            {
+                let neighbors: i32 = self.neighbors(row = row, column = column);
+                let lives: bool = self.cells[row * self.width + column];
+
+                cells.push(neighbors == 3 || (neighbors == 2 && lives));
+            }
+        }
+
+        return { width = self.width, cells = cells };
+    }
+
+    func print()
+    {
+        for row in 0..self.height()
+        {
+            for column in 0..self.width
+            {
+                std.io.print(if self.cells[row * self.width + column] { yield '#'; } else { yield '.'; });
+            }
+
+            std.io.print_line("");
+        }
+    }
+}
