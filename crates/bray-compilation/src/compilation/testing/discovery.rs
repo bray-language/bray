@@ -4,9 +4,7 @@ use std::sync::Arc;
 use bray_base::lowercase_hex;
 use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{FunctionSymbolId, ProductIdentity, ProductKind};
-use bray_test_protocol::{
-    TestCatalog, TestDeclarationPath, TestEntryMetadata, TestErrorTypeIdentity, TestIdentity, TestSourceAnchor,
-};
+use bray_test_protocol::{TestCatalog, TestDeclarationPath, TestEntryMetadata, TestErrorTypeIdentity, TestIdentity};
 
 use crate::compilation::Compilation;
 use crate::compilation::product::structural_type_identity;
@@ -96,19 +94,11 @@ impl Compilation {
                     )
                 })?;
 
-                let source = self.source(anchor.source_id()).ok_or_else(|| {
-                    ProductQueryFailure::missing(
-                        ProductQueryContext::Source(anchor.source_id()),
-                        ProductDataKind::SourceSnapshot,
-                    )
-                })?;
-
                 let declaration = TestDeclarationPath::new(test.module().clone(), test.name().clone());
 
                 let identity = TestIdentity::new(product.clone(), declaration);
 
-                let source =
-                    TestSourceAnchor::new(product.source_namespace(), anchor.span().resolve(source), source.version());
+                let source = self.anchor_position(anchor);
 
                 let error_type = test
                     .error_type()
@@ -331,45 +321,8 @@ mod tests {
         assert_eq!(discovery.value().catalog().entries()[0].identity().product(), &product,);
 
         assert_eq!(
-            discovery.value().catalog().entries()[0].source().package(),
-            product.source_namespace(),
-        );
-    }
-
-    #[test]
-    fn source_namespaces_survive_unrelated_source_additions_and_text_edits() {
-        let first = compilation_with_sources_product_and_worker_budget(
-            &[WORKING_TEST],
-            ProductKind::Test,
-            parallel_worker_budget(),
-        );
-
-        let other_sources = compilation_with_sources_product_and_worker_budget(
-            &[WORKING_TEST, "module other;\n"],
-            ProductKind::Test,
-            parallel_worker_budget(),
-        );
-
-        let edited = compilation_with_sources_product_and_worker_budget(
-            &["module tests;\n\n@test\nfunc changed()\n{\n}\n"],
-            ProductKind::Test,
-            parallel_worker_budget(),
-        );
-
-        let product = ProductIdentity::try_new(first.package_identity().clone(), "tests")
-            .expect("test product identity must be valid");
-
-        let first_catalog = discovery(&first, product.clone());
-        let other_catalog = discovery(&other_sources, product.clone());
-        let edited_catalog = discovery(&edited, product);
-
-        let source_namespace = |catalog: &super::TestDiscovery| catalog.catalog().entries()[0].source().package();
-
-        assert_eq!(source_namespace(first_catalog.value()), source_namespace(other_catalog.value()));
-
-        assert_eq!(
-            source_namespace(first_catalog.value()),
-            source_namespace(edited_catalog.value())
+            discovery.value().catalog().entries()[0].source().document().as_str(),
+            "source-0"
         );
     }
 

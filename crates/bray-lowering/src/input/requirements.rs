@@ -84,7 +84,22 @@ impl InvokedDeclaration {
 pub type ErasedRequirementReports =
     std::collections::BTreeMap<(bray_symbols::TypeId, bray_symbols::ConstantTermId), ConstantValueId>;
 
-pub(crate) static NO_ERASED_REQUIREMENT_REPORTS: ErasedRequirementReports = std::collections::BTreeMap::new();
+/// The strings that the failed checks of a unit report, other than those of its contracts and its operators.
+#[derive(Debug)]
+pub struct FailureReports {
+    /// The reports of the indexes and slice ranges. A unit without them checks none.
+    pub bounds: Option<BoundsReports>,
+    /// The reports of the callable values that the unit calls.
+    pub erased_requirements: ErasedRequirementReports,
+    /// The report of each `assert` without a message.
+    pub assertions: std::collections::BTreeMap<bray_bound_tree::BoundExpressionId, ConstantValueId>,
+}
+
+pub(crate) static NO_FAILURE_REPORTS: FailureReports = FailureReports {
+    bounds: None,
+    erased_requirements: std::collections::BTreeMap::new(),
+    assertions: std::collections::BTreeMap::new(),
+};
 
 /// The checks of the asserted requirements of each built-in operator that a unit applies, by the operator, whether it is
 /// unary, and the operand type. Each check reads every operand, in order.
@@ -93,7 +108,7 @@ pub type OperatorChecks =
 
 pub(crate) static NO_OPERATOR_CHECKS: OperatorChecks = std::collections::BTreeMap::new();
 
-/// The strings that failed checks of an index or a slice range report. Each one is the condition that doesn't hold.
+/// The strings that failed checks of an index or a slice range report.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct BoundsReports {
     /// An index has no element.

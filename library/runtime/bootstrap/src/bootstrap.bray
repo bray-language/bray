@@ -27,16 +27,10 @@ internal const PANIC_ALLOCATION_FAILURE: u32 = 4;
 @layout(c)
 internal struct PanicReportData
 {
-    mut source_present: u32;
-    mut source_identity: u32;
-    mut source_start: u32;
-    mut source_end: u32;
-    mut source_version: u64;
-    // Four scalar ABI words of one product source namespace.
-    mut source_namespace_word_0: u64;
-    mut source_namespace_word_1: u64;
-    mut source_namespace_word_2: u64;
-    mut source_namespace_word_3: u64;
+    // The address of the constant that names the source file, or zero when no source is known.
+    mut source_file: usize;
+    // The line in the lower half and the column in the upper half.
+    mut source_position: u64;
     mut cause: u32;
     mut primary_present: u32;
     mut worker_stage: u32;

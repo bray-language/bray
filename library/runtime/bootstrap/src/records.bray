@@ -12,15 +12,8 @@ using internal bray.runtime.bootstrap.host;
 @layout(c)
 internal struct ReportPrimary
 {
-    mut source_present: u32;
-    mut source_identity: u32;
-    mut source_start: u32;
-    mut source_end: u32;
-    mut source_version: u64;
-    mut source_namespace_word_0: u64;
-    mut source_namespace_word_1: u64;
-    mut source_namespace_word_2: u64;
-    mut source_namespace_word_3: u64;
+    mut source_file: usize;
+    mut source_position: u64;
     mut cause: u32;
     mut primary_present: u32;
     mut worker_stage: u32;
@@ -54,15 +47,8 @@ internal struct ReportRecord
 // Pool storage retains actual callable values. The C header remains a wire format.
 internal struct StoredReportPrimary
 {
-    source_present: u32;
-    source_identity: u32;
-    source_start: u32;
-    source_end: u32;
-    source_version: u64;
-    source_namespace_word_0: u64;
-    source_namespace_word_1: u64;
-    source_namespace_word_2: u64;
-    source_namespace_word_3: u64;
+    source_file: usize;
+    source_position: u64;
     cause: u32;
     primary_present: u32;
     worker_stage: u32;
@@ -83,15 +69,8 @@ trusted internal func stored_primary(pos primary: ReportPrimary) -> StoredReport
 
     return
     {
-        source_present = primary.source_present,
-        source_identity = primary.source_identity,
-        source_start = primary.source_start,
-        source_end = primary.source_end,
-        source_version = primary.source_version,
-        source_namespace_word_0 = primary.source_namespace_word_0,
-        source_namespace_word_1 = primary.source_namespace_word_1,
-        source_namespace_word_2 = primary.source_namespace_word_2,
-        source_namespace_word_3 = primary.source_namespace_word_3,
+        source_file = primary.source_file,
+        source_position = primary.source_position,
         cause = primary.cause,
         primary_present = primary.primary_present,
         worker_stage = primary.worker_stage,
@@ -171,15 +150,8 @@ trusted internal func serialized_primary(pos primary: &StoredReportPrimary) -> R
 
     return
     {
-        source_present = primary.source_present,
-        source_identity = primary.source_identity,
-        source_start = primary.source_start,
-        source_end = primary.source_end,
-        source_version = primary.source_version,
-        source_namespace_word_0 = primary.source_namespace_word_0,
-        source_namespace_word_1 = primary.source_namespace_word_1,
-        source_namespace_word_2 = primary.source_namespace_word_2,
-        source_namespace_word_3 = primary.source_namespace_word_3,
+        source_file = primary.source_file,
+        source_position = primary.source_position,
         cause = primary.cause,
         primary_present = primary.primary_present,
         worker_stage = primary.worker_stage,

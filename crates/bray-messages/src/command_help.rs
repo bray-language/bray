@@ -153,6 +153,9 @@ pub const SOURCE_PACKAGE: &str = "Treat source declarations as owned by package 
 pub const PRODUCT_KIND: &str = "Compile the selected product as this product kind";
 /// Describes dependency product selection.
 pub const DEPENDENCY_PRODUCT: &str = "Import product PACKAGE/PRODUCT. Repeat in the same order as dependency paths";
+/// Describes the directory from which programs name source files.
+pub const SOURCE_ROOT: &str = "Name source files by their path from DIR in panics and compiled packages";
+
 /// Describes dependency interface paths.
 pub const DEPENDENCY_INTERFACE: &str = "Load the corresponding dependency package interface from PATH";
 /// Describes dependency implementation paths.

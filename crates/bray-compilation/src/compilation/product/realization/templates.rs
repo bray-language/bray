@@ -165,7 +165,7 @@ impl Compilation {
             Some((operator, unary)) => {
                 let checker = self.checker_context(cancellation)?;
 
-                self.integer_operator_checks(&checker, operator, unary, result, cancellation)?
+                self.integer_operator_checks(&checker, operator, unary, result)?
             }
             None => std::sync::Arc::from([]),
         };

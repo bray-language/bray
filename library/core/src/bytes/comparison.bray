@@ -10,6 +10,7 @@ internal const BLOCK_BYTES: usize = 16;
 /// Decodes the eight bytes of `bytes` from `index` on in little-endian byte order.
 internal func u64_from_little_endian(pos bytes: &[u8], index: usize) -> u64
     requires(index <= bytes.length() && bytes.length() - index >= 8)
+    executes(pure, total)
 {
     // One operation reads all bytes, so it stays a single load where the bytes before it are already known.
     let word: [u64; 1] = internal core.simd.elements_reinterpret<u64, 1, u8, 8>(
@@ -22,6 +23,7 @@ internal func u64_from_little_endian(pos bytes: &[u8], index: usize) -> u64
 /// Decodes the bytes of `bytes` from `index` on, at most seven, in little-endian byte order.
 internal func short_from_little_endian(pos bytes: &[u8], index: usize) -> u64
     requires(index <= bytes.length() && bytes.length() - index < 8)
+    executes(pure, total)
 {
     let count: usize = bytes.length() - index;
 
@@ -50,6 +52,7 @@ internal func short_from_little_endian(pos bytes: &[u8], index: usize) -> u64
 
 internal func u32_from_little_endian(pos bytes: &[u8], index: usize) -> u64
     requires(index <= bytes.length() && bytes.length() - index >= 4)
+    executes(pure, total)
 {
     let word: [u32; 1] = internal core.simd.elements_reinterpret<u32, 1, u8, 4>(
         internal core.simd.elements_load<u8, 4>(&bytes[index..])
@@ -63,6 +66,7 @@ internal func u32_from_little_endian(pos bytes: &[u8], index: usize) -> u64
 /// The numbers of two sequences with the same count have the order of their bytes.
 internal func short_bytes_in_order(pos bytes: &[u8], count: usize) -> u64
     requires(count < 8 && count <= bytes.length())
+    executes(pure, total)
 {
     if count >= 4
     {
@@ -83,6 +87,7 @@ internal func short_bytes_in_order(pos bytes: &[u8], count: usize) -> u64
 
 internal func u32_from_big_endian(pos bytes: &[u8], index: usize) -> u64
     requires(index <= bytes.length() && bytes.length() - index >= 4)
+    executes(pure, total)
 {
     let word: u64 = internal u32_from_little_endian(bytes, index = index);
 
@@ -93,6 +98,7 @@ internal func u32_from_big_endian(pos bytes: &[u8], index: usize) -> u64
 ///
 /// It gives the same answer as `==`. It is faster, because `==` compares the elements of a slice one by one.
 func equals(pos left: &[u8], pos right: &[u8]) -> bool
+    executes(pure, total)
 {
     let count: usize = left.length();
 
@@ -145,6 +151,7 @@ func equals(pos left: &[u8], pos right: &[u8]) -> bool
 /// Reports whether two slices with the same number of bytes, at most seven, have the same bytes.
 internal func equal_short_bytes(pos left: &[u8], pos right: &[u8]) -> bool
     requires(left.length() == right.length() && left.length() < 8)
+    executes(pure, total)
 {
     let count: usize = left.length();
 
@@ -181,6 +188,7 @@ internal func equal_block_pairs(pos left: &[u8], pos right: &[u8], first: usize,
         second <= left.length() && left.length() - second >= BLOCK_BYTES,
         second <= right.length() && right.length() - second >= BLOCK_BYTES,
     )
+    executes(pure, total)
 {
     let first_difference = internal block_difference(left, right, index = first);
     let second_difference = internal block_difference(left, right, index = second);
@@ -194,6 +202,7 @@ internal func block_difference(pos left: &[u8], pos right: &[u8], index: usize) 
         index <= left.length() && left.length() - index >= BLOCK_BYTES,
         index <= right.length() && right.length() - index >= BLOCK_BYTES,
     )
+    executes(pure, total)
 {
     return core.simd.Simd<u8, BLOCK_BYTES>.load(&left[index..]) ^ core.simd.Simd<u8, BLOCK_BYTES>.load(&right[index..]);
 }
@@ -204,6 +213,7 @@ internal func equal_bytes_in_block(pos left: &[u8], pos right: &[u8], index: usi
         index <= left.length() && left.length() - index >= BLOCK_BYTES,
         index <= right.length() && right.length() - index >= BLOCK_BYTES,
     )
+    executes(pure, total)
 {
     let equal = core.simd.Simd<u8, BLOCK_BYTES>.load(&left[index..]).equal_elements(
         core.simd.Simd<u8, BLOCK_BYTES>.load(&right[index..])
@@ -215,6 +225,7 @@ internal func equal_bytes_in_block(pos left: &[u8], pos right: &[u8], index: usi
 
 /// Compares the bytes one after another. If one sequence is the start of the other, the shorter one is less.
 internal func compare(pos left: &[u8], pos right: &[u8]) -> Ordering
+    executes(pure, total)
 {
     let left_count: usize = left.length();
     let right_count: usize = right.length();
@@ -238,6 +249,7 @@ internal func compare(pos left: &[u8], pos right: &[u8]) -> Ordering
 /// Compares two sequences with the same length, and returns `when_equal` if all their bytes are equal.
 internal func compare_same_length(pos left: &[u8], pos right: &[u8], when_equal: Ordering) -> Ordering
     requires(left.length() == right.length())
+    executes(pure, total)
 {
     let count: usize = left.length();
 
@@ -296,6 +308,7 @@ internal func compare_same_length(pos left: &[u8], pos right: &[u8], when_equal:
 /// Compares sequences of at least one block. The code for shorter ones stays small without this part.
 internal func compare_long(pos left: &[u8], pos right: &[u8], when_equal: Ordering) -> Ordering
     requires(left.length() == right.length() && left.length() >= BLOCK_BYTES)
+    executes(pure, total)
 {
     let count: usize = left.length();
     let mut index: usize = 0;
@@ -330,7 +343,7 @@ internal func compare_long(pos left: &[u8], pos right: &[u8], when_equal: Orderi
 
     let equal: usize = internal equal_bytes_in_block(left, right, index = block);
 
-    if equal == BLOCK_BYTES
+    if equal >= BLOCK_BYTES
     {
         return when_equal;
     }
@@ -340,6 +353,7 @@ internal func compare_long(pos left: &[u8], pos right: &[u8], when_equal: Orderi
 
 /// Compares two numbers by their lowest byte first.
 internal func order_little_endian(pos left: u64, pos right: u64, when_equal: Ordering) -> Ordering
+    executes(pure, total)
 {
     return internal order_words(left.reverse_bytes(), right.reverse_bytes(), when_equal = when_equal);
 }
@@ -348,6 +362,7 @@ internal func order_little_endian(pos left: u64, pos right: u64, when_equal: Ord
 ///
 /// The processor can't predict which of two different texts is less, so no jump depends on that.
 internal func order_words(pos left: u64, pos right: u64, when_equal: Ordering) -> Ordering
+    executes(pure, total)
 {
     if left == right
     {

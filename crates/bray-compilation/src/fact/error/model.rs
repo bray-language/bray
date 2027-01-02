@@ -63,6 +63,7 @@ fn canonical_cycle(facts: Box<[CompilationFactKey]>) -> Box<[CompilationFactKey]
 
 #[cfg(test)]
 mod tests {
+    use bray_declarations::ContainerId;
     use bray_diagnostics::{DiagnosticFailureValue, DiagnosticSemanticValueFailure};
     use bray_source::SourceId;
     use bray_symbols::{
@@ -171,7 +172,7 @@ mod tests {
     fn product_contract_failures_panic_before_becoming_query_errors() {
         let missing = std::panic::catch_unwind(|| {
             ProductQueryFailure::missing(
-                ProductQueryContext::Source(SourceId::new(7)),
+                ProductQueryContext::Container(ContainerId::new(7)),
                 ProductDataKind::DeclarationContainer,
             )
         })
@@ -184,7 +185,7 @@ mod tests {
 
         let mismatch = std::panic::catch_unwind(|| {
             ProductQueryFailure::count_mismatch(
-                ProductQueryContext::Source(SourceId::new(1)),
+                ProductQueryContext::Container(ContainerId::new(1)),
                 ProductDataKind::CallableParameters,
                 1,
                 2,

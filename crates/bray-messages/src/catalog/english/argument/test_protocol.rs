@@ -70,11 +70,8 @@ fn format_cause(cause: Cause) -> String {
         Cause::InvalidName { field } => {
             format!("has {} that is not spelled as a valid name", with_article(format_field(field)))
         }
-        Cause::ReversedSourceRange { start, end } => {
-            format!("has a source range that starts at offset {start}, after its end at offset {end}")
-        }
-        Cause::GeneratedSourceFile { actual } => {
-            format!("has source file identity {actual}, which belongs to generated sources")
+        Cause::ZeroSourcePosition { line, column } => {
+            format!("has a source location at line {line} and column {column}, but both count from 1")
         }
         Cause::InvalidUtf8 { field, offset } => {
             format!(
@@ -152,11 +149,9 @@ const fn format_field(field: Field) -> &'static str {
         Field::StreamFailureKind => "stream capture failure kind",
         Field::PlatformCode => "platform code",
         Field::Source => "source location",
-        Field::SourcePackage => "source package digest",
-        Field::SourceFile => "source file identity",
-        Field::SourceStart => "source range start",
-        Field::SourceEnd => "source range end",
-        Field::SourceVersion => "source version",
+        Field::SourceDocument => "source file name",
+        Field::SourceLine => "source line",
+        Field::SourceColumn => "source column",
         Field::PackageName => "package name",
         Field::ProductName => "product name",
         Field::Entries => "entry list",
@@ -317,13 +312,8 @@ mod tests {
             ),
             (
                 Context::Outcome,
-                Cause::ReversedSourceRange { start: 9, end: 3 },
-                "the outcome in the record has a source range that starts at offset 9, after its end at offset 3",
-            ),
-            (
-                Context::Outcome,
-                Cause::GeneratedSourceFile { actual: 2_147_483_648 },
-                "the outcome in the record has source file identity 2147483648, which belongs to generated sources",
+                Cause::ZeroSourcePosition { line: 9, column: 0 },
+                "the outcome in the record has a source location at line 9 and column 0, but both count from 1",
             ),
             (
                 Context::Outcome,

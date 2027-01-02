@@ -696,11 +696,11 @@ fn executable_template_failures_name_their_field_and_values() {
         ),
         (
             malformed(Cause::OrderingViolation {
-                field: field(Field::PanicSourceRange),
+                field: field(Field::BlockParameter),
                 previous: 10,
                 actual: 7,
             }),
-            "executable template has out-of-order panic source range values 10 then 7",
+            "executable template has out-of-order block parameter values 10 then 7",
         ),
         (
             malformed(Cause::MissingAt { field: field(Field::OperationOwner), index: 3 }),

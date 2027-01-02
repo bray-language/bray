@@ -39,6 +39,7 @@ use crate::compilation::source_graph::ProductSourceGraph;
 use crate::compilation::testing::TestDiscovery;
 
 use super::construction::ParsedSource;
+use super::source_names::SourceNames;
 
 /// Durable immutable compilation context and demand-driven query entrypoint.
 #[derive(Clone)]
@@ -55,6 +56,8 @@ pub(in crate::compilation) struct CompilationState {
     pub(in crate::compilation) native_libraries: Mutex<Option<Arc<crate::compilation::product::NativeLibraries>>>,
     pub(in crate::compilation) options: CompilationOptions,
     pub(in crate::compilation) sources: SourceStore,
+    /// The names that programs and compiled packages give the source files.
+    pub(in crate::compilation) source_names: OnceLock<SourceNames>,
     pub(in crate::compilation) source_diagnostics: DiagnosticBag,
     pub(in crate::compilation) package_interface_export: Option<PackageInterfaceExportRequest>,
     pub(in crate::compilation) profile_product: Option<ProductIdentity>,

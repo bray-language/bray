@@ -293,10 +293,9 @@ struct Deque<T>
     /// This moves the values on the side of `index` that has fewer of them. Panics when `index` is larger than the
     /// length.
     trusted mut func insert(pos index: usize, pos value: T)
+        requires(assert(index <= self.length(), "index out of range: the index is greater than the length"))
     {
         let count: usize = self.length();
-
-        assert(index <= count);
 
         if index < count / 2
         {
@@ -314,6 +313,7 @@ struct Deque<T>
     ///
     /// Panics when no value has that index.
     mut func replace(pos index: usize, pos value: T) -> T
+        requires(assert(index < self.length(), "index out of range: the index is not less than the length"))
     {
         return core.memory.replace<T>(&mut self[index], value);
     }
@@ -322,11 +322,11 @@ struct Deque<T>
     ///
     /// Panics when no value has one of the indexes.
     trusted mut func swap(pos left: usize, pos right: usize)
+        requires(
+            assert(left < self.length(), "index out of range: the index is not less than the length"),
+            assert(right < self.length(), "index out of range: the index is not less than the length"),
+        )
     {
-        let count: usize = self.length();
-
-        assert(left < count && right < count);
-
         let left_index: usize = internal std.collection.ring.slot_of<T>(&self.storage, logical_index = left);
         let right_index: usize = internal std.collection.ring.slot_of<T>(&self.storage, logical_index = right);
 
@@ -337,6 +337,7 @@ struct Deque<T>
     ///
     /// Panics when no value has that index.
     mut func remove(pos index: usize)
+        requires(assert(index < self.length(), "index out of range: the index is not less than the length"))
         with(disposable<T>())
     {
         _ = self.take(index);
@@ -346,10 +347,9 @@ struct Deque<T>
     ///
     /// This moves the values on the side of `index` that has fewer of them. Panics when no value has that index.
     trusted mut func take(pos index: usize) -> T
+        requires(assert(index < self.length(), "index out of range: the index is not less than the length"))
     {
         let count: usize = self.length();
-
-        assert(index < count);
 
         if index < count / 2
         {
@@ -435,12 +435,9 @@ impl DequeElementIndex = Deque<T>(ElementIndex<usize>)
     type Output = T;
 
     func index(pos selector: &usize) -> &T
+        requires(assert(selector.* < self.length(), "index out of range: the index is not less than the length"))
     {
-        let index: usize = copied_index(selector);
-
-        assert(index < self.storage.occupancy.count);
-
-        return borrow_deque_element<T>(&self, logical_index = index);
+        return borrow_deque_element<T>(&self, logical_index = selector.*);
     }
 }
 
@@ -449,12 +446,9 @@ impl DequeMutableElementIndex = Deque<T>(MutableElementIndex<usize>)
     type Output = T;
 
     mut func index(pos selector: &usize) -> &mut T
+        requires(assert(selector.* < self.length(), "index out of range: the index is not less than the length"))
     {
-        let index: usize = copied_index(selector);
-
-        assert(index < self.storage.occupancy.count);
-
-        return borrow_deque_element_mut<T>(&mut self, logical_index = index);
+        return borrow_deque_element_mut<T>(&mut self, logical_index = selector.*);
     }
 }
 

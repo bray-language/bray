@@ -2,7 +2,7 @@ use bray_ir::{MirCallTarget, MirOperationKind, MirTerminatorKind};
 
 use crate::test_support::{compilation, source_function_body_key, source_trait_callable_fulfillment_body_key};
 
-use super::support::lowered_mir;
+use super::support::{lowered_mir, reported_messages};
 
 #[test]
 fn unproved_asserted_requirements_execute_before_declared_calls() {
@@ -667,11 +667,11 @@ fn asserted_requirements_check_with_their_message() {
     // Each message is the literal, or the condition as diagnostics show it.
     for (requirement, message) in [
         (r#"assert(value > 0, "positive")"#, "positive"),
-        ("assert(value >\n                0)", "(value > 0)"),
-        ("assert(value  >  0, none)", "(value > 0)"),
+        ("assert(value >\n                0)", "requirement not met: value > 0"),
+        ("assert(value  >  0, none)", "requirement not met: value > 0"),
         (
             "assert(all({ each item in 0..value { yield item < value; } }))",
-            "all({ each index in 0..value { yield index < value; } })",
+            "requirement not met: all({ each index in 0..value { yield index < value; } })",
         ),
     ] {
         let source = format!(
@@ -734,7 +734,7 @@ fn asserted_requirements_without_a_portable_condition_report_a_plain_assertion()
     let mir = lowered_mir(&result);
 
     assert_runtime_requirements_guard_invocation(mir, 2..=2, |target| matches!(target, MirCallTarget::Direct(_)));
-    assert_eq!(reported_messages(&compilation, mir), ["(count > 0)"]);
+    assert_eq!(reported_messages(&compilation, mir), ["requirement not met: count > 0"]);
 
     let plain = mir
         .operations()
@@ -789,26 +789,11 @@ fn calls_follow_the_assertions_of_their_callable_type() {
     let mir = lowered_mir(&result);
 
     assert_runtime_requirements_guard_invocation(mir, 2..=2, |target| matches!(target, MirCallTarget::Indirect { .. }));
-    assert_eq!(reported_messages(&compilation, mir), ["typed", "(value > 0)"]);
-}
 
-/// Returns the constant messages of the assertion reports in `mir`.
-fn reported_messages(compilation: &crate::Compilation, mir: &bray_ir::MirUnit) -> Vec<String> {
-    let values = compilation.semantic_value_store().expect("compilation retains its value store");
-
-    mir.operations()
-        .iter()
-        .filter_map(|operation| match operation.kind() {
-            MirOperationKind::PanicReport(bray_ir::MirPanicCause::Assertion(Some(bray_ir::MirOperand::Constant {
-                value,
-                ..
-            }))) => match values.constant_value_data(*value).kind() {
-                bray_symbols::ConstantValueKind::String(message) => Some(message.to_string()),
-                kind => panic!("an assertion message is a string: {kind:?}"),
-            },
-            _ => None,
-        })
-        .collect()
+    assert_eq!(
+        reported_messages(&compilation, mir),
+        ["typed", "requirement not met: value > 0"]
+    );
 }
 
 #[test]

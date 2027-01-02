@@ -1,6 +1,6 @@
 {
     "exit": 1,
     "stderr": [
-        "native readiness panic"
+        "panic at sync-panic:5:5: native readiness panic"
     ]
 }

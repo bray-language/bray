@@ -1,10 +1,10 @@
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
-use std::num::NonZeroU32;
 
-use bray_codegen::{CodegenDebugLocation, CodegenSourceFile, CodegenUnit, demanded_debug_sources};
+use bray_base::NonEmptySharedStr;
+use bray_codegen::{CodegenDebugLocation, CodegenUnit, demanded_debug_sources};
 use bray_ir::MirSourceAnchor;
-use bray_source::{SourceId, SourceSnapshot, TextSize};
+use bray_source::{DocumentPosition, SourceId, SourceSnapshot, TextSize};
 
 use super::super::super::{CodegenPreparationError, Compilation};
 use super::super::{ProductDataKind, ProductQueryContext, ProductQueryFailure};
@@ -16,17 +16,12 @@ impl Compilation {
     ) -> Result<Vec<CodegenDebugLocation>, CodegenPreparationError> {
         let mut sources = BTreeMap::new();
 
-        let generated_file = CodegenSourceFile::try_new("generated.bray").unwrap_or_else(|| {
-            panic!(
-                "product InvalidCodegenSourceFile construction failed: path={:?}",
-                "generated.bray".to_owned()
-            )
-        });
+        let generated = DocumentPosition::try_new("generated.bray", 1, 1).expect("the position is valid");
 
         let mut locations = Vec::new();
 
         for anchor in demanded_debug_sources(unit) {
-            let debug_location = match &anchor {
+            let position = match &anchor {
                 MirSourceAnchor::Source(origin) => {
                     let syntax = origin.source_anchor();
 
@@ -37,7 +32,7 @@ impl Compilation {
                                 .source(syntax.source_id())
                                 .unwrap_or_else(|| panic!("source of {syntax:?} must belong to the compilation"));
 
-                            entry.insert((source.line_index(), codegen_source_file(source)?))
+                            entry.insert((source.line_index(), debug_source_file(source)))
                         }
                     };
 
@@ -47,26 +42,18 @@ impl Compilation {
                         .line_column(start)
                         .ok_or_else(|| missing_source_location(syntax.source_id(), start))?;
 
-                    let line = NonZeroU32::new(location.line())
-                        .ok_or_else(|| missing_source_location(syntax.source_id(), start))?;
-
-                    let column = NonZeroU32::new(location.column())
-                        .ok_or_else(|| missing_source_location(syntax.source_id(), start))?;
-
-                    // The clone retains the shared immutable normalized path.
-                    CodegenDebugLocation::new(anchor, file.clone(), line, column)
+                    // The clone shares the name of the file.
+                    DocumentPosition::new(file.clone(), location)
                 }
+                // The clones share the name of the file.
+                MirSourceAnchor::ImportedSource { position, .. } => position.clone(),
                 MirSourceAnchor::ImportedExecutable(_)
-                | MirSourceAnchor::ImportedSource { .. }
                 | MirSourceAnchor::CompilerProvidedCallable(_)
                 | MirSourceAnchor::ExecutableHost(_)
-                | MirSourceAnchor::GeneratedHelper(_) => {
-                    // The clone retains the shared immutable generated path.
-                    CodegenDebugLocation::new(anchor, generated_file.clone(), NonZeroU32::MIN, NonZeroU32::MIN)
-                }
+                | MirSourceAnchor::GeneratedHelper(_) => generated.clone(),
             };
 
-            locations.push(debug_location);
+            locations.push(CodegenDebugLocation::new(anchor, position));
         }
 
         Ok(locations)
@@ -80,7 +67,8 @@ fn missing_source_location(source: SourceId, offset: TextSize) -> ProductQueryFa
     )
 }
 
-fn codegen_source_file(source: &SourceSnapshot) -> Result<CodegenSourceFile, CodegenPreparationError> {
+/// Returns the path that a debugger opens.
+fn debug_source_file(source: &SourceSnapshot) -> NonEmptySharedStr {
     let origin = source.origin();
 
     let path = origin
@@ -92,11 +80,5 @@ fn codegen_source_file(source: &SourceSnapshot) -> Result<CodegenSourceFile, Cod
         .or_else(|| origin.test_fixture_name().map(str::to_owned))
         .unwrap_or_else(|| format!("source-{}.bray", source.identity().raw()));
 
-    CodegenSourceFile::try_new(path.clone()).ok_or_else(|| {
-        panic!(
-            "product InvalidCodegenSourceFile construction failed: source={:?}, path={:?}",
-            Some(source.source_id()),
-            path
-        )
-    })
+    NonEmptySharedStr::try_new(path).unwrap_or_else(|| panic!("the source file {:?} has no path", source.source_id()))
 }

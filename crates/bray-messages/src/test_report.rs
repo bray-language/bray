@@ -1,5 +1,7 @@
 use std::time::Duration;
 
+use bray_source::DocumentPosition;
+
 use crate::catalog::english;
 
 /// Stable outcome category rendered in a human test report.
@@ -124,6 +126,16 @@ impl TestReportMessageRenderer {
     /// Renders an observed native signal for the affected test.
     pub fn host_signal(self, identity: &str, signal: i64) -> String {
         english::test_report_host_signal(identity, signal)
+    }
+
+    /// Renders why a test failed, after where it failed.
+    pub fn failure(self, identity: &str, source: Option<&DocumentPosition>, message: &str) -> String {
+        english::test_report_failure(identity, source, message)
+    }
+
+    /// Renders a failed assertion, whose message is optional.
+    pub fn assertion_failure(self, identity: &str, source: &DocumentPosition, message: Option<&str>) -> String {
+        english::test_report_assertion_failure(identity, source, message)
     }
 
     /// Renders the typed worker formation failure, when the report contains one.

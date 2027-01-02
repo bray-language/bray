@@ -306,13 +306,11 @@ impl Compilation {
         let (present_result_calls, presents_result) =
             self.lowering_present_results(key, expressions.value().selections(), cancellation)?;
 
-        let erased_requirement_reports =
-            self.lowering_erased_requirement_reports(expressions.value().selections(), cancellation)?;
-
         let operator_checks =
             self.lowering_operator_checks(unit.value(), expressions.value().selections(), cancellation)?;
 
-        let bounds_reports = self.lowering_bounds_reports(unit.value(), cancellation)?;
+        let failure_reports =
+            self.lowering_failure_reports(unit.value(), expressions.value().selections(), cancellation)?;
 
         let quiet_ends = self.quiet_ends(cleanup.value(), cancellation)?;
 
@@ -324,10 +322,9 @@ impl Compilation {
             .with_foreign_abi(self.has_foreign_abi(key, cancellation)?)
             .with_restated_members(&invoked_declarations.value().1)
             .with_body_checks(body_checks.value().as_ref())
-            .with_erased_requirement_reports(&erased_requirement_reports)
             .with_operator_checks(&operator_checks)
             .with_quiet_ends(&quiet_ends)
-            .with_bounds_reports(bounds_reports)
+            .with_failure_reports(&failure_reports)
             .with_proven_requirements(self.proves_requirements(key, cancellation)?);
 
         let span = self

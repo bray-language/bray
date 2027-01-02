@@ -255,11 +255,9 @@ pub(crate) enum InspectionMirSource {
     ImportedSource {
         owner: InspectionSymbolIdentity,
         template: u32,
-        namespace: [u8; 32],
-        source: u32,
-        start: u32,
-        end: u32,
-        version: u64,
+        document: String,
+        line: u32,
+        column: u32,
     },
 }
 

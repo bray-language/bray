@@ -10,7 +10,7 @@ use bray_codegen::{
     CodegenDefinitionVisibility, CodegenInstance, CodegenLinkage, CodegenNativeEntryMapping,
     CodegenPartitionCompatibility, CodegenTarget,
 };
-use bray_ir::{MirStorageKind, MirUnitKey, MirUnitKind};
+use bray_ir::{MirUnitKey, MirUnitKind};
 use bray_runtime_interface::BinarySymbolName;
 use bray_symbols::{CallableAbi, ProductIdentity};
 use std::collections::BTreeSet;
@@ -177,24 +177,10 @@ impl Compilation {
             | CodegenLinkage::Export => CodegenDefinitionVisibility::Public,
         };
 
-        // Imported anchors carry their producer namespace in MIR, but static
-        // mappings can still attach a consumer-local finalizer source.
-        let source_namespace = match instance.key().template() {
-            MirUnitKey::ImportedExecutable(_)
-                if realization.static_instance().is_none()
-                    && !instance.mir().storages().iter().any(|storage| {
-                        matches!(storage.kind(), MirStorageKind::Static(_) | MirStorageKind::NativeStatic(_))
-                    }) =>
-            {
-                [0; 32]
-            }
-            _ => product.source_namespace(),
-        };
-
         let (independent, storage_dependencies) =
             self.codegen_native_publication_metadata(instance, realization, cancellation)?;
 
-        let mut compatibility = CodegenPartitionCompatibility::new(package, source_namespace, linkage, visibility)
+        let mut compatibility = CodegenPartitionCompatibility::new(package, linkage, visibility)
             .with_native_storage_dependencies_identity(storage_dependencies);
 
         if independent {

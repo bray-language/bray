@@ -193,7 +193,8 @@ impl Compilation {
         if selectors.is_empty() {
             let site = OperationSite::new(binding_context, unit, key.expression());
 
-            selector_types = self.bound_types(&site, index_role(key, index, borrow_kind)?, subject, diagnostics)?;
+            selector_types =
+                self.contract_selector_types(&site, index_role(key, index, borrow_kind)?, subject, diagnostics)?;
         }
 
         let mut candidates = self.index_candidates(
@@ -254,6 +255,29 @@ impl Compilation {
 
                 return Ok(None);
             }
+
+            // A subject that takes only one type says what the selector should have been.
+            if let [selector_type] = self.contract_selector_types(&site, role, subject, diagnostics)?[..] {
+                let candidates = self.index_candidates(
+                    key,
+                    binding_context,
+                    index,
+                    subject,
+                    &[selector_type],
+                    borrow_kind,
+                    cancellation,
+                    diagnostics,
+                )?;
+
+                if let Some(candidate) = candidates.into_iter().next() {
+                    return Ok(Some(SemanticResolution::new(
+                        key.expression(),
+                        candidate.operation.result_type(),
+                        selectors.iter().map(|selector| (*selector, selector_type)),
+                        Some(candidate.operation),
+                    )));
+                }
+            }
         }
 
         for candidate in &mut candidates {
@@ -294,8 +318,8 @@ impl Compilation {
         }))
     }
 
-    /// Returns the bound types of the slice contracts that a subject has.
-    fn bound_types(
+    /// Returns the types that the index contracts of a subject take.
+    fn contract_selector_types(
         &self,
         site: &OperationSite<'_, '_>,
         role: CompilerKnownOperationRole,
@@ -307,7 +331,7 @@ impl Compilation {
         let definition = self
             .available_compiler_known_symbols()
             .operation_contract(role)
-            .expect("the slice contracts are compiler-known")
+            .expect("the index contracts are compiler-known")
             .trait_definition();
 
         let constraints = unit_generic_constraints(site.binding_context, site.unit.key(), diagnostics)?;
@@ -337,7 +361,7 @@ impl Compilation {
                 continue;
             };
 
-            // Nothing names a bound type that the subject leaves open.
+            // Nothing names a type that the subject leaves open.
             if self
                 .undetermined_parameter(site, header.implementation(), substitution)?
                 .is_some()
@@ -352,26 +376,26 @@ impl Compilation {
             );
         }
 
-        let mut bounds = Vec::new();
+        let mut types = Vec::new();
 
         for application in applications {
             let substitution = values.trait_application_data(application).substitution();
             let substitution = values.generic_substitution_data(substitution);
 
-            let [bound] = substitution.bindings() else {
-                panic!("a slice contract has one type parameter: {substitution:?}");
+            let [argument] = substitution.bindings() else {
+                panic!("an index contract has one type parameter: {substitution:?}");
             };
 
-            let GenericArgument::Type(bound) = bound.argument() else {
-                panic!("the parameter of a slice contract is a type: {bound:?}");
+            let GenericArgument::Type(ty) = argument.argument() else {
+                panic!("the parameter of an index contract is a type: {argument:?}");
             };
 
-            if !bounds.contains(&bound) {
-                bounds.push(bound);
+            if !types.contains(&ty) {
+                types.push(ty);
             }
         }
 
-        Ok(bounds)
+        Ok(types)
     }
 
     /// Returns the index contracts of the subject that take one of the selector types.

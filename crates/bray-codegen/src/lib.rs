@@ -35,14 +35,13 @@ pub use mapping::{
     CodegenFieldLayout, CodegenHelperMapping, CodegenIndirectParameterKind, CodegenInstanceTypeMapping,
     CodegenIntegerExtension, CodegenMappings, CodegenNativeEntryMapping, CodegenNativeStaticMapping,
     CodegenOperationMapping, CodegenParameterMapping, CodegenPatternScalar, CodegenProductHostMapping,
-    CodegenProductHostStatic, CodegenResultMapping, CodegenSourceFile, CodegenStaticInstanceKey,
-    CodegenStaticRelocation, CodegenStaticStorageMapping, CodegenSymbolKey, CodegenSymbolMapping,
-    CodegenTerminatorMapping, CodegenTypeBehavior, CodegenTypeKind, CodegenTypeMapping, CodegenUnionVariantLayout,
-    CodegenUnusedPatterns, CodegenValueAttribute, ConstantDemands, DemandedCallableInstance,
-    FOREIGN_CALLBACK_RUNTIME_ROLES, LINKED_PRODUCT_HOST_SYMBOL, child_constants, demanded_callable_instance_for_call,
-    demanded_callable_instances, demanded_callable_instances_for_mir, demanded_constants, demanded_debug_sources,
-    demanded_runtime_references, demanded_runtime_references_for_mir, mapped_runtime_references,
-    mapped_symbol_runtime_roles,
+    CodegenProductHostStatic, CodegenResultMapping, CodegenStaticInstanceKey, CodegenStaticRelocation,
+    CodegenStaticStorageMapping, CodegenSymbolKey, CodegenSymbolMapping, CodegenTerminatorMapping, CodegenTypeBehavior,
+    CodegenTypeKind, CodegenTypeMapping, CodegenUnionVariantLayout, CodegenUnusedPatterns, CodegenValueAttribute,
+    ConstantDemands, DemandedCallableInstance, FOREIGN_CALLBACK_RUNTIME_ROLES, LINKED_PRODUCT_HOST_SYMBOL,
+    child_constants, demanded_callable_instance_for_call, demanded_callable_instances,
+    demanded_callable_instances_for_mir, demanded_constants, demanded_debug_sources, demanded_runtime_references,
+    demanded_runtime_references_for_mir, mapped_runtime_references, mapped_symbol_runtime_roles,
 };
 pub use optimization::{BackendBitcodeOptimizationOutcome, BackendBitcodeOptimizer};
 pub use options::{CodegenOptions, DebugInformationMode, OptimizationLevel, RuntimeObservationMode, SizePreference};

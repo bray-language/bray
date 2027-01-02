@@ -66,6 +66,53 @@ func assertion_failure()
     assert(false, "expected assertion failure");
 }
 
+func one_less(pos value: u8) -> u8
+{
+    return value - 1;
+}
+
+@test
+func assertion_without_a_message()
+{
+    assert(one_less(1) > 0);
+}
+
+@test
+func integer_overflow()
+{
+    _ = one_less(0);
+}
+
+@test
+func list_index_out_of_range()
+{
+    let bytes = std.collection.List<u8>.from([one_less(2)]);
+
+    _ = bytes[bytes.length()];
+}
+
+@test
+func list_range_out_of_range()
+{
+    let bytes = std.collection.List<u8>.from([one_less(2)]);
+
+    _ = bytes[..bytes.length() + 1].length();
+}
+
+@test
+func text_range_out_of_range()
+{
+    _ = "text".slice(start = 2, end = one_less(2) as usize);
+}
+
+@test
+func deque_insertion_out_of_range()
+{
+    let mut bytes = std.collection.Deque<u8>();
+
+    bytes.insert(1, one_less(2));
+}
+
 func opaque_zero() -> i32
 {
     return 0;

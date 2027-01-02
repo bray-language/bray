@@ -323,17 +323,9 @@ pub(in crate::inspection::lowered) fn source_text(source: &InspectionMirSource) 
         InspectionMirSource::ImportedExecutable { owner, template } => {
             format!("imported {} template:{template}", owner.text())
         }
-        InspectionMirSource::ImportedSource {
-            owner,
-            template,
-            namespace,
-            source,
-            start,
-            end,
-            version,
-        } => {
+        InspectionMirSource::ImportedSource { owner, template, document, line, column } => {
             format!(
-                "imported {} template:{template} source:{namespace:02x?}/{source}@{version} {start}..{end}",
+                "imported {} template:{template} source:{document}:{line}:{column}",
                 owner.text()
             )
         }

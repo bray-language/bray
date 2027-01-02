@@ -21,9 +21,9 @@ where
 
 /// Partitions a directed graph into strongly connected components without recursive traversal.
 ///
-/// Roots and their reachable successors form the graph. Components and members follow the supplied
-/// root and successor order. An edge between distinct components points from an earlier
-/// component to a later component. Every member but the first has an edge to an earlier member. Vertices may be typed identities or storage indices.
+/// Roots and their reachable successors form the graph. Components and members follow the supplied root and successor
+/// order. An edge between distinct components points from an earlier component to a later component. Every member but
+/// the first has an edge to an earlier member. Vertices may be typed identities or storage indices.
 pub fn strongly_connected_components<N, I>(
     roots: impl IntoIterator<Item = N>,
     successors: impl Fn(N) -> I,
@@ -85,10 +85,23 @@ where
     components
 }
 
+/// Returns the vertices that a path leads back to, among the roots and everything that they reach.
+pub fn repeated_vertices<N, I>(roots: impl IntoIterator<Item = N>, successors: impl Fn(N) -> I) -> BTreeSet<N>
+where
+    N: Copy + Ord,
+    I: IntoIterator<Item = N>,
+{
+    strongly_connected_components(roots, &successors)
+        .into_iter()
+        .filter(|members| members.len() > 1 || successors(members[0]).into_iter().any(|next| next == members[0]))
+        .flatten()
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::strongly_connected_components;
-    use std::collections::BTreeMap;
+    use super::{repeated_vertices, strongly_connected_components};
+    use std::collections::{BTreeMap, BTreeSet};
 
     #[test]
     fn components_include_cycles_leaves_and_disconnected_vertices() {
@@ -124,6 +137,21 @@ mod tests {
         components.sort_unstable();
 
         assert_eq!(components, vec![vec![0, 1], vec![2, 3], vec![4], vec![5], vec![6]]);
+    }
+
+    #[test]
+    fn only_vertices_on_a_cycle_repeat() {
+        let edges = BTreeMap::from([
+            (0, vec![1]),
+            (1, vec![2, 3]),
+            (2, vec![1]),
+            (3, vec![4]),
+            (4, vec![4, 5]),
+        ]);
+
+        let repeated = repeated_vertices([0], |node| edges.get(&node).into_iter().flatten().copied());
+
+        assert_eq!(repeated, BTreeSet::from([1, 2, 4]));
     }
 
     #[test]

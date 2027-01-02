@@ -37,15 +37,8 @@ pub enum RuntimeAbiType {
 }
 
 /// Native field order shared by panic report type realization and source binding checks.
-pub const NATIVE_PANIC_REPORT_FIELDS: [RuntimeAbiType; 25] = [
-    RuntimeAbiType::U32,
-    RuntimeAbiType::U32,
-    RuntimeAbiType::U32,
-    RuntimeAbiType::U32,
-    RuntimeAbiType::U64,
-    RuntimeAbiType::U64,
-    RuntimeAbiType::U64,
-    RuntimeAbiType::U64,
+pub const NATIVE_PANIC_REPORT_FIELDS: [RuntimeAbiType; 18] = [
+    RuntimeAbiType::Usize,
     RuntimeAbiType::U64,
     RuntimeAbiType::U32,
     RuntimeAbiType::U32,
@@ -67,31 +60,28 @@ pub const NATIVE_PANIC_REPORT_FIELDS: [RuntimeAbiType; 25] = [
 
 /// Native field order of the constant that describes a source file to the construction of panic reports.
 ///
-/// The fields say whether the source is known, then its identity, version and namespace. The last one is the address of
-/// the provider descriptor, or null in a program that needs none.
-pub const NATIVE_PANIC_SOURCE_FIELDS: [RuntimeAbiType; 8] = [
-    RuntimeAbiType::U32,
-    RuntimeAbiType::U32,
-    RuntimeAbiType::U64,
-    RuntimeAbiType::U64,
-    RuntimeAbiType::U64,
-    RuntimeAbiType::U64,
-    RuntimeAbiType::U64,
+/// The first three fields are the name of the file as a string that owns no memory: its address, no owner, and its
+/// length, which is zero when the file is unknown. The last one is the address of the provider descriptor, or null in a
+/// program that needs none.
+pub const NATIVE_PANIC_SOURCE_FIELDS: [RuntimeAbiType; 4] = [
+    RuntimeAbiType::Pointer,
+    RuntimeAbiType::Usize,
+    RuntimeAbiType::Usize,
     RuntimeAbiType::Pointer,
 ];
 
 /// Native panic report field holding the primary panic cause.
-pub const NATIVE_PANIC_REPORT_CAUSE: u32 = 9;
+pub const NATIVE_PANIC_REPORT_CAUSE: u32 = 2;
 /// Native panic report field recording whether the primary panic is present.
-pub const NATIVE_PANIC_REPORT_PRIMARY_PRESENT: u32 = 10;
+pub const NATIVE_PANIC_REPORT_PRIMARY_PRESENT: u32 = 3;
 /// Native panic report field holding the provider callback table.
-pub const NATIVE_PANIC_REPORT_PROVIDER_CALLBACKS: u32 = 19;
+pub const NATIVE_PANIC_REPORT_PROVIDER_CALLBACKS: u32 = 12;
 /// Native panic report field counting incident records in the chain.
-pub const NATIVE_PANIC_REPORT_INCIDENT_COUNT: u32 = 22;
+pub const NATIVE_PANIC_REPORT_INCIDENT_COUNT: u32 = 15;
 /// Native panic report field holding unused reserved incident capacity.
-pub const NATIVE_PANIC_REPORT_RESERVED: u32 = 23;
+pub const NATIVE_PANIC_REPORT_RESERVED: u32 = 16;
 /// Native panic report field holding the report consumer.
-pub const NATIVE_PANIC_REPORT_CONSUME: u32 = 24;
+pub const NATIVE_PANIC_REPORT_CONSUME: u32 = 17;
 
 const _: () = {
     const fn field(index: u32) -> RuntimeAbiType {

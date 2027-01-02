@@ -1,4 +1,3 @@
-use bray_source::{SourceVersion, TextSpan};
 use bray_symbols::{ModulePathKey, ProductIdentity, SymbolName};
 
 /// The declaration path of one test inside its package product.
@@ -65,36 +64,6 @@ impl std::fmt::Display for TestIdentity {
 impl bray_diagnostics::DiagnosticNameSource for TestIdentity {
     fn diagnostic_name(&self) -> std::borrow::Cow<'_, str> {
         std::borrow::Cow::Owned(self.to_string())
-    }
-}
-
-/// Exact source revision and range that declares one test entry.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct TestSourceAnchor {
-    package: [u8; 32],
-    span: TextSpan,
-    version: SourceVersion,
-}
-
-impl TestSourceAnchor {
-    /// Creates a source anchor from an exact span and source revision.
-    pub const fn new(package: [u8; 32], span: TextSpan, version: SourceVersion) -> Self {
-        Self { package, span, version }
-    }
-
-    /// Returns the product namespace that qualifies the source ID.
-    pub const fn package(self) -> [u8; 32] {
-        self.package
-    }
-
-    /// Returns the declaring source span.
-    pub const fn span(self) -> TextSpan {
-        self.span
-    }
-
-    /// Returns the declaring source revision.
-    pub const fn version(self) -> SourceVersion {
-        self.version
     }
 }
 

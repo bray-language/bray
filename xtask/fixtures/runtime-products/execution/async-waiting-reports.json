@@ -1,11 +1,11 @@
 {
     "exit": 1,
     "stderr": [
-        "body...",
-        "value of the call...",
-        "second finalizer...",
-        "inner finalizer...",
-        "first finalizer...",
-        "inner finalizer..."
+        "panic at async-waiting-reports:53:5: body",
+        "panic at async-waiting-reports:21:9: value of the call",
+        "panic at async-waiting-reports:39:9: second finalizer",
+        "panic at async-waiting-reports:21:9: inner finalizer",
+        "panic at async-waiting-reports:39:9: first finalizer",
+        "panic at async-waiting-reports:21:9: inner finalizer"
     ]
 }

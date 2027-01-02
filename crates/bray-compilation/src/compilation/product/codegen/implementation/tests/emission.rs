@@ -123,10 +123,9 @@ fn synchronous_i32_executable_hosts_emit_native_units() {
     assert!(!Arc::ptr_eq(&plan, &release));
 
     assert!(plan.mappings().iter().any(|mappings| {
-        mappings
-            .debug_locations()
-            .iter()
-            .any(|location| location.file().path() == "source-0" && location.line().get() > 1)
+        mappings.debug_locations().iter().any(|location| {
+            location.position().document().as_str() == "source-0" && location.position().position().line() > 1
+        })
     }));
 
     assert!(release.mappings().iter().all(|mappings| mappings.debug_locations().is_empty()));

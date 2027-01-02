@@ -12,10 +12,11 @@ use inkwell::llvm_sys::core::LLVMGetSwitchCaseValue;
 use inkwell::module::Module;
 use inkwell::types::BasicTypeEnum;
 use inkwell::values::{
-    AnyValueEnum, AsValueRef, BasicValue, BasicValueEnum, BasicValueUse, CallSiteValue, FunctionValue,
-    InstructionOpcode, InstructionValue, IntValue, PhiValue, PointerValue,
+    AsValueRef, BasicValue, BasicValueEnum, CallSiteValue, FunctionValue, InstructionOpcode, InstructionValue,
+    IntValue, PhiValue, PointerValue,
 };
 
+use super::address::{constant_step, intrinsic_starts_with, is_memory_write, keeps, only_reads, user};
 use super::arm::{Branch, branch, called_function, int_operand, operand};
 use crate::native::run_outcome_type;
 use crate::translation::{assume_empty_outcome, functions_with_outcome};
@@ -231,6 +232,7 @@ fn accesses<'context>(
                 InstructionOpcode::Store if offset == Some(0) => written_state(user, empty),
                 InstructionOpcode::Store => Access::CanFill,
                 InstructionOpcode::Call if keeps(user, address) => return None,
+                InstructionOpcode::Call if only_reads(user, address) => continue,
                 InstructionOpcode::Call if is_behind_state && is_memory_write(user) => continue,
                 InstructionOpcode::Call if offset == Some(0) && clears(user) => Access::Writes(empty),
                 InstructionOpcode::Call => Access::CanFill,
@@ -721,31 +723,6 @@ fn written_state<'context>(store: InstructionValue<'context>, empty: IntValue<'c
     }
 }
 
-/// Whether a call could keep an address that it receives, or passes it on in a way that says nothing about that.
-pub(super) fn keeps(call: InstructionValue<'_>, address: PointerValue<'_>) -> bool {
-    let captures = Attribute::get_named_enum_kind_id("captures");
-    let site = CallSiteValue::try_from(call).expect("a call is a call site");
-    let function = called_function(call);
-
-    (0..site.count_arguments())
-        .filter(|index| operand(call, *index) == Some(address.into()))
-        .map(AttributeLoc::Param)
-        .any(|location| {
-            ![
-                site.get_enum_attribute(location, captures),
-                function.and_then(|function| function.get_enum_attribute(location, captures)),
-            ]
-            .into_iter()
-            .flatten()
-            .any(|attribute| attribute.get_enum_value() == 0)
-        })
-}
-
-/// Whether a call writes memory from its first argument on and nothing before it.
-fn is_memory_write(call: InstructionValue<'_>) -> bool {
-    intrinsic_starts_with(call, "llvm.mem")
-}
-
 /// Whether a call fills memory that starts with the state with zeros.
 fn clears(call: InstructionValue<'_>) -> bool {
     intrinsic_starts_with(call, "llvm.memset.")
@@ -753,43 +730,6 @@ fn clears(call: InstructionValue<'_>) -> bool {
         && int_operand(call, 2)
             .and_then(IntValue::get_zero_extended_constant)
             .is_some_and(|bytes| bytes >= STATE_BYTES)
-}
-
-pub(super) fn intrinsic_starts_with(call: InstructionValue<'_>, prefix: &str) -> bool {
-    called_function(call).is_some_and(|function| function.get_name().to_bytes().starts_with(prefix.as_bytes()))
-}
-
-/// Returns by how many bytes an address calculation moves an address forward, if the program always moves it as far.
-pub(super) fn constant_step(calculation: InstructionValue<'_>) -> Option<u64> {
-    let element = calculation
-        .get_gep_source_element_type()
-        .expect("an address calculation has an element type");
-
-    let counts_bytes = matches!(element, BasicTypeEnum::IntType(ty) if ty.get_bit_width() == 8);
-
-    // Another index follows if the calculation selects a field.
-    if !counts_bytes || calculation.get_num_operands() != 2 {
-        return None;
-    }
-
-    int_operand(calculation, 1)?
-        .get_sign_extended_constant()
-        .and_then(|step| u64::try_from(step).ok())
-}
-
-pub(super) fn user(address_use: BasicValueUse<'_>) -> Option<InstructionValue<'_>> {
-    match address_use.get_user() {
-        AnyValueEnum::ArrayValue(value) => value.as_instruction(),
-        AnyValueEnum::IntValue(value) => value.as_instruction(),
-        AnyValueEnum::FloatValue(value) => value.as_instruction(),
-        AnyValueEnum::PhiValue(value) => Some(value.as_instruction()),
-        AnyValueEnum::PointerValue(value) => value.as_instruction(),
-        AnyValueEnum::StructValue(value) => value.as_instruction(),
-        AnyValueEnum::VectorValue(value) => value.as_instruction(),
-        AnyValueEnum::ScalableVectorValue(value) => value.as_instruction(),
-        AnyValueEnum::InstructionValue(value) => Some(value),
-        AnyValueEnum::FunctionValue(_) | AnyValueEnum::MetadataValue(_) => None,
-    }
 }
 
 #[cfg(test)]
@@ -866,6 +806,21 @@ mod tests {
             assert!(instructions.contains("ret i32 0"), "{instructions}");
             assert!(instructions.contains("%failure = load i32, ptr %outcome"), "{instructions}");
         }
+    }
+
+    #[test]
+    fn a_call_that_only_reads_the_outcome_is_not_checked() {
+        let instructions = settled(
+            "declare void @compare(ptr noalias readonly captures(none))
+
+            define i32 @run(ptr noalias captures(none) %outcome) {
+                call void @compare(ptr noalias captures(none) %outcome)
+                %state = load i32, ptr %outcome
+                ret i32 %state
+            }",
+        );
+
+        assert!(instructions.contains("ret i32 0"), "{instructions}");
     }
 
     #[test]

@@ -1,6 +1,7 @@
 internal module bray.runtime.test_host.outcome;
 
 using internal bray.runtime.test_host.command;
+using internal bray_runtime_bootstrap.bray.runtime.bootstrap;
 using internal core.bytes;
 using std.collection;
 
@@ -41,7 +42,7 @@ internal const CAUSE_ASSERTION: u32 = 1;
 
 internal const CAUSE_EXPLICIT_FAILURE: u32 = 2;
 
-internal const CAUSE_WORKER: u32 = 8;
+internal const CAUSE_WORKER: u32 = 6;
 
 /// A bound of the protocol that a part of the result exceeds.
 @parts(Copyable)
@@ -118,23 +119,12 @@ internal func encoding() -> Encoding
     };
 }
 
-/// Where a report comes from.
-@parts(Copyable)
-internal struct Source
-{
-    namespace: [u64; 4];
-    file: u32;
-    start: u32;
-    end: u32;
-    version: u64;
-}
-
 /// A panic as the runtime reports it.
 @parts(Copyable)
 internal struct Report
 {
     cause: u32;
-    mut source: Source?;
+    source: bray_runtime_bootstrap.bray.runtime.bootstrap.ReportSource?;
     worker_stage: u32;
     worker_category: u32;
     worker_native_code: i64;
@@ -234,7 +224,10 @@ internal func encode_report(pos output: &mut Encoding, pos report: &Report, pos 
     return none;
 }
 
-internal func encode_source(pos output: &mut Encoding, pos source: &(Source?))
+internal func encode_source(
+    pos output: &mut Encoding,
+    pos source: &(bray_runtime_bootstrap.bray.runtime.bootstrap.ReportSource?)
+)
 {
     match source
     {
@@ -247,19 +240,14 @@ internal func encode_source(pos output: &mut Encoding, pos source: &(Source?))
     }
 }
 
-internal func encode_present_source(pos output: &mut Encoding, pos source: &Source)
+internal func encode_present_source(
+    pos output: &mut Encoding,
+    pos source: &bray_runtime_bootstrap.bray.runtime.bootstrap.ReportSource
+)
 {
-    output.word(32);
-
-    for index in 0..source.namespace.length()
-    {
-        output.long(source.namespace[index]);
-    }
-
-    output.word(source.file);
-    output.word(source.start);
-    output.word(source.end);
-    output.long(source.version);
+    output.field(source.path.as_bytes());
+    output.word(source.line);
+    output.word(source.column);
 }
 
 internal func encode_timed_out(pos output: &mut Encoding, pos limit: u64)

@@ -494,7 +494,6 @@ mod tests {
 
         let second_class = CodegenPartitionCompatibility::new(
             compatibility(2, CodegenLinkage::Export).package().clone(),
-            [2; 32],
             CodegenLinkage::Export,
             CodegenDefinitionVisibility::Public,
         );
@@ -844,7 +843,6 @@ mod tests {
                 if instance.key() == &private_key {
                     CodegenPartitionCompatibility::new(
                         compatibility(2, CodegenLinkage::Private).package().clone(),
-                        [2; 32],
                         CodegenLinkage::Private,
                         CodegenDefinitionVisibility::Unit,
                     )
@@ -1005,7 +1003,7 @@ mod tests {
         let package = PackageIdentity::try_new(format!("test.package{package}"))
             .unwrap_or_else(|| panic!("test package identity must be valid"));
 
-        CodegenPartitionCompatibility::new(package, [0; 32], linkage, CodegenDefinitionVisibility::Product)
+        CodegenPartitionCompatibility::new(package, linkage, CodegenDefinitionVisibility::Product)
     }
 
     fn tiny_policy() -> CodegenPartitionPolicy {

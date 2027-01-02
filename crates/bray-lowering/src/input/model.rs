@@ -46,9 +46,8 @@ pub struct LoweringInput<'unit> {
     has_foreign_abi: bool,
     native_static_templates: &'unit [bray_symbols::StaticInstanceTemplateId],
     body_checks: Option<&'unit super::requirements::BodyChecks>,
-    erased_requirement_reports: &'unit super::requirements::ErasedRequirementReports,
+    failure_reports: &'unit super::requirements::FailureReports,
     operator_checks: &'unit super::requirements::OperatorChecks,
-    bounds_reports: Option<super::requirements::BoundsReports>,
     proves_requirements: bool,
     unit_kind: MirUnitKind,
     target: MirTargetContract,
@@ -158,9 +157,8 @@ impl<'unit> LoweringInput<'unit> {
             presents_result: false,
             has_foreign_abi: false,
             body_checks: None,
-            erased_requirement_reports: &super::requirements::NO_ERASED_REQUIREMENT_REPORTS,
+            failure_reports: &super::requirements::NO_FAILURE_REPORTS,
             operator_checks: &super::requirements::NO_OPERATOR_CHECKS,
-            bounds_reports: None,
             proves_requirements: false,
             native_static_templates: &[],
             unit_kind,
@@ -389,13 +387,10 @@ impl<'unit> LoweringInput<'unit> {
         self.body_checks.map_or(&[], |checks| &checks.postconditions)
     }
 
-    /// Borrows the reports of the asserted requirements without a message of the callable
-    /// values that this unit calls.
-    pub fn with_erased_requirement_reports(
-        mut self,
-        reports: &'unit super::requirements::ErasedRequirementReports,
-    ) -> Self {
-        self.erased_requirement_reports = reports;
+    /// Borrows what the failed checks of this unit report. A unit checks its indexes and slice ranges only with reports
+    /// for them.
+    pub const fn with_failure_reports(mut self, reports: &'unit super::requirements::FailureReports) -> Self {
+        self.failure_reports = reports;
 
         self
     }
@@ -433,13 +428,6 @@ impl<'unit> LoweringInput<'unit> {
         self
     }
 
-    /// Makes this unit check its indexes and slice ranges, and gives what a failed check reports.
-    pub const fn with_bounds_reports(mut self, reports: Option<super::requirements::BoundsReports>) -> Self {
-        self.bounds_reports = reports;
-
-        self
-    }
-
     /// Returns what a failed check of an index or a slice range reports, or `None` if this unit checks none. A body that
     /// proves requirements checks none.
     pub(crate) const fn bounds_reports(&self) -> Option<super::requirements::BoundsReports> {
@@ -447,7 +435,15 @@ impl<'unit> LoweringInput<'unit> {
             return None;
         }
 
-        self.bounds_reports
+        self.failure_reports.bounds
+    }
+
+    /// Returns what a failed `assert` without a message reports. Code that only a compilation evaluates has no reports.
+    pub(crate) fn assertion_report(
+        &self,
+        assertion: bray_bound_tree::BoundExpressionId,
+    ) -> Option<bray_symbols::ConstantValueId> {
+        self.failure_reports.assertions.get(&assertion).copied()
     }
 
     /// Returns the checks of the asserted requirements of a built-in operator on operands of type `ty`. A body that
@@ -473,7 +469,8 @@ impl<'unit> LoweringInput<'unit> {
         condition: bray_symbols::ConstantTermId,
     ) -> bray_symbols::ConstantValueId {
         *self
-            .erased_requirement_reports
+            .failure_reports
+            .erased_requirements
             .get(&(callable_type, condition))
             .unwrap_or_else(|| panic!("asserted requirement {condition:?} of {callable_type:?} has its report"))
     }

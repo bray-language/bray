@@ -346,7 +346,7 @@ const fn capture_reservation(policy: TestCapturePolicy) -> u64 {
 mod tests {
     use std::num::NonZeroUsize;
 
-    use bray_source::{SourceId, SourceVersion, TextRange, TextSize, TextSpan};
+    use bray_source::DocumentPosition;
     use bray_symbols::{
         CallableExecution, ModulePathKey, ProductIdentity, SymbolName, TestExecutionConstraint, TestResultShape,
     };
@@ -356,7 +356,7 @@ mod tests {
     use crate::{
         CapturedStream, TestCaptureLimits, TestCapturePolicy, TestCatalog, TestDeclarationPath, TestDuration,
         TestEntryMetadata, TestIdentity, TestInvocationPlan, TestInvocationResult, TestOutcome, TestSelection,
-        TestSelectionQuery, TestSourceAnchor, TestTimeoutPolicy,
+        TestSelectionQuery, TestTimeoutPolicy,
     };
 
     #[test]
@@ -601,11 +601,7 @@ mod tests {
 
         let identity = TestIdentity::new(product, TestDeclarationPath::new(module, name));
 
-        let source = TestSourceAnchor::new(
-            [0; 32],
-            TextSpan::new(SourceId::new(0), TextRange::new(TextSize::ZERO, TextSize::ZERO)),
-            SourceVersion::new(0),
-        );
+        let source = DocumentPosition::try_new("tests/app.bray", 1, 1).expect("the position must be valid");
 
         TestEntryMetadata::new(
             identity,

@@ -79,10 +79,8 @@ define_executable_template_fields! {
     TextOperation => "text_operation";
     PanicCause => "panic_cause";
     PanicSource => "panic_source";
-    PanicSourceNamespace => "panic_source_namespace";
-    PanicSourceFile => "panic_source_file";
-    PanicSourceRange => "panic_source_range";
-    PanicSourceVersion => "panic_source_version";
+    PanicSourceDocument => "panic_source_document";
+    PanicSourcePosition => "panic_source_position";
     NullableQueryKind => "nullable_query_kind";
     TraitViewEntry => "trait_view_entry";
     TraitViewEntryPresence => "trait_view_entry_presence";

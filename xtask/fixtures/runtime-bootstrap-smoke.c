@@ -253,22 +253,13 @@ static void before_release(void)
         reenter_pool_on_release();
 }
 
-typedef struct SourceAnchor
-{
-    uint32_t present;
-    uint32_t source;
-    uint32_t start;
-    uint32_t end;
-    uint64_t version;
-    uint8_t namespace[32];
-} SourceAnchor;
-
 typedef struct PanicReport PanicReport;
 typedef struct RunOutcome RunOutcome;
 
 struct PanicReport
 {
-    SourceAnchor source;
+    uintptr_t source_file;
+    uint64_t source_position;
     uint32_t cause;
     uint32_t primary_present;
     uint32_t worker_stage;
@@ -294,8 +285,8 @@ struct RunOutcome
     PanicReport report;
 };
 
-_Static_assert(sizeof(PanicReport) == 168, "native report layout");
-_Static_assert(sizeof(RunOutcome) == 184, "native outcome layout");
+_Static_assert(sizeof(PanicReport) == 128, "native report layout");
+_Static_assert(sizeof(RunOutcome) == 144, "native outcome layout");
 
 extern uint32_t bray_runtime_initialization(void);
 
@@ -329,20 +320,19 @@ extern uint32_t bray_runtime_execution_shutdown(void);
 extern uint32_t bray_runtime_panic_reporting(PanicReport*);
 extern uint32_t bray_runtime_panic_report_destruction(PanicReport*);
 
-// What all places of a source file that can panic have in common.
+// A source file as all its places that can panic name it. Its path is a text of the program.
 typedef struct PanicSource
 {
-    uint32_t present;
-    uint32_t identity;
-    uint64_t version;
-    uint64_t namespace_words[4];
-    const void* provider;
+    const uint8_t* path;
+    uintptr_t path_owner;
+    uintptr_t path_length;
+    uintptr_t provider_key;
 } PanicSource;
 
 extern PanicReport bray_runtime_panic_report_construction(
     uint32_t cause,
     const PanicSource* source,
-    uint64_t source_range,
+    uint64_t source_position,
     const uint8_t* message,
     uintptr_t message_length
 );

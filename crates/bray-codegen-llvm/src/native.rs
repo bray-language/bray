@@ -15,4 +15,4 @@ pub(crate) use core::{
 };
 
 pub(crate) use product::{invoke_product_control, product_observation_type};
-pub(crate) use source::{PanicSourceFile, publish_panic_source};
+pub(crate) use source::publish_panic_source;

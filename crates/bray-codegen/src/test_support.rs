@@ -3,6 +3,7 @@ use std::num::{NonZeroU16, NonZeroU32, NonZeroU64};
 use bray_base::Cancellation;
 use bray_ir::MirTargetContract;
 use bray_runtime_interface::{BinarySymbolName, EXECUTION_ABI_VERSION, PanicAbiIdentity};
+use bray_source::DocumentPosition;
 use bray_symbols::{CallableAbi, PackageIdentity};
 use bray_target::test_support::test_target_profile;
 use bray_target::{BuildTarget, CodeModel, RelocationModel, TargetLayoutContract, TargetProfile, TargetValueLayout};
@@ -16,8 +17,8 @@ use crate::{
     BackendSerializationOptions, BackendTargetCapabilities, BackendTargetConfiguration, CallableAbiMapping,
     CodegenCallableSignature, CodegenDebugLocation, CodegenDefinitionVisibility, CodegenLinkage, CodegenMappings,
     CodegenOptions, CodegenPartitionCompatibility, CodegenPartitionPolicy, CodegenRequest, CodegenResultMapping,
-    CodegenSourceFile, CodegenSymbolKey, CodegenSymbolMapping, CodegenTarget, CodegenTypeKind, CodegenTypeMapping,
-    CodegenUnit, CodegenUnitKey, DebugInformationMode, DebugInformationOutputMode, LinkableArtifactKind,
+    CodegenSymbolKey, CodegenSymbolMapping, CodegenTarget, CodegenTypeKind, CodegenTypeMapping, CodegenUnit,
+    CodegenUnitKey, DebugInformationMode, DebugInformationOutputMode, LinkableArtifactKind,
     LinkableArtifactRequirement, OptimizationLevel, ReproducibilityLevel, SizePreference, TargetAbi,
     TargetAddressSpace, TargetAddressSpaceKind, TargetCallingConvention, TargetCompatibility, TargetContract,
     TargetDataLayout, TargetMachineSelection, TargetScalarKind, TargetScalarLayout, TargetSymbolConvention,
@@ -303,17 +304,18 @@ fn codegen_mappings(unit: &CodegenUnit, target: &CodegenTarget) -> CodegenMappin
         .enumerate()
         .map(|(ordinal, (key, linkage))| instance_symbol(key, linkage, ordinal, signature_result.clone()));
 
-    let Some(file) = CodegenSourceFile::try_new("test.bray") else {
-        panic!("test source file must be valid");
-    };
-
-    let one = NonZeroU32::MIN;
+    let position = test_document_position("test.bray");
 
     let debug_locations = demanded_debug_sources(unit)
         .into_iter()
-        .map(|anchor| CodegenDebugLocation::new(anchor, file.clone(), one, one));
+        .map(|anchor| CodegenDebugLocation::new(anchor, position.clone()));
 
     CodegenMappings::new(unit, target, types, [], symbols, [], [], [], [], [], [], [], debug_locations)
+}
+
+/// Returns the start of the named test source.
+pub fn test_document_position(name: &str) -> DocumentPosition {
+    DocumentPosition::try_new(name, 1, 1).expect("a test source must have a name")
 }
 
 fn instance_symbol(
@@ -381,7 +383,7 @@ pub fn codegen_partition_compatibility() -> CodegenPartitionCompatibility {
     let package =
         PackageIdentity::try_new("test.package").unwrap_or_else(|| panic!("test package identity must be valid"));
 
-    CodegenPartitionCompatibility::new(package, [0; 32], CodegenLinkage::Internal, CodegenDefinitionVisibility::Product)
+    CodegenPartitionCompatibility::new(package, CodegenLinkage::Internal, CodegenDefinitionVisibility::Product)
 }
 
 /// Creates complete capabilities for test code generation targets and requests.

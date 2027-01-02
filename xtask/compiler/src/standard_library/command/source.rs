@@ -20,6 +20,8 @@ pub(super) struct LibraryPackage<'graph> {
     pub(super) product: &'graph ProjectProduct,
     pub(super) version: &'graph PackageVersion,
     pub(super) sources: Vec<PathBuf>,
+    /// The directory from which panics name the source files.
+    pub(super) source_root: PathBuf,
 }
 
 /// Returns the packages of the standard library. A package follows the packages that it uses.
@@ -43,6 +45,7 @@ pub(super) fn library_packages<'graph>(
                 product,
                 version: package.version(),
                 sources: product.sources().iter().map(|source| source.beneath(workspace)).collect(),
+                source_root: workspace.to_path_buf(),
             })
         })
         .collect()
@@ -61,7 +64,8 @@ pub(super) fn request(
         .map_err(|error| BuildError::Source(format!("{error:?}")))?;
 
     let options = CompilationOptions::new(worker_budget, ProductKind::Library, selected.clone())
-        .with_native_link_inputs(native_links);
+        .with_native_link_inputs(native_links)
+        .with_source_root(package.source_root.as_path());
 
     Ok(
         CompilationRequest::with_options(product.identity().package().clone(), sources, options)

@@ -1,13 +1,57 @@
 use bray_base::is_lowercase_hex;
 
-use crate::native_test_report::{NativeOutcome, NativeSourceAnchor};
+use super::outcomes::OUTCOME_SOURCE;
+use crate::native_test_report::NativeOutcome;
 use crate::standard_library::command::BuildError;
+
+/// The file that checks an allocation.
+const ALLOCATION_SOURCE: &str = "core/src/runtime/memory.bray";
 
 pub(super) const OUTCOME_CASES: &[OutcomeCase] = &[
     OutcomeCase::new(
         "assertion-failure",
         "assertion_failure",
         OutcomeExpectation::Assertion { message: "expected assertion failure" },
+    ),
+    OutcomeCase::new(
+        "assertion-without-a-message",
+        "assertion_without_a_message",
+        OutcomeExpectation::Assertion { message: "assertion failed: one_less(1) > 0" },
+    ),
+    OutcomeCase::new(
+        "integer-overflow",
+        "integer_overflow",
+        OutcomeExpectation::Assertion {
+            message: "integer overflow: the result of the subtraction does not fit in u8",
+        },
+    ),
+    OutcomeCase::new(
+        "list-index-out-of-range",
+        "list_index_out_of_range",
+        OutcomeExpectation::Assertion {
+            message: "index out of range: the index is not less than the length",
+        },
+    ),
+    OutcomeCase::new(
+        "list-range-out-of-range",
+        "list_range_out_of_range",
+        OutcomeExpectation::Assertion {
+            message: "slice out of range: the end is greater than the length",
+        },
+    ),
+    OutcomeCase::new(
+        "text-range-out-of-range",
+        "text_range_out_of_range",
+        OutcomeExpectation::Assertion {
+            message: "slice out of range: the start is after the end",
+        },
+    ),
+    OutcomeCase::new(
+        "deque-insertion-out-of-range",
+        "deque_insertion_out_of_range",
+        OutcomeExpectation::Assertion {
+            message: "index out of range: the index is greater than the length",
+        },
     ),
     OutcomeCase::new(
         "asserted-requirement-failure",
@@ -17,7 +61,7 @@ pub(super) const OUTCOME_CASES: &[OutcomeCase] = &[
     OutcomeCase::new(
         "asserted-requirement-condition-failure",
         "asserted_requirement_condition_failure",
-        OutcomeExpectation::Assertion { message: "(value > 0)" },
+        OutcomeExpectation::Assertion { message: "requirement not met: value > 0" },
     ),
     OutcomeCase::new(
         "asserted-postcondition-failure",
@@ -124,14 +168,18 @@ pub(super) const OUTCOME_CASES: &[OutcomeCase] = &[
     OutcomeCase::new(
         "invalid-allocation-alignment",
         "invalid_allocation_alignment",
-        OutcomeExpectation::Assertion {
+        OutcomeExpectation::LibraryAssertion {
+            file: ALLOCATION_SOURCE,
             message: "memory allocation alignment must be a nonzero power of two",
         },
     ),
     OutcomeCase::new(
         "allocation-size-overflow",
         "allocation_size_overflow",
-        OutcomeExpectation::Assertion { message: "memory allocation failed" },
+        OutcomeExpectation::LibraryAssertion {
+            file: ALLOCATION_SOURCE,
+            message: "memory allocation failed",
+        },
     ),
     OutcomeCase::new(
         "allocation-then-panic-report",
@@ -300,7 +348,13 @@ impl OutcomeCase {
 
 #[derive(Clone, Copy)]
 pub(super) enum OutcomeExpectation {
+    /// An assertion of the test itself failed.
     Assertion {
+        message: &'static str,
+    },
+    /// An assertion in a function of the library failed.
+    LibraryAssertion {
+        file: &'static str,
         message: &'static str,
     },
     Explicit {
@@ -322,10 +376,14 @@ impl OutcomeExpectation {
     pub(super) fn validate(self, identity: &str, outcome: &NativeOutcome) -> Result<(), BuildError> {
         let valid = match (self, outcome) {
             (Self::Assertion { message: expected_message }, NativeOutcome::AssertionFailure { source, message }) => {
-                source.is_valid() && message.as_deref() == Some(expected_message)
+                source.file == OUTCOME_SOURCE && message.as_deref() == Some(expected_message)
             }
+            (
+                Self::LibraryAssertion { file, message: expected_message },
+                NativeOutcome::AssertionFailure { source, message },
+            ) => source.file == file && message.as_deref() == Some(expected_message),
             (Self::Explicit { message: expected_message }, NativeOutcome::ExplicitFailure { source, message }) => {
-                source.as_ref().is_some_and(NativeSourceAnchor::is_valid) && message == expected_message
+                source.is_some() && message == expected_message
             }
             (
                 Self::Panic {
@@ -334,15 +392,7 @@ impl OutcomeExpectation {
                     source_available,
                 },
                 NativeOutcome::Panicked { cause, source, message },
-            ) => {
-                cause == expected_cause
-                    && match (source_available, source) {
-                        (true, Some(source)) => source.is_valid(),
-                        (false, None) => true,
-                        _ => false,
-                    }
-                    && message == expected_message
-            }
+            ) => cause == expected_cause && source.is_some() == source_available && message == expected_message,
             (Self::ReturnedError, NativeOutcome::ReturnedError { error_type, formatted_value }) => {
                 is_lowercase_sha256(error_type) && formatted_value.is_none()
             }

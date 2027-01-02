@@ -82,12 +82,9 @@ enum DiagnosticTestProtocolMalformedCauseJson {
     InvalidName {
         field: &'static str,
     },
-    ReversedSourceRange {
-        start: u32,
-        end: u32,
-    },
-    GeneratedSourceFile {
-        actual: u32,
+    ZeroSourcePosition {
+        line: u32,
+        column: u32,
     },
     InvalidUtf8 {
         field: &'static str,
@@ -133,8 +130,7 @@ impl DiagnosticTestProtocolMalformedCauseJson {
             }
             Cause::Empty { field } => Self::Empty { field: field.as_str() },
             Cause::InvalidName { field } => Self::InvalidName { field: field.as_str() },
-            Cause::ReversedSourceRange { start, end } => Self::ReversedSourceRange { start, end },
-            Cause::GeneratedSourceFile { actual } => Self::GeneratedSourceFile { actual },
+            Cause::ZeroSourcePosition { line, column } => Self::ZeroSourcePosition { line, column },
             Cause::InvalidUtf8 { field, offset } => Self::InvalidUtf8 { field: field.as_str(), offset },
             Cause::TrailingBytes { count } => Self::TrailingBytes { count },
             Cause::InheritedStreamBytes { count } => Self::InheritedStreamBytes { count },
@@ -224,12 +220,8 @@ mod tests {
                 json!({ "kind": "invalid_name", "field": "test_name" }),
             ),
             (
-                Cause::ReversedSourceRange { start: 9, end: 3 },
-                json!({ "kind": "reversed_source_range", "start": 9, "end": 3 }),
-            ),
-            (
-                Cause::GeneratedSourceFile { actual: 7 },
-                json!({ "kind": "generated_source_file", "actual": 7 }),
+                Cause::ZeroSourcePosition { line: 9, column: 0 },
+                json!({ "kind": "zero_source_position", "line": 9, "column": 0 }),
             ),
             (
                 Cause::InvalidUtf8 { field, offset: 5 },

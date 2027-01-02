@@ -8,7 +8,7 @@ use bray_ir::{
 };
 use bray_symbols::{CallableInstanceData, PredicateInstanceData, TypeData, TypeId};
 
-use super::callees::{KnownCallees, conditions_read, over_inputs};
+use super::callees::{KnownCallees, conditions_read};
 use super::filled_arrays::SourceCount;
 use super::obligations::BodyClauses;
 use super::parts::{pattern_component, typed_component};
@@ -149,10 +149,8 @@ impl BodyTypes {
                 .collect_types(&mut parts, &mut types);
         }
 
-        for condition in callees.all_facts().flat_map(|facts| over_inputs(facts, values)) {
-            condition
-                .expect("checked conditions belong to this semantic store")
-                .collect_types(&mut parts, &mut types);
+        for condition in callees.conditions() {
+            condition.collect_types(&mut parts, &mut types);
         }
 
         types.extend(callees.constant_types().values());

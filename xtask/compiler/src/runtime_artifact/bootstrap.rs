@@ -136,7 +136,8 @@ pub(crate) fn check_source(
         let native_links = crate::standard_library::native_links(selected.profile().identity())?;
 
         let options = CompilationOptions::new(WorkerBudget::default(), product.kind(), selected.clone())
-            .with_native_link_inputs(native_links);
+            .with_native_link_inputs(native_links)
+            .with_source_root(workspace.as_path());
 
         let export = bray_tooling::package_interface_export_request(product.identity().clone(), package.version());
 
@@ -350,7 +351,8 @@ fn build_component<'graph>(
         native_links,
     )
     .with_accepted_trusted_code(package.accepts_trusted_code())
-    .with_runtime_roles(runtime_bindings(component));
+    .with_runtime_roles(runtime_bindings(component))
+    .with_source_root(workspace);
 
     let standard_library = StandardLibraryRoot::try_new(standard_library)
         .ok_or_else(|| "runtime standard-library root is invalid".to_owned())?;

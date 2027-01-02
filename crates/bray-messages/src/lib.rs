@@ -17,7 +17,7 @@ mod test_report;
 mod test_support;
 mod units;
 
-pub use run_report::RunReportMessageRenderer;
+pub use run_report::{FailedContractClause, RunReportMessageRenderer};
 pub use storage_report::{StorageReportMessage, StorageReportMessageRenderer};
 
 pub use build_progress::{

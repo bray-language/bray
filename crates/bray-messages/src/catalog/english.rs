@@ -15,7 +15,9 @@ mod suggestion;
 mod test_report;
 
 pub(crate) use run_report::{
-    cleanup_failure as run_report_cleanup_failure, unreadable_value as run_report_unreadable_value,
+    cleanup_failure as run_report_cleanup_failure, failed_assertion as run_report_failed_assertion,
+    failed_bounds_check as run_report_failed_bounds_check, failed_contract as run_report_failed_contract,
+    failed_integer_check as run_report_failed_integer_check, unreadable_value as run_report_unreadable_value,
 };
 pub(crate) use storage_report::message as storage_report_message;
 
@@ -23,7 +25,7 @@ pub(crate) use storage_report::message as storage_report_message;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use argument::{format_condition, format_source_location, format_source_span, format_value};
+pub(crate) use argument::{format_source_location, format_source_span, format_value};
 pub(crate) use build_progress::{
     action as build_progress_action, artifact as build_progress_artifact, fields as build_progress_fields,
     heading as build_progress_heading, operation as build_progress_operation, unit_count as build_progress_unit_count,
@@ -44,8 +46,9 @@ pub(crate) use profile::{comparison as compiler_profile_comparison, summary as c
 pub(crate) use related::template as related_location_template;
 pub(crate) use suggestion::template as suggestion_template;
 pub(crate) use test_report::{
-    activity_operation as test_report_activity_operation, captured_stream as test_report_captured_stream,
-    fields as test_report_fields, heading as test_report_heading, host_exit_code as test_report_host_exit_code,
+    activity_operation as test_report_activity_operation, assertion_failure as test_report_assertion_failure,
+    captured_stream as test_report_captured_stream, failure as test_report_failure, fields as test_report_fields,
+    heading as test_report_heading, host_exit_code as test_report_host_exit_code,
     host_signal as test_report_host_signal, infrastructure_failure as test_report_infrastructure_failure,
     result_operation as test_report_result_operation, summary_counts as test_report_summary_counts,
     summary_operation as test_report_summary_operation, worker_failure as test_report_worker_failure,

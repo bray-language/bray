@@ -340,10 +340,9 @@ struct List<T>
     ///
     /// Panics when `index` is larger than the length.
     trusted mut func insert(pos index: usize, pos value: T)
+        requires(assert(index <= self.length(), "index out of range: the index is greater than the length"))
     {
         let previous_length: usize = self.length();
-
-        assert(index <= previous_length);
 
         self.push(value);
 
@@ -354,6 +353,7 @@ struct List<T>
     ///
     /// Panics when no element has that index.
     mut func replace(pos index: usize, pos value: T) -> T
+        requires(assert(index < self.length(), "index out of range: the index is not less than the length"))
     {
         return self.as_slice_mut().replace(index, value);
     }
@@ -362,6 +362,10 @@ struct List<T>
     ///
     /// Panics when no element has one of the indexes.
     mut func swap(pos left: usize, pos right: usize)
+        requires(
+            assert(left < self.length(), "index out of range: the index is not less than the length"),
+            assert(right < self.length(), "index out of range: the index is not less than the length"),
+        )
     {
         self.as_slice_mut().swap(left, right);
     }
@@ -370,6 +374,7 @@ struct List<T>
     ///
     /// Panics when no element has that index.
     mut func remove(pos index: usize)
+        requires(assert(index < self.length(), "index out of range: the index is not less than the length"))
         with(disposable<T>())
     {
         _ = self.take(index);
@@ -379,9 +384,8 @@ struct List<T>
     ///
     /// Panics when no element has that index.
     trusted mut func take(pos index: usize) -> T
+        requires(assert(index < self.length(), "index out of range: the index is not less than the length"))
     {
-        assert(index < self.length());
-
         let last: usize = self.length() - 1;
 
         internal core.memory.relocate_slot<T>(&mut self.storage, from = index, to = last);
@@ -421,23 +425,14 @@ trusted internal func take_last<T>(pos list: &mut List<T>) -> T
     return internal core.memory.take_last<T>(&mut list.storage);
 }
 
-trusted internal func copied_index(pos selector: &usize) -> usize
-    uses(raw_memory)
-{
-    let pointer: DataPointer<usize> = core.memory.address_of<usize>(selector);
-
-    return trusted core.memory.read<usize>(pointer);
-}
-
 impl ListElementIndex = List<T>(ElementIndex<usize>)
 {
     type Output = T;
 
     func index(pos selector: &usize) -> &T
+        requires(assert(selector.* < self.length(), "index out of range: the index is not less than the length"))
     {
-        let index: usize = copied_index(selector);
-
-        return &self.as_slice()[index];
+        return &self.as_slice()[selector.*];
     }
 }
 
@@ -446,10 +441,9 @@ impl ListMutableElementIndex = List<T>(MutableElementIndex<usize>)
     type Output = T;
 
     mut func index(pos selector: &usize) -> &mut T
+        requires(assert(selector.* < self.length(), "index out of range: the index is not less than the length"))
     {
-        let index: usize = copied_index(selector);
-
-        return &mut self.as_slice_mut()[index];
+        return &mut self.as_slice_mut()[selector.*];
     }
 }
 
@@ -458,10 +452,20 @@ impl ListSliceIndex = List<T>(SliceIndex<usize>)
     type Output = [T];
 
     func slice(pos start: usize?, pos end: usize?) -> &[T]
+        requires(
+            assert(
+                std.iteration.slice_start(start) <= std.iteration.slice_end(end, length = self.length()),
+                "slice out of range: the start is after the end"
+            ),
+            assert(
+                std.iteration.slice_end(end, length = self.length()) <= self.length(),
+                "slice out of range: the end is greater than the length"
+            ),
+        )
     {
         let values: &[T] = self.as_slice();
-        let lower: usize = internal std.iteration.slice_start(start);
-        let upper: usize = internal std.iteration.slice_end(end, length = self.storage.initialized);
+        let lower: usize = std.iteration.slice_start(start);
+        let upper: usize = std.iteration.slice_end(end, length = self.length());
 
         return &values[lower..upper];
     }
@@ -472,9 +476,19 @@ impl ListMutableSliceIndex = List<T>(MutableSliceIndex<usize>)
     type Output = [T];
 
     mut func slice(pos start: usize?, pos end: usize?) -> &mut [T]
+        requires(
+            assert(
+                std.iteration.slice_start(start) <= std.iteration.slice_end(end, length = self.length()),
+                "slice out of range: the start is after the end"
+            ),
+            assert(
+                std.iteration.slice_end(end, length = self.length()) <= self.length(),
+                "slice out of range: the end is greater than the length"
+            ),
+        )
     {
-        let lower: usize = internal std.iteration.slice_start(start);
-        let upper: usize = internal std.iteration.slice_end(end, length = self.storage.initialized);
+        let lower: usize = std.iteration.slice_start(start);
+        let upper: usize = std.iteration.slice_end(end, length = self.length());
 
         return &mut self.as_slice_mut()[lower..upper];
     }

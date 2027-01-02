@@ -1,9 +1,9 @@
 {
     "exit": 1,
     "stderr": [
-        "panic",
-        "panic",
-        "panic",
-        "panic"
+        "panic at sync-denied-cleanup:69:5",
+        "panic at sync-denied-cleanup:37:9",
+        "panic at sync-denied-cleanup:37:9",
+        "panic at sync-denied-cleanup:37:9"
     ]
 }
