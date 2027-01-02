@@ -156,7 +156,7 @@ trusted internal func equals(
         trusted core.memory.initialized_range_as<u8>(pointer = right_data, count = right_length),
     )
 {
-    return core.bytes.equals(
+    return internal core.bytes.equals(
         trusted text_bytes(left_data, length = left_length),
         trusted text_bytes(right_data, length = right_length)
     );

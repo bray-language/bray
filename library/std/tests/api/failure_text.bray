@@ -1,6 +1,5 @@
 module bray.standard_library_tests.failure_text;
 
-using core.bytes;
 using core.format;
 using core.memory;
 using core.numeric;
@@ -26,7 +25,7 @@ internal func assert_text<Value>(
 
     try sink.write_value(value, options = options);
 
-    assert(core.bytes.equals(sink.as_slice(), expected.as_bytes()));
+    assert(sink.as_slice() == expected.as_bytes());
 
     return Ok(unit);
 }

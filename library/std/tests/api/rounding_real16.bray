@@ -15,9 +15,9 @@ func the_narrowest_real_type_rounds()
     let limit: r16 = 65504.0;
     let infinity = limit * limit;
 
-    assert(core.numeric.in_rounding_domain<i32>(limit));
-    assert(!core.numeric.in_rounding_domain<i32>(infinity));
-    assert(!core.numeric.in_rounding_domain<i32>(-infinity));
+    assert(limit.in_rounding_domain<i32>());
+    assert(!infinity.in_rounding_domain<i32>());
+    assert(!(-infinity).in_rounding_domain<i32>());
 
     // Every integer above the largest finite value lies between it and infinity.
     std.testing.assert_equal(&i128.MAX.round_to<r16>(), &infinity);

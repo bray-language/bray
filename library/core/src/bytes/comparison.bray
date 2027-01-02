@@ -94,10 +94,9 @@ internal func u32_from_big_endian(pos bytes: &[u8], index: usize) -> u64
     return word.reverse_bytes() >> 32;
 }
 
-/// Reports whether two slices have the same bytes.
-///
-/// It gives the same answer as `==`. It is faster, because `==` compares the elements of a slice one by one.
-func equals(pos left: &[u8], pos right: &[u8]) -> bool
+/// Reports whether two slices have the same bytes. `==` uses it for slices and arrays whose elements are equal when their
+/// bytes are.
+internal func equals(pos left: &[u8], pos right: &[u8]) -> bool
     executes(pure, total)
 {
     let count: usize = left.length();

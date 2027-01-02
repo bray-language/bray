@@ -26,7 +26,7 @@ impl TextSliceEquatable = TextSlice(Equatable<TextSlice>)
 {
     func equals(pos rhs: &TextSlice) -> bool
     {
-        return core.bytes.equals(self.bytes, rhs.bytes);
+        return internal core.bytes.equals(self.bytes, rhs.bytes);
     }
 }
 
@@ -35,7 +35,7 @@ impl TextSliceStringEquatable = TextSlice(Equatable<string>)
 {
     func equals(pos rhs: &string) -> bool
     {
-        return core.bytes.equals(self.bytes, rhs.as_bytes());
+        return internal core.bytes.equals(self.bytes, rhs.as_bytes());
     }
 }
 

@@ -1,6 +1,5 @@
 trusted module bray.standard_library_tests.ffi;
 
-using core.bytes;
 using core.ffi;
 using core.ffi.c;
 using core.memory;
@@ -92,8 +91,8 @@ trusted func c_strings_validate_termination_and_ownership() -> Result<unit, std.
     let bytes: &[u8] = borrowed.as_bytes();
     let terminated: &[u8] = borrowed.as_bytes_with_nul();
 
-    assert(core.bytes.equals(bytes, &input[..]));
-    assert(core.bytes.equals(owned_text.as_borrowed().as_bytes(), &input[..]));
+    assert(bytes == &input[..]);
+    assert(owned_text.as_borrowed().as_bytes() == &input[..]);
     std.testing.assert_equal(&terminated.length(), &4);
     std.testing.assert_equal(&terminated[3], &0);
     assert(!core.memory.is_null<u8>(borrowed.pointer()));

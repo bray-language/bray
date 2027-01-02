@@ -1,6 +1,5 @@
 module bray.standard_library_tests.random;
 
-using core.bytes;
 using std.random;
 using std.testing;
 
@@ -29,7 +28,7 @@ func deterministic_generators_fill_bytes_in_sequence_order()
 
     generator.fill(&mut bytes[..]);
 
-    assert(core.bytes.equals(&bytes[..], &expected[..]));
+    assert(&bytes[..] == &expected[..]);
     std.testing.assert_equal(&generator.next_u64(), &14106333704176971071);
 }
 

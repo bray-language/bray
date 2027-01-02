@@ -1,6 +1,5 @@
 trusted module bray.standard_library_tests.format_real_conversion;
 
-using core.bytes;
 using core.format;
 using internal core.format;
 using internal core.format.NATIVE_REAL_POWERS;
@@ -188,7 +187,7 @@ trusted func assert_binary_real_format(
 
     let length: usize = sink.finish();
 
-    assert(core.bytes.equals(&storage[0..length], expected.as_bytes()));
+    assert(&storage[0..length] == expected.as_bytes());
 }
 
 @test

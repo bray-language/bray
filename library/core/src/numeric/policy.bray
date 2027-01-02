@@ -27,35 +27,29 @@ union RoundingRule
 extern const func supports_rounding<Target, Source>() -> bool
     executes(pure, total);
 
-/// Whether source can be rounded to the target type. A real target accepts every value. An integer target accepts the
-/// values from its minimum to its maximum.
-extern const func in_rounding_domain<Target, Source>(pos source: Source) -> bool
-    with(Source: Copyable, supports_rounding<Target, Source>())
-    executes(pure, total);
-
 extern internal const func round_nearest_even<Target, Source>(pos source: Source) -> Target
     with(Source: Copyable, supports_rounding<Target, Source>())
-    requires(in_rounding_domain<Target, Source>(source))
+    requires(source.in_rounding_domain<Target>())
     executes(pure, total);
 
 extern internal const func round_toward_zero<Target, Source>(pos source: Source) -> Target
     with(Source: Copyable, supports_rounding<Target, Source>())
-    requires(in_rounding_domain<Target, Source>(source))
+    requires(source.in_rounding_domain<Target>())
     executes(pure, total);
 
 extern internal const func round_toward_negative_infinity<Target, Source>(pos source: Source) -> Target
     with(Source: Copyable, supports_rounding<Target, Source>())
-    requires(in_rounding_domain<Target, Source>(source))
+    requires(source.in_rounding_domain<Target>())
     executes(pure, total);
 
 extern internal const func round_toward_positive_infinity<Target, Source>(pos source: Source) -> Target
     with(Source: Copyable, supports_rounding<Target, Source>())
-    requires(in_rounding_domain<Target, Source>(source))
+    requires(source.in_rounding_domain<Target>())
     executes(pure, total);
 
 extern internal const func round_away_from_zero<Target, Source>(pos source: Source) -> Target
     with(Source: Copyable, supports_rounding<Target, Source>())
-    requires(in_rounding_domain<Target, Source>(source))
+    requires(source.in_rounding_domain<Target>())
     executes(pure, total);
 
 /// Whether the target scalar type has an equal value for every value of the source scalar type. Such a pair has a
@@ -67,30 +61,25 @@ extern const func converts_losslessly<Target, Source>() -> bool
 extern const func supports_truncation<Target, Source>() -> bool
     executes(pure, total);
 
-/// Whether source belongs to the selected truncation input domain.
-/// Integer truncation and supported lossless conversions accept every source value.
-extern const func in_truncation_domain<Target, Source>(pos source: Source) -> bool
-    with(Source: Copyable, supports_truncation<Target, Source>())
-    executes(pure, total);
-
 /// Whether the scalar type pair supports the saturation policy: an integer target, and an integer or a real source.
 extern const func supports_saturation<Target, Source>() -> bool
-    executes(pure, total);
-
-/// Whether source has a nearest value in the target type. Only NaN has none.
-extern const func in_saturation_domain<Target, Source>(pos source: Source) -> bool
-    with(Source: Copyable, supports_saturation<Target, Source>())
     executes(pure, total);
 
 /// Conversions of a number to another number type, for values that the type may not hold.
 trait NumberConversion
     with(Self: Copyable)
 {
+    /// Returns whether `round_to` accepts the number. A real target accepts every value. An integer target accepts the
+    /// values from its minimum to its maximum.
+    extern const func in_rounding_domain<Target>() -> bool
+        with(supports_rounding<Target, Self>())
+        executes(pure, total);
+
     /// Converts a number to the target type, or to the neighboring value that `rule` selects when the type doesn't hold
     /// it. The neighbors of a number beyond the largest finite value of a real target are that value and infinity.
     const func round_to<Target>(rule: RoundingRule = RoundingRule.NearestEven) -> Target
         with(supports_rounding<Target, Self>())
-        requires(in_rounding_domain<Target, Self>(self))
+        requires(self.in_rounding_domain<Target>())
         executes(pure, total)
     {
         match rule
@@ -103,18 +92,29 @@ trait NumberConversion
         }
     }
 
+    /// Returns whether `truncate_to` accepts the number. An integer target rejects NaN, the infinities and every real
+    /// number that it can't hold without its fraction. Every other target accepts all values.
+    extern const func in_truncation_domain<Target>() -> bool
+        with(supports_truncation<Target, Self>())
+        executes(pure, total);
+
     /// Converts integers by retaining low bits, reals to integers toward zero, and real targets losslessly.
     /// Real-to-integer inputs must be finite with a representable truncated result.
     extern const func truncate_to<Target>() -> Target
         with(supports_truncation<Target, Self>())
-        requires(in_truncation_domain<Target, Self>(self))
+        requires(self.in_truncation_domain<Target>())
+        executes(pure, total);
+
+    /// Returns whether `saturate_to` accepts the number, which is so for every number except NaN.
+    extern const func in_saturation_domain<Target>() -> bool
+        with(supports_saturation<Target, Self>())
         executes(pure, total);
 
     /// Converts a number to an integer type, or returns the nearest limit of that type when the value doesn't fit.
     /// A real source loses its fraction and must not be NaN.
     extern const func saturate_to<Target>() -> Target
         with(supports_saturation<Target, Self>())
-        requires(in_saturation_domain<Target, Self>(self))
+        requires(self.in_saturation_domain<Target>())
         executes(pure, total);
 }
 

@@ -62,7 +62,7 @@ impl NativeTextEquatable = NativeText(Equatable<NativeText>)
 {
     func equals(pos rhs: &NativeText) -> bool
     {
-        return core.bytes.equals(native_bytes(&self), native_bytes(rhs));
+        return native_bytes(&self) == native_bytes(rhs);
     }
 }
 

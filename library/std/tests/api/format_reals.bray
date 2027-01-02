@@ -1,6 +1,5 @@
 trusted module bray.standard_library_tests.format_reals;
 
-using core.bytes;
 using core.format;
 using core.memory;
 using std.testing;
@@ -39,7 +38,7 @@ trusted func assert_real_format_parts<Value>(
         let end: usize = offset + part.length();
 
         assert(end <= length);
-        assert(core.bytes.equals(&storage[offset..end], part));
+        assert(&storage[offset..end] == part);
         offset = end;
     }
 
@@ -345,7 +344,7 @@ trusted func real_and_complex_partial_output_keeps_the_original_failure()
         case Stopped(accepted) { assert(accepted == 6); }
     }
 
-    assert(core.bytes.equals(&sink.storage[0..6], "1.25-2".as_bytes()));
+    assert(&sink.storage[0..6] == "1.25-2".as_bytes());
 
     let real: r64 = 1.25;
 
@@ -366,7 +365,7 @@ trusted func real_and_complex_partial_output_keeps_the_original_failure()
         case Stopped(accepted) { assert(accepted == 6); }
     }
 
-    assert(core.bytes.equals(&repeated.storage[0..6], "1.2500".as_bytes()));
+    assert(&repeated.storage[0..6] == "1.2500".as_bytes());
 }
 
 @test
@@ -488,7 +487,7 @@ trusted func real_precision_reaches_the_last_digit_of_the_extreme_values()
     );
 
     std.testing.assert_equal(&sink.finish(), &1076);
-    assert(core.bytes.equals(&storage[..3], "0.0".as_bytes()));
-    assert(core.bytes.equals(&storage[323..345], "0049406564584124654417".as_bytes()));
-    assert(core.bytes.equals(&storage[1056..], "19718265533447265625".as_bytes()));
+    assert(&storage[..3] == "0.0".as_bytes());
+    assert(&storage[323..345] == "0049406564584124654417".as_bytes());
+    assert(&storage[1056..] == "19718265533447265625".as_bytes());
 }
