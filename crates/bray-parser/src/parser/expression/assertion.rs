@@ -1,4 +1,5 @@
-use bray_syntax::{AssertionExpressionSyntax, SyntaxKind};
+use bray_diagnostics::DiagnosticNoteKind;
+use bray_syntax::{AssertionExpressionSyntax, SyntaxKind, SyntaxToken};
 
 use crate::parser::state::Parser;
 
@@ -8,7 +9,14 @@ impl Parser {
         let mut builder = AssertionExpressionSyntax::builder(self.syntax_source(), start);
 
         builder.push_assert_keyword(self.expect(SyntaxKind::AssertKeyword));
-        builder.push_open_paren_token(self.expect(SyntaxKind::OpenParenToken));
+
+        let open = self.parse_with_syntax_note(DiagnosticNoteKind::ParenthesizeAssertion, |parser| {
+            parser.expect(SyntaxKind::OpenParenToken)
+        });
+
+        let has_parentheses = !open.is_missing();
+
+        builder.push_open_paren_token(open);
 
         let mut at_condition_boundary = Parser::at_assertion_condition_boundary;
 
@@ -22,7 +30,12 @@ impl Parser {
             builder.push_expression(self.parse_expression_until(&mut at_message_boundary));
         }
 
-        builder.push_close_paren_token(self.expect(SyntaxKind::CloseParenToken));
+        // The error about the first parenthesis covers both.
+        builder.push_close_paren_token(if has_parentheses {
+            self.expect(SyntaxKind::CloseParenToken)
+        } else {
+            SyntaxToken::missing(SyntaxKind::CloseParenToken, self.peek().start())
+        });
 
         builder.build()
     }

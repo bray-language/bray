@@ -359,6 +359,7 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::NestingLimitExceeded => MessageTemplate::new(NESTING_LIMIT_EXCEEDED),
         DiagnosticLabelKind::UnexpectedToken => MessageTemplate::new(UNEXPECTED_TOKEN),
         DiagnosticLabelKind::UnexpectedEof => MessageTemplate::new(UNEXPECTED_EOF),
+        DiagnosticLabelKind::ForeignForm => MessageTemplate::new(&[MessageTemplatePart::Text("not a Bray form")]),
         DiagnosticLabelKind::NameReference => MessageTemplate::new(NAME_REFERENCE),
         DiagnosticLabelKind::NameDefinition => MessageTemplate::new(NAME_DEFINITION),
         DiagnosticLabelKind::AlternativePattern => MessageTemplate::new(ALTERNATIVE_PATTERN),

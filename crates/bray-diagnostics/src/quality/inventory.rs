@@ -582,6 +582,38 @@ impl DiagnosticKind {
             Self::SyntaxInvalidDirectiveTarget => {
                 Self::quality_source(&[DiagnosticArgName::DirectiveKind], primary_components!(&[]))
             }
+            Self::SyntaxForeignForm => Self::quality_source(
+                &[ReferencedName],
+                note_components!(
+                    &[ReferencedName],
+                    [
+                        DiagnosticNoteKind::BraySpelling,
+                        DiagnosticNoteKind::WriteLet,
+                        DiagnosticNoteKind::ReturnError,
+                        DiagnosticNoteKind::EndWithScope,
+                        DiagnosticNoteKind::LoopWithBreak,
+                        DiagnosticNoteKind::LoopWhileNot,
+                        DiagnosticNoteKind::MarkTrustedCall,
+                        DiagnosticNoteKind::WriteListFromArray,
+                        DiagnosticNoteKind::WriteElseIf,
+                        DiagnosticNoteKind::WriteStepByOne,
+                        DiagnosticNoteKind::WriteRangeBeforeEnd,
+                        DiagnosticNoteKind::WriteConditionalValue,
+                        DiagnosticNoteKind::WriteLambda,
+                        DiagnosticNoteKind::WriteMatchArms,
+                        DiagnosticNoteKind::WriteRangeLoop,
+                        DiagnosticNoteKind::WriteLoopPattern,
+                        DiagnosticNoteKind::WriteNameBeforeType,
+                        DiagnosticNoteKind::UseSelfWithoutParameter,
+                        DiagnosticNoteKind::CallWithoutExclamationMark,
+                        DiagnosticNoteKind::UnwrapNullable,
+                        DiagnosticNoteKind::ConstructWithoutNew,
+                        DiagnosticNoteKind::GuardPatternRange,
+                        DiagnosticNoteKind::WriteArrayType,
+                        DiagnosticNoteKind::WriteTraitInParentheses,
+                    ]
+                ),
+            ),
             Self::SyntaxUnknownDirective => {
                 Self::quality_source(&[ReferencedName], primary_components!(&[ReferencedName]))
             }

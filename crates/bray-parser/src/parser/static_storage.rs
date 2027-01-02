@@ -49,11 +49,10 @@ impl Parser {
             builder.push_generic_parameter_list(self.parse_generic_parameter_list());
         }
 
-        builder.push_colon_token(self.expect(SyntaxKind::ColonToken));
+        let (colon, type_expression) = self.parse_colon_and_type_until(&mut Parser::at_static_type_boundary);
 
-        let mut at_type_boundary = Parser::at_static_type_boundary;
-
-        builder.push_type_expression(self.parse_type_expression_until(&mut at_type_boundary));
+        builder.push_colon_token(colon);
+        builder.push_type_expression(type_expression);
         self.parse_with_clauses(&mut builder, Parser::at_static_constraint_boundary);
 
         // Only a foreign static has no initializer.

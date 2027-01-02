@@ -1,3 +1,4 @@
+use bray_diagnostics::DiagnosticNoteKind;
 use bray_syntax::{
     BlockExpressionSyntax, ConditionalElseSyntax, ConditionalElseSyntaxBuilder, ConditionalExpressionSyntax,
     ExpressionSyntax, ForExpressionSyntax, IterationSourceSyntax, LoopExpressionSyntax, SyntaxKind,
@@ -5,6 +6,7 @@ use bray_syntax::{
 };
 
 use crate::parser::delimiter::DelimiterDepth;
+use crate::parser::recovery::RecoverySyntaxSink;
 use crate::parser::state::Parser;
 
 use super::grammar::at_primary_hard_boundary;
@@ -18,9 +20,9 @@ impl Parser {
 
         builder.push_expression(self.parse_condition());
 
-        self.recover_until_predicate(&mut builder, Parser::at_expression_before_block_recovery_boundary);
+        let body = self.parse_controlled_block(&mut builder);
 
-        builder.push_block_expression(self.parse_flow_block_expression());
+        builder.push_block_expression(body);
 
         if self.at(SyntaxKind::ElseKeyword) {
             builder.push_conditional_else(self.parse_conditional_else());
@@ -42,7 +44,9 @@ impl Parser {
                 self.recover_conditional_chain_limit(&mut builder);
             }
         } else {
-            builder.push_block_expression(self.parse_flow_block_expression());
+            let body = self.parse_controlled_block(&mut builder);
+
+            builder.push_block_expression(body);
         }
 
         builder.build()
@@ -74,13 +78,16 @@ impl Parser {
 
         builder.push_expression(self.parse_condition());
 
-        self.recover_until_predicate(&mut builder, Parser::at_expression_before_block_recovery_boundary);
+        let body = self.parse_controlled_block(&mut builder);
 
-        builder.push_block_expression(self.parse_flow_block_expression());
+        builder.push_block_expression(body);
 
         if self.at(SyntaxKind::ElseKeyword) {
             builder.push_else_keyword(self.expect(SyntaxKind::ElseKeyword));
-            builder.push_block_expression(self.parse_flow_block_expression());
+
+            let body = self.parse_controlled_block(&mut builder);
+
+            builder.push_block_expression(body);
         }
 
         builder.build()
@@ -177,7 +184,13 @@ impl Parser {
 
         let mut at_pattern_boundary = Parser::at_iteration_pattern_boundary;
 
-        builder.push_irrefutable_pattern(self.parse_irrefutable_pattern_until(&mut at_pattern_boundary));
+        let pattern = if self.lookahead(1).kind() == SyntaxKind::CommaToken {
+            self.parse_loop_names_without_parentheses(&mut at_pattern_boundary)
+        } else {
+            self.parse_irrefutable_pattern_until(&mut at_pattern_boundary)
+        };
+
+        builder.push_irrefutable_pattern(pattern);
 
         builder.push_in_keyword(self.expect(SyntaxKind::InKeyword));
         builder.push_iteration_source(self.parse_iteration_source());
@@ -186,7 +199,10 @@ impl Parser {
 
         if self.at(SyntaxKind::ElseKeyword) {
             builder.push_else_keyword(self.expect(SyntaxKind::ElseKeyword));
-            builder.push_block_expression(self.parse_flow_block_expression());
+
+            let body = self.parse_controlled_block(&mut builder);
+
+            builder.push_block_expression(body);
         }
 
         builder.build()
@@ -219,6 +235,24 @@ impl Parser {
         self.recover_until_predicate(&mut builder, Parser::at_expression_before_block_recovery_boundary);
 
         builder.build()
+    }
+
+    /// Parses the body after a condition. Other languages leave out its braces when it is one statement, which gives
+    /// one error for the whole statement.
+    fn parse_controlled_block(&mut self, builder: &mut impl RecoverySyntaxSink) -> BlockExpressionSyntax {
+        if !self.at(SyntaxKind::OpenBraceToken) {
+            self.parse_with_syntax_note(DiagnosticNoteKind::WriteBodyInBraces, |parser| {
+                parser.report_unexpected_token(SyntaxKind::OpenBraceToken);
+            });
+
+            self.recover_until_predicate(builder, Parser::at_expression_before_block_recovery_boundary);
+
+            if !self.at(SyntaxKind::OpenBraceToken) {
+                return self.absent_block_expression();
+            }
+        }
+
+        self.parse_flow_block_expression()
     }
 
     pub(in crate::parser::expression) fn parse_flow_block_expression(&mut self) -> BlockExpressionSyntax {

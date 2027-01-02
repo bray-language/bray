@@ -267,6 +267,8 @@ define_diagnostic_categories! {
     HiddenParts,
     /// Label for the name of a directive that the language doesn't define.
     UnknownDirective,
+    /// Label for a form of another language.
+    ForeignForm,
     /// Label for a written type whose `with(...)` clauses don't hold.
     UnsatisfiedTypeConstraint,
     UnsatisfiedTraitConstraint,
@@ -484,6 +486,7 @@ impl DiagnosticLabelKind {
             Self::PartLacksTrait => "part_lacks_trait",
             Self::HiddenParts => "hidden_parts",
             Self::UnknownDirective => "unknown_directive",
+            Self::ForeignForm => "foreign_form",
             Self::UnsatisfiedTypeConstraint => "unsatisfied_type_constraint",
             Self::UnsatisfiedTraitConstraint => "unsatisfied_trait_constraint",
             Self::RefinementSelfConstraint => "refinement_self_constraint",

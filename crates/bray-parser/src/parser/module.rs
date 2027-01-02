@@ -258,6 +258,10 @@ impl Parser {
             return;
         }
 
+        if self.recover_foreign_implementation(builder) {
+            return;
+        }
+
         if let Some(declaration) = self.parse_module_declaration() {
             builder.push_declaration(declaration);
             return;

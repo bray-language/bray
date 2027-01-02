@@ -3007,6 +3007,10 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplatePart::Text("there is no directive "),
             MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
         ]),
+        DiagnosticKind::SyntaxForeignForm => MessageTemplate::new(&[
+            MessageTemplatePart::Text("Bray doesn't write this as "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
+        ]),
         DiagnosticKind::DeclarationDuplicateName => MessageTemplate::new(DECLARATION_DUPLICATE_NAME),
         DiagnosticKind::DeclarationConflictingModuleVisibility => {
             MessageTemplate::new(DECLARATION_CONFLICTING_MODULE_VISIBILITY)
@@ -3929,6 +3933,32 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::TakePresentValue
         | DiagnosticNoteKind::TypeWithoutEnter
         | DiagnosticNoteKind::WriteFullPath => module_note_template(kind),
+        DiagnosticNoteKind::WriteLet
+        | DiagnosticNoteKind::ReturnError
+        | DiagnosticNoteKind::EndWithScope
+        | DiagnosticNoteKind::LoopWithBreak
+        | DiagnosticNoteKind::LoopWhileNot
+        | DiagnosticNoteKind::MarkTrustedCall
+        | DiagnosticNoteKind::ParenthesizeAssertion
+        | DiagnosticNoteKind::WriteBodyInBraces
+        | DiagnosticNoteKind::WriteListFromArray
+        | DiagnosticNoteKind::WriteElseIf
+        | DiagnosticNoteKind::WriteStepByOne
+        | DiagnosticNoteKind::WriteRangeBeforeEnd
+        | DiagnosticNoteKind::WriteConditionalValue
+        | DiagnosticNoteKind::WriteLambda
+        | DiagnosticNoteKind::WriteMatchArms
+        | DiagnosticNoteKind::WriteRangeLoop
+        | DiagnosticNoteKind::WriteLoopPattern
+        | DiagnosticNoteKind::WriteNameBeforeType
+        | DiagnosticNoteKind::WriteTypeOfName
+        | DiagnosticNoteKind::UseSelfWithoutParameter
+        | DiagnosticNoteKind::CallWithoutExclamationMark
+        | DiagnosticNoteKind::UnwrapNullable
+        | DiagnosticNoteKind::ConstructWithoutNew
+        | DiagnosticNoteKind::GuardPatternRange
+        | DiagnosticNoteKind::WriteArrayType
+        | DiagnosticNoteKind::WriteTraitInParentheses => foreign_form_note_template(kind),
         DiagnosticNoteKind::SelfRequiresEnclosingType => MessageTemplate::new(NOTE_SELF_REQUIRES_ENCLOSING_TYPE),
         DiagnosticNoteKind::NameInputAfterOld => MessageTemplate::new(NOTE_NAME_INPUT_AFTER_OLD),
         DiagnosticNoteKind::WritePathFromOld => MessageTemplate::new(NOTE_WRITE_PATH_FROM_OLD),
@@ -4517,6 +4547,93 @@ const fn type_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         }
         _ => panic!("only a note about types has a template here"),
     }
+}
+
+/// Returns how Bray writes a form that other languages have.
+const fn foreign_form_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
+    let parts: &[MessageTemplatePart] = match kind {
+        DiagnosticNoteKind::WriteLet => &[MessageTemplatePart::Text(
+            "Write `let` before the name of a new variable, as in `let count = 0;`.",
+        )],
+        DiagnosticNoteKind::ReturnError => &[MessageTemplatePart::Text(
+            "An error is a result like any other. Give the function a result type such as `Result<i32, string>` and write `return Error(\"too long\");`.",
+        )],
+        DiagnosticNoteKind::EndWithScope => &[MessageTemplatePart::Text(
+            "A value ends itself at the end of its block, in its `destruct()`. So a file closes without a call.",
+        )],
+        DiagnosticNoteKind::LoopWithBreak => &[MessageTemplatePart::Text(
+            "Write `loop { }` and leave it with `if done { break; }`.",
+        )],
+        DiagnosticNoteKind::LoopWhileNot => &[MessageTemplatePart::Text(
+            "Write `while` with the opposite condition, as in `while !done { }`.",
+        )],
+        DiagnosticNoteKind::MarkTrustedCall => &[MessageTemplatePart::Text(
+            "Bray has no block for trusted code. Write `trusted` before each call that needs it, as in `trusted read(address)`.",
+        )],
+        DiagnosticNoteKind::ParenthesizeAssertion => &[MessageTemplatePart::Text(
+            "Write the condition in parentheses, as in `assert(count == 1);`.",
+        )],
+        DiagnosticNoteKind::WriteBodyInBraces => &[MessageTemplatePart::Text(
+            "A body always stands in braces, as in `if ready { return; }`.",
+        )],
+        DiagnosticNoteKind::WriteListFromArray => &[MessageTemplatePart::Text(
+            "Make a list from an array, as in `std.collection.List<i32>.from([1, 2, 3])`.",
+        )],
+        DiagnosticNoteKind::WriteElseIf => &[MessageTemplatePart::Text(
+            "Write another condition as `else if`.",
+        )],
+        DiagnosticNoteKind::WriteStepByOne => &[MessageTemplatePart::Text(
+            "Add one with `count += 1` and subtract one with `count -= 1`.",
+        )],
+        DiagnosticNoteKind::WriteRangeBeforeEnd => &[MessageTemplatePart::Text(
+            "A range ends before its second value, so `1..4` holds 1, 2 and 3.",
+        )],
+        DiagnosticNoteKind::WriteConditionalValue => &[MessageTemplatePart::Text(
+            "Choose between two values with `if ready { yield 1; } else { yield 2; }`.",
+        )],
+        DiagnosticNoteKind::WriteLambda => &[MessageTemplatePart::Text(
+            "Write a function without a name as `lambda(pos value: i32) -> i32 { return value + 1; }`.",
+        )],
+        DiagnosticNoteKind::WriteMatchArms => &[MessageTemplatePart::Text(
+            "Write each arm of a `match` with `case` and a block, as in `case 1 { yield 5; }`. The last one can be `case _ { yield 6; }` for every other value.",
+        )],
+        DiagnosticNoteKind::WriteRangeLoop => &[MessageTemplatePart::Text(
+            "Count with a range, as in `for position in 0..10 { }`.",
+        )],
+        DiagnosticNoteKind::WriteLoopPattern => &[MessageTemplatePart::Text(
+            "Write both names in parentheses, as in `for (position, item) in items.iterate().enumerate() { }`. The method `enumerate` needs `using std.iteration;`.",
+        )],
+        DiagnosticNoteKind::WriteNameBeforeType => &[MessageTemplatePart::Text(
+            "Write the name first, then `:` and the type, as in `age: i32`.",
+        )],
+        DiagnosticNoteKind::WriteTypeOfName => &[MessageTemplatePart::Text(
+            "Write the type after the name, as in `age: i32`. Only `let` can leave it out.",
+        )],
+        DiagnosticNoteKind::UseSelfWithoutParameter => &[MessageTemplatePart::Text(
+            "A method has `self` without naming it as a parameter. Write `mut func` for one that changes the value and `consume func` for one that takes it.",
+        )],
+        DiagnosticNoteKind::CallWithoutExclamationMark => &[MessageTemplatePart::Text(
+            "A call has no `!` after the name.",
+        )],
+        DiagnosticNoteKind::UnwrapNullable => &[MessageTemplatePart::Text(
+            "Take the value out of a nullable with a pattern, as in `if let ?present = value { }`.",
+        )],
+        DiagnosticNoteKind::ConstructWithoutNew => &[MessageTemplatePart::Text(
+            "Leave out `new`. Write `Dog(3)` to call a constructor or `Dog { age = 3 }` to give the fields.",
+        )],
+        DiagnosticNoteKind::GuardPatternRange => &[MessageTemplatePart::Text(
+            "A pattern has no ranges. Compare the value in a guard, as in `case number when number >= 1 && number < 3 { }`.",
+        )],
+        DiagnosticNoteKind::WriteArrayType => &[MessageTemplatePart::Text(
+            "Write the type of an array as `[i32; 4]` and the type of a slice as `[i32]`. A `std.collection.List<i32>` can grow.",
+        )],
+        DiagnosticNoteKind::WriteTraitInParentheses => &[MessageTemplatePart::Text(
+            "Write the type first and the trait in parentheses, as in `impl Dog(Speaks) { }`.",
+        )],
+        _ => panic!("only a note about a form of another language has a text here"),
+    };
+
+    MessageTemplate::new(parts)
 }
 
 /// Returns the notes about comparisons.

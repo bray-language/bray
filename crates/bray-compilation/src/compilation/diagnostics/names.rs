@@ -6,7 +6,7 @@ use bray_declarations::DeclarationKind;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticName, DiagnosticNote, DiagnosticNoteKind,
 };
-use bray_source::SourceSpan;
+use bray_source::{SourceSpan, TextRange, TextSize};
 use bray_symbols::{AnySymbolId, MemberLookupResult, NameAccess, SymbolKind, SymbolName, UnionSymbolId};
 use bray_syntax::SyntaxKind;
 
@@ -62,6 +62,8 @@ impl Compilation {
             return Ok(None);
         };
 
+        let is_assigned_by_statement = is_assigned_by_statement(source.text(), range);
+
         let (source, position, priority) = (span.source_id(), range.end(), QueryPriority::Interactive);
 
         let members = self.member_completion_candidates_at(source, position, cancellation, priority)?;
@@ -84,10 +86,13 @@ impl Compilation {
                 let place = self.completion_position_at(source, position, cancellation, priority)?;
 
                 // Completion offers only keywords where a declaration starts, also when its header has a name. The name
-                // of an implementation selects nothing in a body.
+                // of an implementation selects nothing in a body. Only storage can be assigned.
                 let fits = |kind: SymbolKind| {
                     (matches!(place, CompletionPosition::Keywords(_)) || place.accepts(kind))
                         && !kind.is_implementation()
+                        && (!is_assigned_by_statement
+                            || kind.is_local()
+                            || matches!(kind, SymbolKind::Static | SymbolKind::CallableParameter))
                 };
 
                 self.add_names_through_usings(&mut selectable, &mut unions, span, &fits, cancellation)?;
@@ -152,9 +157,13 @@ impl Compilation {
                 path.or_else(|| SymbolName::try_new(declared.as_str()).map(|name| DiagnosticName::of(&name)))
             });
 
-        Ok(similar.map(|similar| {
-            DiagnosticNote::new(DiagnosticNoteKind::SimilarName).with_arg(DiagnosticArg::declaration_name(similar))
-        }))
+        if let Some(similar) = similar {
+            return Ok(Some(
+                DiagnosticNote::new(DiagnosticNoteKind::SimilarName).with_arg(DiagnosticArg::declaration_name(similar)),
+            ));
+        }
+
+        Ok(is_assigned_by_statement.then(|| DiagnosticNote::new(DiagnosticNoteKind::WriteLet)))
     }
 
     /// Adds the names that the `using` declarations around `span` make available, with their full paths: what each one
@@ -231,6 +240,20 @@ impl Compilation {
 
         Ok(())
     }
+}
+
+/// Whether the text in `range` is the target of an assignment such as `count = 0;` and starts its statement.
+fn is_assigned_by_statement(text: &str, range: TextRange) -> bool {
+    let (Some(before), Some(after)) = (
+        TextRange::new(TextSize::new(0), range.start()).slice_str(text),
+        text.get(range.end().bytes() as usize..),
+    ) else {
+        return false;
+    };
+
+    let after = after.trim_start();
+
+    before.trim_end().ends_with(['{', '}', ';']) && after.starts_with('=') && !after.starts_with("==")
 }
 
 /// Returns what Bray writes for a name that other languages have for the same thing.

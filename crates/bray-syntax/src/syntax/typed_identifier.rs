@@ -46,7 +46,7 @@ define_source_syntax_node! {
         range_description: "typed-identifier",
         debug_name: "TypedIdentifierSyntax",
         builder_debug_name: "TypedIdentifierSyntaxBuilder",
-        skipped_syntax: false,
+        skipped_syntax: true,
         required_tokens: [
             {
                 /// Returns the required identifier token.

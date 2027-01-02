@@ -315,6 +315,27 @@ fn a_word_of_another_language_is_shown_as_bray_writes_it() {
 }
 
 #[test]
+fn a_statement_that_assigns_an_unknown_name_can_mean_a_new_variable() {
+    let new_variable = ["Write `let` before the name of a new variable, as in `let count = 0;`."];
+
+    for body in ["total = 5;", "{ total = 5; }", "if true {} total = 5;"] {
+        assert_eq!(help(&format!("func test() {{ {body} }}")), new_variable, "{body}");
+    }
+
+    for body in ["total == 5;", "total += 5;", "let other = total;"] {
+        assert!(
+            !help(&format!("func test() {{ {body} }}")).contains(&new_variable[0].to_owned()),
+            "{body}"
+        );
+    }
+
+    assert_eq!(
+        help("func test() { let mut count = 1; cuont = count; }"),
+        ["A similar name exists: 'count'."]
+    );
+}
+
+#[test]
 fn a_missing_method_does_not_mean_the_trait_of_an_operator() {
     let notes = notes_in(&format!(
         "{DECLARATIONS}

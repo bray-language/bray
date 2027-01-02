@@ -174,6 +174,7 @@ impl Parser {
         let mut builder = ParameterListSyntax::builder(self.syntax_source(), start);
 
         builder.push_open_paren_token(self.expect(SyntaxKind::OpenParenToken));
+        self.recover_self_parameter(&mut builder);
         self.parse_separated_list(&mut builder, spec, Parser::parse_parameter);
 
         if self.at(SyntaxKind::EllipsisToken) {
@@ -246,6 +247,11 @@ impl Parser {
             && self.lookahead(distance + 1).kind() == SyntaxKind::ColonToken
     }
 
+    /// Whether the result of a callable follows. Other languages write a colon before its type.
+    pub(super) fn at_result_clause(&self) -> bool {
+        self.at(SyntaxKind::ArrowToken) || self.at(SyntaxKind::ColonToken)
+    }
+
     pub(super) fn parse_callable_result_clause(&mut self) -> CallableResultClauseSyntax {
         self.parse_callable_result_clause_until(Parser::at_callable_result_type_boundary)
     }
@@ -257,7 +263,13 @@ impl Parser {
         let start = self.peek().full_range().start();
         let mut builder = CallableResultClauseSyntax::builder(self.syntax_source(), start);
 
-        builder.push_arrow_token(self.expect(SyntaxKind::ArrowToken));
+        let arrow = if self.at(SyntaxKind::ColonToken) {
+            self.take_foreign_token(SyntaxKind::ArrowToken)
+        } else {
+            self.expect(SyntaxKind::ArrowToken)
+        };
+
+        builder.push_arrow_token(arrow);
 
         builder.push_type_expression(self.parse_type_expression_until(&mut at_result_type_boundary));
 

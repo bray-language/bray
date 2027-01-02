@@ -1,3 +1,4 @@
+use bray_diagnostics::DiagnosticNoteKind;
 use bray_syntax::{
     MatchArmSyntax, MatchBodySyntax, MatchBodySyntaxBuilder, MatchExpressionSyntax, MatchSubjectSyntax, SyntaxKind,
 };
@@ -47,13 +48,26 @@ impl Parser {
     fn parse_match_arms(&mut self, builder: &mut MatchBodySyntaxBuilder) {
         let mut parsed_any = false;
 
+        if self.recover_foreign_match_arms(builder) {
+            return;
+        }
+
         while !self.at(SyntaxKind::CloseBraceToken) && !self.at(SyntaxKind::EndOfFileToken) {
             if self.at(SyntaxKind::CaseKeyword) {
                 parsed_any = true;
                 builder.push_match_arm(self.parse_match_arm());
             } else {
-                self.report_unexpected_token(SyntaxKind::CaseKeyword);
-                self.recover_current_and_until_predicate(builder, Parser::at_match_arm_boundary);
+                self.parse_with_syntax_note(DiagnosticNoteKind::WriteMatchArms, |parser| {
+                    parser.report_unexpected_token(SyntaxKind::CaseKeyword);
+
+                    let mut skipped = Vec::from_iter(parser.skip_one());
+
+                    skipped.extend(parser.skip_balanced_until(|_, kind| {
+                        matches!(kind, SyntaxKind::CaseKeyword | SyntaxKind::CloseBraceToken)
+                    }));
+
+                    builder.push_skipped_tokens(skipped);
+                });
             }
         }
 
@@ -71,6 +85,13 @@ impl Parser {
         let mut at_pattern_boundary = Parser::at_match_arm_pattern_boundary;
 
         builder.push_case_pattern(self.parse_case_pattern_until(&mut at_pattern_boundary));
+
+        if self.at(SyntaxKind::DotDotToken) {
+            let range = self.peek().range();
+
+            self.report_foreign_form(range, DiagnosticNoteKind::GuardPatternRange);
+            self.recover_until_predicate(&mut builder, Parser::at_match_arm_pattern_boundary);
+        }
 
         if self.at(SyntaxKind::WhenKeyword) {
             builder.push_when_keyword(self.expect(SyntaxKind::WhenKeyword));

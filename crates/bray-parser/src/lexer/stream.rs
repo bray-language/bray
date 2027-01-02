@@ -2,6 +2,7 @@ use bray_diagnostics::DiagnosticBag;
 use bray_source::{SourceSnapshot, TextSize};
 use bray_syntax::{SharedTexts, SyntaxToken};
 
+use super::foreign::read_foreign_tokens;
 use super::template::TemplateScanner;
 
 /// Result of lexing one source unit.
@@ -33,6 +34,8 @@ impl LexResult {
 }
 
 /// Lexes one source snapshot into a token stream and lexical diagnostics.
+///
+/// Words and operators of other languages come out as the tokens that Bray has for them, each with an error.
 pub fn lex_source_unit(snapshot: &SourceSnapshot) -> LexResult {
     // A token with its trivia takes more than three bytes on average, so the list rarely has to move while it grows.
     let mut tokens = Vec::with_capacity(snapshot.bytes().len() / 3);
@@ -49,6 +52,8 @@ pub fn lex_source_unit(snapshot: &SourceSnapshot) -> LexResult {
         tokens.push(token);
 
         if reached_end {
+            let (tokens, diagnostics) = read_foreign_tokens(snapshot, tokens, diagnostics);
+
             return LexResult::new(tokens, diagnostics);
         }
     }
