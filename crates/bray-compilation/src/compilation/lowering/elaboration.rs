@@ -144,11 +144,13 @@ impl Compilation {
     ) -> Result<Elaboration, FactQueryError> {
         let (moved_copies, cleanup) = self.with_moved_copies(key, analysis, proofs, cleanup, cancellation)?;
 
-        let checks = proofs
-            .obligations
-            .decided_checks()
-            .map_err(FactQueryError::SemanticValueStore)?
-            .clone();
+        let checks = if self.is_for_development() {
+            proofs.obligations.checks_decided_in_place()
+        } else {
+            proofs.obligations.decided_checks().cloned()
+        };
+
+        let checks = checks.map_err(FactQueryError::SemanticValueStore)?;
 
         Ok(Elaboration {
             checks,

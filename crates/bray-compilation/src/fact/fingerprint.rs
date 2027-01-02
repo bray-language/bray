@@ -15,6 +15,7 @@ pub(crate) enum CompilationInputKey {
     Source(SourceId),
     SourceDiagnostics,
     ProductKind,
+    IsForDevelopment,
     SelectedTarget,
     NativeLinkInputs,
     DependencySet,
@@ -59,7 +60,7 @@ impl CompilationInputs {
 }
 
 impl CompilationInputKey {
-    pub(super) const FIXED: [Self; 15] = [
+    pub(super) const FIXED: [Self; 16] = [
         Self::PackageIdentity,
         Self::PackageSourceAuthority,
         Self::SourceSet,
@@ -75,6 +76,7 @@ impl CompilationInputKey {
         Self::StandardLibrary,
         Self::NativeDependencies,
         Self::RefusedTrustedPackage,
+        Self::IsForDevelopment,
     ];
 
     pub(super) const fn fixed_bit(&self) -> Option<u32> {
@@ -94,6 +96,7 @@ impl CompilationInputKey {
             Self::StandardLibrary => 12,
             Self::NativeDependencies => 13,
             Self::RefusedTrustedPackage => 14,
+            Self::IsForDevelopment => 15,
             Self::Source(_) | Self::DependencyInterface(_) | Self::DependencyImplementation(_) => {
                 return None;
             }
