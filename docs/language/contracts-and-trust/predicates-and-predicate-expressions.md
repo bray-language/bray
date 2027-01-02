@@ -86,7 +86,7 @@ Because ordinary Bray blocks are expressions, block expressions are explicitly e
 
 ```bray
 predicate valid(length: usize, capacity: usize) =
-{
+{ // rejected
     yield length <= capacity;
 };
 ```
@@ -94,8 +94,7 @@ predicate valid(length: usize, capacity: usize) =
 This is rejected.
 
 ```bray
-predicate valid(length: usize, capacity: usize) =
-    length <= capacity;
+predicate valid(length: usize, capacity: usize) = length <= capacity;
 ```
 
 This is valid.

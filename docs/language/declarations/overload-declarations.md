@@ -9,7 +9,7 @@ Same-name declarations do not automatically form overload sets.
 Callable overload declarations group separately named callable declarations under one shared call surface.
 
 ```bray
-func parse_int(pos text: string, radix: i32 = 10) -> i64
+func parse_int(pos text: string, radix: i32) -> i64
 {
     ...
 }

@@ -103,7 +103,11 @@ struct Point
     y: r64;
 }
 
-let mut p: Point = { x = 1.0, y = 2.0, };
+let mut p: Point =
+{
+    x = 1.0,
+    y = 2.0,
+};
 ```
 
 The binding `p` has mutable local access authority over the `Point` value. Fields declared without `mut` remain
@@ -237,7 +241,7 @@ Module and package name expressions are used as the left side of path expression
 
 ```bray
 math.sin(x)
-pkg.module.Type
+pkg.shapes.Circle
 ```
 
 A module or package name expression participates in path resolution.

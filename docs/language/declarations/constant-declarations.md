@@ -6,6 +6,7 @@ A constant declaration introduces a named compile-time value.
 
 ```bray
 const MAX_COUNT: usize = 1024;
+
 const DEFAULT_PREFIX: string = "tmp";
 ```
 

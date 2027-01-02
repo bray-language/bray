@@ -175,9 +175,7 @@ trusted func from_data<F>(pos pointer: DataPointer<u8>) -> FunctionPointer<F>
 trusted func to_data<F>(pos pointer: FunctionPointer<F>) -> DataPointer<u8>
     uses(layout_reinterpret);
 
-trusted func reinterpret<Target, Source>(
-    pos pointer: FunctionPointer<Source>
-) -> FunctionPointer<Target>
+trusted func reinterpret<Target, Source>(pos pointer: FunctionPointer<Source>) -> FunctionPointer<Target>
     uses(layout_reinterpret);
 ```
 

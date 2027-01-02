@@ -16,12 +16,12 @@ The following example illustrates the [return target rule](../expressions/return
 ```bray
 func outer() -> i32
 {
-    let inner = lambda () -> i32
+    let inner = lambda() -> i32
     {
         return 1;
     };
 
-    inner();
+    _ = inner();
 
     return 2;
 }

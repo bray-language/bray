@@ -111,12 +111,13 @@ struct Shelf
 
     enter() -> ItemGuard
     {
-        return { item = &self.item };
+        return
+        {
+            item = &self.item
+        };
     }
 
-    exit(pos guard: ItemGuard)
-    {
-    }
+    exit(pos guard: ItemGuard) {}
 }
 ```
 

@@ -32,8 +32,17 @@ The full form of a generic struct states its generic arguments. They can be omit
 that struct, or a nullable type that contains it. The expected type then provides them.
 
 ```bray
-let written = Pair<i32, r64> { first = 1, second = 2.0 };
-let expected: Pair<i32, r64> = Pair { first = 1, second = 2.0 };
+let written = Pair<i32, r64>
+{
+    first = 1,
+    second = 2.0
+};
+
+let expected: Pair<i32, r64> = Pair
+{
+    first = 1,
+    second = 2.0
+};
 ```
 
 The construction body contains field initializers.
@@ -84,7 +93,11 @@ construction shorthand, tuple element typing, array element typing, and conversi
 ```bray
 let shape: Shape =
 {
-    center = { x = 0.0, y = 0.0, },
+    center =
+    {
+        x = 0.0,
+        y = 0.0,
+    },
     kind = Circle(radius = 1.0),
 };
 ```

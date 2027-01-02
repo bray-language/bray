@@ -5,7 +5,7 @@ Syntax follows the [lambda expressions grammar](../syntax-grammar.md#lambda-expr
 An **anonymous callable expression** creates a callable value with `lambda`.
 
 ```bray
-let increment = lambda (pos value: i32) -> i32
+let increment = lambda(pos value: i32) -> i32
 {
     return value + 1;
 };

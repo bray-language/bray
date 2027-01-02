@@ -492,10 +492,7 @@ printed and used as keys.
 ```bray
 using std.net;
 
-let server = std.net.Address(
-    std.net.IpAddress.V4(std.net.Ipv4Address(192, 0, 2, 1)),
-    port = 80,
-);
+let server = std.net.Address(std.net.IpAddress.V4(std.net.Ipv4Address(192, 0, 2, 1)), port = 80);
 
 let parsed = try std.net.Address.parse(&"192.0.2.1:80");
 ```

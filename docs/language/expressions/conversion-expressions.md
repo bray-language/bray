@@ -114,7 +114,7 @@ Array conversion preserves length and shape.
 Nullable-to-nullable conversion converts the present value recursively and preserves the absent state.
 
 ```bray
-let a: i32? = ...;
+let a: i32? = 5;
 let b: i64? = a as i64?;
 ```
 

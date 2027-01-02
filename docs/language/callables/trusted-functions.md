@@ -5,11 +5,8 @@ Trusted functions use the `trusted` modifier.
 A trusted function can use trusted implementation capabilities, expose trusted caller obligations, or both.
 
 ```bray
-trusted func copy_bytes(
-    destination: &mut ByteBuffer,
-    source: &ByteBuffer,
-    count: usize,
-) uses(raw_memory)
+trusted func copy_bytes(destination: &mut ByteBuffer, source: &ByteBuffer, count: usize)
+    uses(raw_memory)
 {
     ...
 }

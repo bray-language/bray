@@ -17,8 +17,7 @@ struct Buffer
     ...
 }
 
-predicate non_empty(length: usize) =
-    length > 0;
+predicate non_empty(length: usize) = length > 0;
 ```
 
 ## Ordinary lookup namespace

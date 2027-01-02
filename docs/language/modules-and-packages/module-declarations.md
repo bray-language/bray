@@ -110,14 +110,9 @@ Module declarations cannot be nested.
 ```bray
 module net
 {
-    module net.tests
-    {
-        ...
-    }
+    module net.tests; // rejected
 }
 ```
-
-This is rejected.
 
 ## Navigation
 

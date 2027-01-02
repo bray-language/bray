@@ -15,6 +15,11 @@ A local binding declaration contains a pattern.
 
 ```bray
 let pattern = initializer;
+```
+
+It can state the type of the initializer:
+
+```bray
 let pattern: Type = initializer;
 ```
 
@@ -52,7 +57,7 @@ A local binding declaration can destructure with any irrefutable pattern accepte
 ```bray
 let (x, y): (i32, i32) = pair;
 
-let { x, y }: Point = point;
+let { x = left, y = top }: Point = point;
 
 let [first, second, third]: [i32; 3] = values;
 ```
@@ -140,7 +145,11 @@ struct Point
     y: r64;
 }
 
-let mut p: Point = { x = 1.0, y = 2.0, };
+let mut p: Point =
+{
+    x = 1.0,
+    y = 2.0,
+};
 ```
 
 The binding `p` is mutable, but fields declared without `mut` remain immutable after initialization.

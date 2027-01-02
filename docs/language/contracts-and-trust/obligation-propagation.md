@@ -12,7 +12,7 @@ using core.memory;
 trusted func bad(pos pointer: DataPointer<u8>) -> u8
     uses(raw_memory)
 {
-    return trusted core.memory.read<u8>(pointer);
+    return trusted core.memory.read<u8>(pointer); // rejected
 }
 ```
 

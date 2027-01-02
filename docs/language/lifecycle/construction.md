@@ -49,7 +49,10 @@ struct Pool
 
     const construct(connections: usize = 100) -> Self
     {
-        return { connections = connections };
+        return
+        {
+            connections = connections
+        };
     }
 }
 

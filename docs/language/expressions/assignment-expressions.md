@@ -57,6 +57,7 @@ permit reinitialization.
 
 ```bray
 let mut x: i32 = 1;
+
 x = 2;
 ```
 
@@ -68,7 +69,11 @@ struct Counter
     mut value: i64;
 }
 
-let mut counter: Counter = { value = 0, };
+let mut counter: Counter =
+{
+    value = 0,
+};
+
 counter.value = 1;
 ```
 
@@ -82,7 +87,11 @@ struct Point
     y: r64;
 }
 
-let mut p: Point = { x = 1.0, y = 2.0, };
+let mut p: Point =
+{
+    x = 1.0,
+    y = 2.0,
+};
 ```
 
 The binding `p` has mutable local access authority. The fields `x` and `y` remain immutable after initialization because

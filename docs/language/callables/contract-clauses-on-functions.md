@@ -4,13 +4,8 @@ Functions can have contract clauses.
 
 ```bray
 func clamp(pos value: i32, min: i32, max: i32) -> i32
-    requires(
-        min <= max,
-    )
-    ensures(
-        result >= min,
-        result <= max,
-    )
+    requires(min <= max)
+    ensures(result >= min, result <= max)
 {
     ...
 }

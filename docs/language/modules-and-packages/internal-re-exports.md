@@ -6,7 +6,6 @@ Re-exporting an internal declaration requires internal-use acknowledgement.
 module api;
 
 using internal details.Buffer;
-
 export details.Buffer;
 ```
 

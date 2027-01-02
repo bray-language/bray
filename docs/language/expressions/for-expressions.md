@@ -6,7 +6,7 @@ A for expression iterates over a source through the built-in `Iterable` and `Ite
 
 The for expression forms are:
 
-```bray
+```text
 for <pattern> in <source>
 {
     ...
@@ -23,7 +23,7 @@ for <pattern> in move <source>
 }
 ```
 
-```bray
+```text
 for <pattern> in <source>
 {
     ...

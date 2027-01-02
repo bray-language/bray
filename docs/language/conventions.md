@@ -55,7 +55,8 @@ declarations, or surrounding code. Such fragments are incomplete programs. Schem
 denote omitted context. The grammar defines literal syntax.
 
 Omitting a validity condition from an example does not waive the condition. An accepted or rejected example illustrates
-the rule. Rejection is distinct from a runtime panic, cancellation, or returned error.
+the rule. Rejection is distinct from a runtime panic, cancellation, or returned error. The comment `// rejected` marks
+the line that makes an example invalid. The text after a colon in it gives the reason.
 
 ### Required declarations
 

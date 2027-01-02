@@ -32,10 +32,7 @@ each field on the way to the matched part must permit the change too:
 ```bray
 match pair
 {
-    case (mut count, name)
-    {
-        count += 1;
-    }
+    case (mut count, name) { count += 1; }
 }
 ```
 

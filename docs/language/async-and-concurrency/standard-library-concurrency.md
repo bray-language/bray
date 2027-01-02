@@ -74,7 +74,9 @@ destroys no `T`.
 
 ```bray
 func cancellation_requested() -> bool;
+
 func checkpoint();
+
 func blocking() -> Blocking;
 ```
 
@@ -596,7 +598,9 @@ return the identity of a thread without its owner:
 
 ```bray
 func current_id() -> Id;
+
 func main_id() -> Id;
+
 func is_main() -> bool;
 ```
 

@@ -4,10 +4,7 @@ A `with(...)` clause is a comma-separated list of static predicate expressions.
 
 ```bray
 func first_token<I>(pos iter: I) -> Token?
-    with(
-        I: Iterable,
-        I(Iterable).Element == Token,
-    )
+    with(I: Iterable, I(Iterable).Element == Token)
 {
     ...
 }
@@ -48,7 +45,7 @@ This is rejected because the selected `Iterable` application is not established:
 ```bray
 func first_token<I>(pos iter: I) -> Token?
     with(
-        I(Iterable).Element == Token,
+        I(Iterable).Element == Token, // rejected
     )
 {
     ...

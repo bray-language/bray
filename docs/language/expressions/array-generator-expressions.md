@@ -5,8 +5,7 @@ Syntax follows the [generator expressions grammar](../syntax-grammar.md#generato
 An **array generator expression** constructs a fixed-size array by iterating over a source and yielding array elements.
 
 ```bray
-let xs: [i32; 4] =
-[
+let xs: [i32; 4] = [
     each i in 0..4
     {
         yield i * 2;
@@ -19,7 +18,7 @@ expression.
 
 The expression has the form:
 
-```bray
+```text
 [
     each <pattern> in <source>
     {
@@ -74,8 +73,7 @@ runtime range `0..n` after `assert(n == N)`. It holds for every array of length 
 An array can therefore be built from the elements of another one:
 
 ```bray
-let doubled: [i32; 4] =
-[
+let doubled: [i32; 4] = [
     each value in values
     {
         yield value.* * 2;
@@ -110,8 +108,7 @@ count right only after the last yield, where it changes nothing.
 Nested yield-capable regions capture their own yields.
 
 ```bray
-let matrix: [[i32; 2]; 2] =
-[
+let matrix: [[i32; 2]; 2] = [
     each row in 0..2
     {
         yield [

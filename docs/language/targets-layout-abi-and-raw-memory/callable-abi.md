@@ -27,7 +27,7 @@ func compare(pos left: i32, pos right: i32) -> i32
 
 Callable ABI directive syntax:
 
-```bray
+```text
 @abi(mode, option = value, ...)
 ```
 
@@ -102,11 +102,10 @@ An ellipsis after one or more fixed parameters declares a variadic foreign calla
 ```bray
 using core.ffi.c;
 
+@link(name = "c")
+@symbol(name = "printf")
 @abi(c)
-extern trusted func printf(
-    pos format: DataPointer<core.ffi.c.Char>,
-    ...
-) -> core.ffi.c.Int
+extern trusted func printf(pos format: DataPointer<core.ffi.c.Char>, ...) -> core.ffi.c.Int
     uses(foreign_call);
 ```
 

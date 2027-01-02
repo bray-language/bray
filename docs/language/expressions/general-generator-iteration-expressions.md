@@ -6,7 +6,7 @@ A **general generator iteration expression** iterates over a source inside a mul
 
 The iteration form is:
 
-```bray
+```text
 each <pattern> in <source>
 {
     ...

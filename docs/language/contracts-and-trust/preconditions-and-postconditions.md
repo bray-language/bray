@@ -3,9 +3,7 @@
 An ordinary requirement is a predicate expression in a `requires(...)` clause.
 
 ```bray
-requires(
-    length <= capacity,
-)
+requires(length <= capacity)
 ```
 
 Ordinary requirements are checked in value predicate context.
@@ -24,13 +22,8 @@ A declaration states postconditions in `ensures(...)`.
 
 ```bray
 func clamp(pos value: i32, min: i32, max: i32) -> i32
-    requires(
-        min <= max,
-    )
-    ensures(
-        result >= min,
-        result <= max,
-    )
+    requires(min <= max)
+    ensures(result >= min, result <= max)
 {
     ...
 }
@@ -125,6 +118,7 @@ The caller can establish the condition first. After a successful assertion, the 
 
 ```bray
 assert(input > 0);
+
 let checked = positive(input);
 ```
 

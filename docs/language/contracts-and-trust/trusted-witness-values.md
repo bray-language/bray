@@ -33,7 +33,6 @@ trusted func assume_readable_byte(pos pointer: DataPointer<u8>) -> ReadableByte
         trusted core.memory.initialized_as<u8>(pointer = pointer),
     )
     ensures(
-        result.pointer == pointer,
         trusted core.memory.valid_read<u8>(pointer = result.pointer, count = 1),
         trusted core.memory.aligned_for<u8>(pointer = result.pointer),
         trusted core.memory.initialized_as<u8>(pointer = result.pointer),

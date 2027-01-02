@@ -147,7 +147,7 @@ SubjectType(TraitApplication).MemberName
 Predicate member references use this form:
 
 ```bray
-SubjectType(TraitApplication).predicate_name(...)
+SubjectType(TraitApplication).predicate_name(argument)
 ```
 
 `SubjectType` is the implementing subject whose selected member is being referenced.
@@ -167,8 +167,8 @@ before the trait application:
 For predicate member references, the same grouping applies before the predicate call:
 
 ```bray
-(&SubjectType)(TraitApplication).predicate_name(...)
-(&mut SubjectType)(TraitApplication).predicate_name(...)
+(&SubjectType)(TraitApplication).predicate_name(argument)
+(&mut SubjectType)(TraitApplication).predicate_name(argument)
 ```
 
 A type parameter that is constrained to implement the trait can name a constant-valued or predicate member without the
@@ -357,7 +357,7 @@ Trait type-valued members cannot have their own generic parameters.
 trait StreamingParser
 {
     type Output;       // valid
-    type Token<T>;     // invalid
+    type Token<T>;     // rejected
 }
 ```
 
@@ -366,7 +366,7 @@ Trait type-valued member defaults are not allowed.
 ```bray
 trait Parser
 {
-    type Error = ParseError; // invalid
+    type Error = ParseError; // rejected
 }
 ```
 
@@ -422,7 +422,7 @@ Buffer(Reader<Lines>).Element
 The trait application is required outside the declaring trait and its implementation.
 
 ```bray
-I.Element             // invalid
+I.Element             // rejected
 I(Iterator).Element   // valid
 ```
 
@@ -441,8 +441,7 @@ trait Buffer
 {
     predicate valid(value: &Self);
 
-    predicate has_space(value: &Self, count: usize) =
-        value.length() + count <= value.capacity();
+    predicate has_space(value: &Self, count: usize) = value.length() + count <= value.capacity();
 }
 ```
 
@@ -458,8 +457,7 @@ An implementation must provide every required predicate member.
 ```bray
 impl PacketBuffer(Buffer)
 {
-    predicate valid(value: &Self) =
-        value.length <= value.capacity;
+    predicate valid(value: &Self) = value.length <= value.capacity;
 }
 ```
 
@@ -486,7 +484,7 @@ Outside the declaring trait and an implementation of that trait, a predicate mem
 [qualified trait member reference](#qualified-trait-member-references) syntax:
 
 ```bray
-SubjectType(TraitApplication).predicate_name(...)
+SubjectType(TraitApplication).predicate_name(argument)
 ```
 
 The selected predicate supplies the relation used in contracts and static constraints, including flow-sensitive
@@ -508,6 +506,7 @@ Lifecycle requirements are written with lifecycle declaration syntax and end wit
 trait Scoped<Lease>
 {
     enter() -> Result<Lease, LockError>;
+
     exit(scoped: Lease) -> unit;
 }
 ```
@@ -758,15 +757,13 @@ Static functions are opt-in with the `static` modifier because trait callable me
 Trait member declarations can have callable contracts.
 
 ```bray
-trait Comparable<Other>
+trait Seekable
 {
-    func compare(pos rhs: &Other) -> Ordering
-        requires(
-            ...
-        )
-        ensures(
-            ...
-        );
+    const func length() -> u64;
+
+    mut func seek(pos position: u64) -> u64
+        requires(position <= self.length())
+        ensures(result == position);
 }
 ```
 
@@ -1324,7 +1321,11 @@ impl Vec2Add = Vec2(Add<Vec2>)
 
     func add(pos rhs: &Vec2) -> Output
     {
-        return Vec2 { x = self.x + rhs.x, y = self.y + rhs.y };
+        return Vec2
+        {
+            x = self.x + rhs.x,
+            y = self.y + rhs.y
+        };
     }
 }
 ```

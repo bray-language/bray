@@ -131,9 +131,7 @@ Expected payload field type can guide literal typing, union variant shorthand, n
 construction shorthand, tuple element typing, array element typing, and conversion checking.
 
 ```bray
-let event: Event = Nested(
-    inner = Started(time = now),
-);
+let event: Event = Nested(inner = Started(time = now));
 ```
 
 Variant contracts are checked during construction.

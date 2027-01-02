@@ -213,11 +213,11 @@ Union construction is handled by union variant construction expressions.
 ```bray
 let shape = Shape.Circle(center = origin, radius = 10.0);
 
-let shape: Shape = Circle(center = origin, radius = 10.0);
+let same_shape: Shape = Circle(center = origin, radius = 10.0);
 
 let end = ParseResult<i32>.EndOfInput;
 
-let end: ParseResult<i32> = EndOfInput;
+let same_end: ParseResult<i32> = EndOfInput;
 ```
 
 Union variant construction expressions initialize the selected variant payload and create fully initialized union
@@ -551,7 +551,7 @@ A recursive union that contains itself by value in a cycle without owning indire
 ```bray
 union BadList<T>
 {
-    Node(value: T, next: Self);
+    Node(value: T, next: Self); // rejected
     Empty;
 }
 ```
@@ -668,17 +668,14 @@ match result
     {
         ...
     }
-
     case Completed(Error(error))
     {
         ...
     }
-
     case Panicked(report)
     {
         ...
     }
-
     case Cancelled
     {
         ...

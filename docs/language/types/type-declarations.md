@@ -73,7 +73,7 @@ internal-use acknowledgement under [visibility and reachability](../declarations
 A `requires(...)` clause on a `struct` or `union` lists conditions that are true of every value of the type.
 
 ```bray
-struct Range
+struct Span
     requires(self.start <= self.end)
 {
     mut start: u32;
@@ -100,24 +100,24 @@ runs. Otherwise nothing uses it again after the panic or the cancellation.
 Between those points, the requirements can be false:
 
 ```bray
-func clear(pos range: &mut Range)
+func clear(pos span: &mut Span)
 {
-    range.end = 0;
-    range.start = 0;
+    span.end = 0;
+    span.start = 0;
 }
 ```
 
-This function is rejected. The addition can panic while `range.start` is greater than `range.end`:
+This function is rejected. The addition can panic while `span.start` is greater than `span.end`:
 
 ```bray
-func move_to(pos range: &mut Range, start: u32, length: u32)
+func move_to(pos span: &mut Span, start: u32, length: u32)
 {
-    range.start = start;
-    range.end = start + length;
+    span.start = start;
+    span.end = start + length;
 }
 ```
 
-It is accepted when it computes the sum before it changes `range`.
+It is accepted when it computes the sum before it changes `span`.
 
 A requirement can only rely on a trusted predicate being true. It can't hold because the predicate is false, as in
 `!(trusted running())` or `self.idle || !(trusted running())`. Such a condition would end what
@@ -126,6 +126,7 @@ of the type, also inside another value. A type that needs the opposite of a pred
 
 ```bray
 trusted predicate running();
+
 trusted predicate stopped();
 
 struct Stopped
@@ -155,8 +156,8 @@ which storage that is.
 ```bray
 struct Message
 {
-    inbox: std.channel.Receiver<Message>; // error
-    reply: std.channel.Sender<Message>;   // valid, because a sender doesn't own the messages
+    inbox: std.channel.Receiver<Message>; // rejected
+    reply: std.channel.Sender<Message>; // valid, because a sender doesn't own the messages
 }
 ```
 

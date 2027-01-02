@@ -53,8 +53,7 @@ A call can change only the storage in its [write set](../callables/effects-and-c
 that observes only other storage stays available across the call.
 
 ```bray
-predicate can_index<T>(buffer: &Buffer<T>, index: usize) =
-    index < buffer.length;
+predicate can_index<T>(buffer: &Buffer<T>, index: usize) = index < buffer.length;
 ```
 
 A guarantee of `can_index(buffer = buffer, index = index)` remains available only while the relevant buffer identity is

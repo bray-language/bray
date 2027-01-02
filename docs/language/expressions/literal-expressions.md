@@ -322,7 +322,7 @@ their types, and a program can't name it. A template literal isn't a constant ex
 A template literal never becomes a `string` by itself. `to_string()` makes one:
 
 ```bray
-let label: string = f"{count} files"; // invalid
+let label: string = f"{count} files"; // rejected
 let text: string = f"{count} files".to_string();
 ```
 
@@ -513,8 +513,7 @@ element types, and conversion targets.
 Literal expressions can appear in predicate expressions and contract clauses.
 
 ```bray
-predicate non_empty(length: usize) =
-    length > 0;
+predicate non_empty(length: usize) = length > 0;
 ```
 
 Numeric literals in predicate expressions are checked under predicate-expression rules.

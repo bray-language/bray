@@ -155,6 +155,7 @@ two values of the same type whose exchange would go unnoticed, such as a source 
 
 ```bray
 trusted copy<u8>(source = input, destination = output, count = length);
+
 let bounded: i32 = clamp(value, minimum = 0, maximum = limit);
 ```
 
