@@ -148,10 +148,15 @@ where
         }
     }
 
-    /// Returns the type of a receiver that this view leaves out. A part of a unit needs only the type of a receiver that
-    /// was checked before it, and nothing below that receiver.
+    /// Returns the type of a receiver whose check is finished. The rest of the unit needs only its type, so this view
+    /// leaves out what is below it.
     pub fn finished_receiver(self, expression: BoundExpressionId) -> Option<TypeId> {
-        self.part.and(self.known_types)?.receiver(expression)
+        self.known_types?.finished_receiver(expression)
+    }
+
+    /// Returns the type of an item of a block whose check is finished. This view leaves the whole item out.
+    pub(crate) fn finished_item(self, expression: BoundExpressionId) -> Option<TypeId> {
+        self.known_types?.finished_item(expression)
     }
 
     /// Returns the nodes in this view, each before its children, in source order.
@@ -159,9 +164,14 @@ where
         let mut nodes = self.view().nodes(self.outermost_node());
 
         std::iter::from_fn(move || {
-            let node = nodes.next()?;
+            let mut node = nodes.next()?;
 
-            if self.is_finished(node) {
+            while self.leaves_out(node) {
+                nodes.skip_children();
+                node = nodes.next()?;
+            }
+
+            if self.leaves_out_children(node) {
                 nodes.skip_children();
             }
 
@@ -184,19 +194,34 @@ where
         let mut walk = self.view().walk(self.outermost_node());
 
         std::iter::from_fn(move || {
-            let event = walk.next()?;
+            loop {
+                let event = walk.next()?;
 
-            if let BoundWalkEvent::Enter(node) = event
-                && self.is_finished(node)
-            {
-                walk.skip_children();
+                let BoundWalkEvent::Enter(node) = event else {
+                    return Some(event);
+                };
+
+                if self.leaves_out(node) {
+                    walk.skip_children();
+                    walk.next().expect("a walk leaves every node that it enters");
+
+                    continue;
+                }
+
+                if self.leaves_out_children(node) {
+                    walk.skip_children();
+                }
+
+                return Some(event);
             }
-
-            Some(event)
         })
     }
 
-    fn is_finished(self, node: AnyBoundNodeId) -> bool {
+    fn leaves_out(self, node: AnyBoundNodeId) -> bool {
+        matches!(node, AnyBoundNodeId::Expression(expression) if self.finished_item(expression).is_some())
+    }
+
+    fn leaves_out_children(self, node: AnyBoundNodeId) -> bool {
         matches!(node, AnyBoundNodeId::Expression(expression) if self.finished_receiver(expression).is_some())
     }
 

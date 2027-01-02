@@ -18,6 +18,7 @@ use bray_bound_tree::{
     CheckedLiteralValues, CheckedMemoryOperations, CheckedPatterns, CheckedSemanticSelections,
     DeclaredValueTypeTemplates, SelectedIterationSource, SelectedOperation, StoragePlan,
 };
+use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
     CallableSignatureQuery, DeclarationDirectivesQuery, GenericConstraintsQuery, GenericTypeConstraintsQuery,
 };
@@ -182,6 +183,16 @@ where
     ) -> CheckerOutcome<(CheckedExpressionTypes, CheckedSemanticSelections, CheckedLiteralValues), C::UpstreamError>
     {
         check_expression_semantics(request, input, operation_input)
+    }
+
+    /// Checks what depends on the types of the whole unit, once all its parts are checked.
+    fn finish_unit(
+        &self,
+        request: CheckerUnitView<'_, C>,
+        input: &ExpressionCheckInput,
+        semantics: CheckedExpressionSemantics,
+    ) -> CheckerQueryResult<DiagnosticResult<CheckedExpressionSemantics>, C::UpstreamError> {
+        input.finish_unit(request, semantics)
     }
 
     /// Checks the patterns that get their values from one source. `selected` holds what the operations of the source

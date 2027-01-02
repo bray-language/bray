@@ -20,8 +20,9 @@ use crate::compilation::operation::{SemanticResolution, is_operation, selection_
 use crate::fact::{CancellationToken, FactQueryError, IterationSourceQueryKey};
 
 /// Checks the types and the operations of one unit. Types and operations depend on each other, so a check is repeated
-/// until it selects the same operations again. Each expression that gives variables their types and each receiver of a
-/// member gets its own checks first, so that a chain of variables or of calls needs no repeated checks of the whole unit.
+/// until it selects the same operations again. Each statement, each expression that gives variables their types and each
+/// receiver of a member gets its own checks first. One without an error is then finished, so the checks around it are only
+/// about the rest of the unit, and an operation in one place repeats no check of another.
 pub(in crate::compilation) struct ExpressionCheck<'check, 'context> {
     pub(in crate::compilation) compilation: &'check Compilation,
     pub(in crate::compilation) binding_context: &'check CompilationBindingContext<'context>,
@@ -55,7 +56,6 @@ impl SelectedOperations {
 /// The expressions of a unit, or of a part of it, that need more than a type.
 #[derive(Default)]
 struct ExpressionSites {
-    all: Vec<BoundExpressionId>,
     operations: Vec<BoundExpressionId>,
     iterations: Vec<BoundExpressionId>,
     /// The repeated arrays and their counts.
@@ -65,21 +65,28 @@ struct ExpressionSites {
 impl ExpressionCheck<'_, '_> {
     /// Checks the whole unit.
     pub(in crate::compilation) fn run(&self) -> Result<DiagnosticResult<CheckedExpressionSemantics>, FactQueryError> {
-        let mut order = TypeOrder::new(self.request);
-        let mut known = SelectedOperations::default();
+        let mut order = TypeOrder::new(self.request, self.input);
+        let mut finished = Vec::new();
 
         while let Some(source) = order.next_source() {
             let part = self.request.with_part(source.expression());
 
-            let (result, mut selected) = self.settle(part, order.types(), &known, false)?;
+            let (result, mut selected) = self.settle(part, order.types(), false)?;
 
-            let semantics = result.into_parts().0;
+            let (semantics, diagnostics) = result.into_parts();
 
-            if let Some(result) = semantics.types().expression(source.expression())
-                && !result.is_recovered()
-                && !self.request.semantic_values().type_has_error(result.ty())
-            {
-                order.add_type(&source, result.ty());
+            let ty = semantics
+                .types()
+                .expression(source.expression())
+                .filter(|result| !result.is_recovered())
+                .map(|result| result.ty())
+                .filter(|ty| !self.request.semantic_values().type_has_error(*ty));
+
+            let finished_type = ty.filter(|_| source.can_finish() && diagnostics.is_empty());
+
+            match finished_type {
+                Some(ty) => order.finish(&source, ty),
+                None => order.leave_unfinished(&source, ty),
             }
 
             if !source.patterns().is_empty() {
@@ -98,12 +105,19 @@ impl ExpressionCheck<'_, '_> {
                 order.add_variables(&patterns);
             }
 
-            if source.is_self_contained() {
-                known.extend(selected);
+            if finished_type.is_some() {
+                finished.push(semantics);
             }
         }
 
-        Ok(self.settle(self.request, order.types(), &known, true)?.0)
+        let (semantics, diagnostics) = self.settle(self.request, order.types(), true)?.0.into_parts();
+
+        let (semantics, whole_diagnostics) = DefaultExpressionSemanticChecker
+            .finish_unit(self.request, self.input, semantics.with_parts(self.request.unit(), &finished))
+            .map_err(FactQueryError::from)?
+            .into_parts();
+
+        Ok(DiagnosticResult::new(semantics, diagnostics.merged(&whole_diagnostics)))
     }
 
     /// Selects the operations that turn the value of a source into what its patterns get.
@@ -136,12 +150,11 @@ impl ExpressionCheck<'_, '_> {
         &self,
         request: CheckerUnitView<'_, CompilationCheckerContext<'_>>,
         types: &KnownTypes,
-        known: &SelectedOperations,
         is_reported: bool,
     ) -> Result<(DiagnosticResult<CheckedExpressionSemantics>, SelectedOperations), FactQueryError> {
         let request = request.with_known_types(types);
         let sites = self.sites(request)?;
-        let mut selected = sites.select(known);
+        let mut selected = SelectedOperations::default();
         let mut members = sites.members(self.request);
 
         self.select_members_of_known_values(types, &mut members, &mut selected)?;
@@ -459,8 +472,6 @@ impl ExpressionCheck<'_, '_> {
                 continue;
             }
 
-            sites.all.push(id);
-
             if is_operation(self.binding_context, request, id, expression)? {
                 sites.operations.push(id);
             }
@@ -486,15 +497,6 @@ impl ExpressionCheck<'_, '_> {
 }
 
 impl ExpressionSites {
-    /// Takes what is already selected for these expressions.
-    fn select(&self, known: &SelectedOperations) -> SelectedOperations {
-        SelectedOperations {
-            resolutions: entries_of(&self.all, &known.resolutions),
-            iteration_sources: entries_of(&self.all, &known.iteration_sources),
-            repeated_lengths: entries_of(&self.all, &known.repeated_lengths),
-        }
-    }
-
     /// Returns the member accesses with their receivers.
     fn members(
         &self,
@@ -508,17 +510,6 @@ impl ExpressionSites {
             })
             .collect()
     }
-}
-
-fn entries_of<T: Clone>(
-    expressions: &[BoundExpressionId],
-    known: &BTreeMap<BoundExpressionId, T>,
-) -> BTreeMap<BoundExpressionId, T> {
-    // Selections share their parts.
-    expressions
-        .iter()
-        .filter_map(|expression| Some((*expression, known.get(expression)?.clone())))
-        .collect()
 }
 
 impl SelectedOperations {

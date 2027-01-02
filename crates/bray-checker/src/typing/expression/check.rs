@@ -1,11 +1,13 @@
 use std::collections::BTreeSet;
 
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, CheckedExpressionTypes, CheckedLiteralValues,
-    CheckedPatterns, CheckedSemanticSelections, DeclaredValueTypeTemplates, ExpressionCandidateSet, MemberTarget,
-    SelectedOperation, SemanticSelection, SemanticSelectionEntry,
+    BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, CheckedExpressionSemantics,
+    CheckedExpressionTypes, CheckedLiteralValues, CheckedPatterns, CheckedSemanticSelections,
+    DeclaredValueTypeTemplates, ExpressionCandidateSet, MemberTarget, SelectedOperation, SemanticSelection,
+    SemanticSelectionEntry,
 };
 use bray_compiler_known::RepresentationRole;
+use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
     CallableSignatureQuery, GenericConstraintsQuery, GenericTypeConstraintsQuery, StructFieldTypeQuery, TypeId,
     UnionPayloadFieldTypeQuery,
@@ -19,9 +21,12 @@ use super::pattern_reference::{
     PreparedPatternReferences, expression_uses_pattern_binding, pattern_binding_reference,
     prepare_pattern_binding_references,
 };
+use crate::asynchronous::check_asynchronous_operations;
 use crate::typing::expression::check_literal_values;
 use crate::typing::inference::{ExpressionTypeSession, SessionProgress, finish_expression_types_with_deferred};
+use crate::typing::parts::check_parts_loops;
 use crate::typing::pattern::check_source_patterns;
+use crate::typing::selection::select_propagations;
 use crate::unit::assert_unit_inputs;
 use crate::{
     CheckerOutcome, CheckerQueryError, CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider,
@@ -68,6 +73,38 @@ impl ExpressionCheckInput {
             declared_patterns: PatternCheckInput::new().with_declared_pattern_types(declared_types),
             expressions,
         })
+    }
+
+    pub(super) const fn callable_result_type(&self) -> Option<TypeId> {
+        self.declared.input.callable_result_type()
+    }
+
+    /// Checks what depends on the types of the whole unit. A `?` or a `try` leaves the innermost block whose type fits,
+    /// so this selects where each of them goes. It also reports the errors of the declared types and the calls.
+    pub(crate) fn finish_unit<C>(
+        &self,
+        request: CheckerUnitView<'_, C>,
+        semantics: CheckedExpressionSemantics,
+    ) -> CheckerQueryResult<DiagnosticResult<CheckedExpressionSemantics>, C::UpstreamError>
+    where
+        C: CheckerRequestContext + ?Sized,
+    {
+        let is_selected = |operation| semantics.selections().expression(operation).is_some();
+
+        let (propagations, propagation_diagnostics) =
+            select_propagations(request, semantics.types(), is_selected)?.ok_or(CheckerQueryError::Cancelled)?;
+
+        let semantics = semantics.with_selections(propagations);
+
+        let diagnostics = DiagnosticBag::merged_all([
+            &propagation_diagnostics,
+            &self.declared.diagnostics,
+            self.expressions.diagnostics(),
+            &check_asynchronous_operations(request, semantics.selections()),
+            &check_parts_loops(request, semantics.types()).unwrap_or_default(),
+        ]);
+
+        Ok(DiagnosticResult::new(semantics, diagnostics))
     }
 
     /// Returns the type that an expression has without another check, from its declaration, from the variable that it
@@ -390,21 +427,6 @@ where
         Err(error) => return CheckerOutcome::from_query_error(error),
     };
 
-    let is_selected = |operation| {
-        operation_selections
-            .iter()
-            .chain(&entries)
-            .any(|entry| entry.expression() == operation)
-    };
-
-    let (mut propagation_entries, propagation_diagnostics) =
-        match crate::typing::selection::select_propagations(request, &types, is_selected) {
-            Ok(Some(result)) => result,
-            Ok(None) => return CheckerOutcome::Cancelled,
-            Err(error) => return CheckerOutcome::from_query_error(error),
-        };
-
-    entries.append(&mut propagation_entries);
     entries.extend(references.selections);
 
     let operations = operation_selections
@@ -459,20 +481,12 @@ where
 
     let (literal_values, literal_diagnostics) = literal_result.into_parts();
 
-    let asynchronous_diagnostics = crate::asynchronous::check_asynchronous_operations(request, &selections);
-    let parts_diagnostics = crate::typing::parts::check_parts_loops(request, &types).unwrap_or_default();
-
     CheckerOutcome::complete(
         (types, selections, literal_values),
         type_diagnostics
             .merged(&selection_diagnostics)
-            .merged(&propagation_diagnostics)
-            .merged(&input.declared.diagnostics)
-            .merged(input.expressions.diagnostics())
             .merged(&references.diagnostics)
-            .merged(&literal_diagnostics)
-            .merged(&asynchronous_diagnostics)
-            .merged(&parts_diagnostics),
+            .merged(&literal_diagnostics),
     )
 }
 

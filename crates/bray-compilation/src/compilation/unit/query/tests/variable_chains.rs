@@ -82,3 +82,22 @@ fn members_of_a_parameter_need_no_repeated_check() {
 
     assert_eq!(checked, expressions);
 }
+
+#[test]
+fn a_construction_repeats_no_check_of_the_statements_before_it() {
+    let statements = "count += values.0; if count > 3 { count = values.1; }".repeat(20);
+
+    let check = |statements: &str| {
+        check_function(&format!(
+            "module app; struct Pair {{ first: i32; second: i32; }} \
+             func run(pos values: (i32, i32)) -> Pair \
+             {{ let mut count: i32 = 0; {statements} return {{ first = count, second = values.0 }}; }}"
+        ))
+    };
+
+    let (expressions, checked) = check(&statements);
+
+    let (few_expressions, few_checked) = check("");
+
+    assert_eq!(checked - few_checked, expressions - few_expressions);
+}

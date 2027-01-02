@@ -152,6 +152,45 @@ impl CheckedSemanticSelections {
         Ok(selections)
     }
 
+    /// Adds the selections that other checks of the unit found.
+    pub(crate) fn with_parts<'selections>(
+        &'selections self,
+        unit: &BoundUnit,
+        parts: impl Iterator<Item = &'selections Self> + Clone,
+    ) -> Self {
+        let all = || std::iter::once(self).chain(parts.clone());
+
+        // A selection shares its contents.
+        let mut entries = in_order(all().flat_map(|part| part.entries().iter().cloned()).collect());
+
+        let box_views = all()
+            .flat_map(Self::box_views)
+            .map(|(expression, view)| (expression, view.clone()))
+            .collect::<BTreeMap<_, _>>();
+
+        retain_callable_value_sources(unit, &mut entries, &box_views);
+
+        Self {
+            unit: self.unit,
+            kind: self.kind,
+            entries: entries.into(),
+            box_views: Arc::new(box_views),
+        }
+    }
+
+    /// Adds the selections of expressions that have none.
+    pub(crate) fn with_entries(self, added: Vec<SemanticSelectionEntry>) -> Self {
+        if added.is_empty() {
+            return self;
+        }
+
+        let mut entries = self.entries.to_vec();
+
+        entries.extend(added);
+
+        Self { entries: in_order(entries).into(), ..self }
+    }
+
     /// Returns these selections with what each box needs that becomes a box of a trait view in its place.
     pub fn with_box_views(mut self, unit: &BoundUnit, views: BTreeMap<BoundExpressionId, SelectedTraitView>) -> Self {
         if views.is_empty() {
@@ -221,6 +260,18 @@ impl CheckedSemanticSelections {
             .and_then(|index| self.entries.get(index))
             .map(SemanticSelectionEntry::selection)
     }
+}
+
+/// Sorts the selections of different checks by their expressions.
+fn in_order(mut entries: Vec<SemanticSelectionEntry>) -> Vec<SemanticSelectionEntry> {
+    entries.sort_unstable_by_key(SemanticSelectionEntry::expression);
+
+    assert!(
+        entries.windows(2).all(|pair| pair[0].expression() != pair[1].expression()),
+        "only one check selects what an expression means"
+    );
+
+    entries
 }
 
 fn retain_callable_value_sources(
