@@ -68,7 +68,7 @@ fn a_consuming_method_copies_a_copyable_receiver() {
 
 #[test]
 fn a_consuming_method_moves_every_other_receiver() {
-    use DiagnosticKind::{CheckingNoApplicableCandidate, CheckingUseOfMovedStorage};
+    use DiagnosticKind::{CheckingIncompatibleCandidate, CheckingUseOfMovedStorage};
 
     for (function, expected) in [
         (
@@ -81,19 +81,19 @@ fn a_consuming_method_moves_every_other_receiver() {
         ),
         (
             "func run(pos ticket: &Ticket) -> i32 { return ticket.taken(); }",
-            CheckingNoApplicableCandidate,
+            CheckingIncompatibleCandidate,
         ),
         (
             "func run(pos ticket: &mut Ticket) -> Ticket { return ticket.renumbered(); }",
-            CheckingNoApplicableCandidate,
+            CheckingIncompatibleCandidate,
         ),
         (
             "func run(pos ticket: & box Ticket) -> i32 { return ticket.taken(); }",
-            CheckingNoApplicableCandidate,
+            CheckingIncompatibleCandidate,
         ),
         (
             "func run<T>(pos value: &T) -> i32 with(T: Taken) { return value.value(); }",
-            CheckingNoApplicableCandidate,
+            CheckingIncompatibleCandidate,
         ),
     ] {
         assert_eq!(kinds(function), [expected], "{function}");
@@ -103,8 +103,8 @@ fn a_consuming_method_moves_every_other_receiver() {
 #[test]
 fn a_copied_receiver_must_still_hold_a_value() {
     assert_eq!(
-        kinds("func run() -> i32 { let point: Point; return point.taken(); }"),
-        [DiagnosticKind::CheckingUseOfUninitializedStorage]
+        kinds("func run(pos pair: Pair) -> i32 { let other = pair; return pair.point.taken() ^ other.ticket.number; }"),
+        [DiagnosticKind::CheckingUseOfMovedStorage]
     );
 
     assert_eq!(
