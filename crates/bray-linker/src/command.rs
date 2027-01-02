@@ -1605,7 +1605,9 @@ mod tests {
         let unrolling = "-unroll-threshold-default=275";
         let alignment = "-x86-experimental-pref-innermost-loop-alignment=5";
 
-        let families: [(_, _, fn(&str) -> Vec<OsString>); 3] = [
+        type Spelling = fn(&str) -> Vec<OsString>;
+
+        let families: [(_, _, Spelling); 3] = [
             (ObjectFormat::Elf, SystemLinkerFamily::GnuCompiler, |option| {
                 vec![format!("--mllvm={option}").into()]
             }),
