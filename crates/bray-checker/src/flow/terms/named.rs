@@ -151,7 +151,7 @@ impl BodyTerms<'_> {
                 visit(&TermsAt { analysis, state: &state });
             }
             NamePoint::After(BodyLocation::Terminator(block)) => self.visit_edges(block, |_, terms| visit(terms)),
-            NamePoint::Meeting(block) => visit(&TermsAt { analysis, state: self.results().entry(block) }),
+            NamePoint::Meeting(block) => visit(&TermsAt { analysis, state: self.results(block).entry(block) }),
         }
     }
 }

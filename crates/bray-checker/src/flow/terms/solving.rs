@@ -45,13 +45,18 @@ impl Changed {
 }
 
 impl TermAnalysis<'_> {
-    /// Finds the terms at the start of every block.
+    /// Finds the terms at the start of some blocks. `order` has every block that leads to one of them, in order.
     ///
     /// Each pass goes through the blocks in order and assumes that a loop leaves everything as it was, except for what
     /// the passes before it saw the loop change. That gets a new name at the loop's start. So a variable keeps its term
     /// through every loop that doesn't change it. Most bodies need one pass, and most loops a second one.
-    pub(super) fn solve(&self) -> ForwardResults<TermState> {
-        let order = self.facts.order();
+    pub(super) fn solve(&self, order: &[MirBlockId]) -> ForwardResults<TermState> {
+        let mut is_solved = vec![false; self.unit.blocks().len()];
+
+        for block in order {
+            is_solved[block_index(*block)] = true;
+        }
+
         let mut changes = BTreeMap::<usize, Changes>::new();
 
         loop {
@@ -60,7 +65,7 @@ impl TermAnalysis<'_> {
 
             entries[block_index(self.unit.entry())] = Some(self.entry());
 
-            for (position, block) in order.iter().enumerate() {
+            for block in order {
                 let entry = entries[block_index(*block)]
                     .as_mut()
                     .unwrap_or_else(|| panic!("{block:?} comes after a block that leads to it"));
@@ -70,12 +75,15 @@ impl TermAnalysis<'_> {
                 }
 
                 let state = entry.clone();
+                let position = self.facts.position(*block);
 
                 leave_block(self.unit, self.facts, self, *block, state, |target, incoming| {
-                    let target_position = self.facts.position(target).expect("an edge leads to a reachable block");
+                    if !is_solved[block_index(target)] {
+                        return;
+                    }
 
                     match &mut entries[block_index(target)] {
-                        Some(entry) if target_position <= position => {
+                        Some(entry) if self.facts.position(target) <= position => {
                             let changes = changes.entry(block_index(target)).or_default();
 
                             grown |= self.add_changes(changes, target, entry, incoming);
@@ -89,10 +97,12 @@ impl TermAnalysis<'_> {
             }
 
             if !grown {
+                let unreached = self.unreached();
+
                 return ForwardResults::new(
                     entries
                         .into_iter()
-                        .map(|entry| entry.unwrap_or_else(|| self.unreached()))
+                        .map(|entry| entry.unwrap_or_else(|| unreached.clone()))
                         .collect(),
                 );
             }
