@@ -1,7 +1,7 @@
 @target(target.c.LONG_DOUBLE == "r128")
 module core.ffi.c;
 
-@parts(Copyable)
+@parts(Copyable, Equatable, Comparable)
 @layout(transparent)
 /// A value of C `long double`.
 struct LongDouble

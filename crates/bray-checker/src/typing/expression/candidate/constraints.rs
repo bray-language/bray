@@ -119,7 +119,7 @@ where
             }
 
             if rejections.hint.is_none() {
-                rejections.hint = unmet_refinement_hint(request, &candidate, diagnostics)?;
+                rejections.hint = unmet_constraint_rejection(request, &candidate, diagnostics)?;
             }
 
             rejections.unmet.push(candidate);
@@ -150,6 +150,11 @@ pub(super) enum CandidateRejection {
         condition: TypeCondition,
         subject: TypeId,
     },
+    /// The call gives a type where a constraint of the candidate needs another one.
+    UnequalTypes {
+        actual: TypeId,
+        expected: TypeId,
+    },
     /// The arguments of the call don't decide the generic arguments that it leaves out.
     GenericArguments(InferenceFailure),
 }
@@ -179,12 +184,14 @@ where
         return Ok(Some(rejection));
     }
 
-    unmet_refinement_hint(request, candidate, diagnostics)
+    unmet_constraint_rejection(request, candidate, diagnostics)
 }
 
-/// Returns a hint when a candidate asks for a trait refinement of a type that implements the refined trait, or that the
-/// enclosing declarations require to implement it.
-fn unmet_refinement_hint<C>(
+/// Explains the first trait or type equality that a candidate asks for and the call doesn't give.
+///
+/// A trait refinement gets a hint when the type implements the refined trait, or when the enclosing declarations require
+/// that. Any other trait has no explanation of its own.
+fn unmet_constraint_rejection<C>(
     request: CheckerUnitView<'_, C>,
     candidate: &CallableCandidate,
     diagnostics: &mut DiagnosticBag,
@@ -206,30 +213,52 @@ where
     let values = request.semantic_values();
     let mut normalizer = crate::TypeNormalizer::new(request.context(), None);
 
+    let mut active = None;
+
     for constraint in required.value().constraints() {
-        let CheckedConstraintKind::TraitSatisfaction { subject, application } = constraint.kind() else {
+        let constraint = constraint.kind();
+
+        if !matches!(
+            constraint,
+            CheckedConstraintKind::TraitSatisfaction { .. } | CheckedConstraintKind::TypeEquality { .. }
+        ) {
             continue;
-        };
+        }
 
-        let subject = values
-            .substitute_type(subject, substitution)
-            .expect("checked generic constraint substitution belongs to its semantic store");
+        let constraint = values
+            .substitute_value(&constraint, substitution)
+            .expect("a checked constraint belongs to its semantic store");
 
-        let application = values
-            .substitute_trait_application(application, substitution)
-            .expect("checked generic constraint substitution belongs to its semantic store");
-
-        let subject = normalizer.normalize_type(subject)?;
-        let application = normalizer.normalize_trait_application(application)?;
+        let constraint = normalizer.normalize_constraint_types(constraint)?;
 
         diagnostics.extend(normalizer.take_diagnostics());
 
-        let Some(refined) = request.context().refined_trait_application(application)? else {
+        if active.is_none() {
+            active = Some(active_generic_constraints(
+                request.context(),
+                request.semantic_context(),
+                diagnostics,
+                &mut normalizer,
+            )?);
+        }
+
+        let active = active.as_ref().expect("the constraints were just found");
+
+        if constraint_follows(request.context(), constraint, active, diagnostics)? {
             continue;
+        }
+
+        let (subject, application) = match constraint {
+            CheckedConstraintKind::TraitSatisfaction { subject, application } => (subject, application),
+            CheckedConstraintKind::TypeEquality { left: actual, right: expected } => {
+                return Ok(Some(CandidateRejection::UnequalTypes { actual, expected }));
+            }
+            _ => unreachable!("only traits and type equalities are explained here"),
         };
 
-        let active =
-            active_generic_constraints(request.context(), request.semantic_context(), diagnostics, &mut normalizer)?;
+        let Some(refined) = request.context().refined_trait_application(application)? else {
+            return Ok(None);
+        };
 
         let is_required = active.contains(&CheckedConstraintKind::TraitSatisfaction { subject, application: refined });
 
@@ -241,9 +270,9 @@ where
 
         diagnostics.extend(selection.diagnostics().iter().cloned());
 
-        if is_required || matches!(selection.value(), ImplementationSelection::Selected(_)) {
-            return Ok(Some(CandidateRejection::Hint(DiagnosticNoteKind::MeetTraitRefinement)));
-        }
+        let has_refined = is_required || matches!(selection.value(), ImplementationSelection::Selected(_));
+
+        return Ok(has_refined.then_some(CandidateRejection::Hint(DiagnosticNoteKind::MeetTraitRefinement)));
     }
 
     Ok(None)

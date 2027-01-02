@@ -4046,6 +4046,13 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::CompareWhatViewOrCallableGives
         | DiagnosticNoteKind::MeetTraitRefinement
         | DiagnosticNoteKind::RequirePresentTraitResult => comparison_note_template(kind),
+        DiagnosticNoteKind::GiveRequiredType => MessageTemplate::new(&[
+            MessageTemplatePart::Text("This call gives the type `"),
+            MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
+            MessageTemplatePart::Text("` where the `with(...)` clause of the function needs `"),
+            MessageTemplatePart::Arg(DiagnosticArgName::ExpectedType),
+            MessageTemplatePart::Text("`."),
+        ]),
         DiagnosticNoteKind::GuardIntegerOperation => MessageTemplate::new(NOTE_GUARD_INTEGER_OPERATION),
         DiagnosticNoteKind::ShrinkRecursiveArgument
         | DiagnosticNoteKind::BoundLoopCounter

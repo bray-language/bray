@@ -56,7 +56,10 @@ variables. A slice gets its functions from a trait, which can't have two functio
 default.
 
 An iterator has no elements to remove, so its functions say what the loop goes through. `first()` gives the next element,
-`take(count = n)` stops after `n` elements, and `skip(count = n)` leaves out the first `n`.
+`take(count = n)` stops after `n` elements, `skip(count = n)` leaves out the first `n`, and `nth(index = n)` goes to the
+element at that position.
+
+A vector has `v[index]` but no `get`, because the number of its elements is part of its type.
 
 ## Abilities of every type
 
@@ -73,6 +76,9 @@ An open file can't be compared or copied, and a type that owns memory isn't copi
 the first five if its elements do. A hash map and a hash set have no order, so they only support `==` and printing. Every error
 can be printed.
 
+The numbers and strings of `core.ffi.c` and `std.ffi.c` only carry values to and from C, so they support comparing,
+ordering and copying. `value()` and `to_string()` give a Bray value for everything else.
+
 Name these traits in `@parts(...)` when a type gets them from its parts, as in `@parts(Equatable, std.hash.Hashable)`.
 Write an implementation only when it does something else.
 
@@ -86,7 +92,9 @@ Add a trait only when generic code needs it. Types can share names without one.
   implementation. `from` creates a value from another kind of source.
 - `Type.parse(text)` reads a value from text.
 - What a program does with a value is a method of its type. A free function is for what belongs to no value, such as
-  `std.fs.metadata(path)`.
+  `std.fs.metadata(path)`, or for what works on a value of any type, such as `print(value)`.
+- The low-level functions of `core.memory` are free functions. The caller promises more about the memory than its type
+  says.
 - `close()` ends what is open, such as a file or a channel. `finish()` completes work, such as that of a buffered
   writer.
 - A type that has `close()` or `finish()` because its end can return an error also has `enter` and `exit`, so that

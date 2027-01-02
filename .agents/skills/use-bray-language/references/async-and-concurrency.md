@@ -270,15 +270,14 @@ See [cancellation](https://github.com/bray-language/bray/blob/develop/docs/langu
 
 ## Cross-run state and synchronization
 
-A value may cross a run boundary only when its type, ownership, and capabilities make that transfer valid. Copyability alone is not enough. Ordinary shared mutable state requires a synchronization contract, usually exposed through a scoped guard whose enter and exit establish the relevant memory ordering.
+A value may cross a run boundary only when its type, ownership, and capabilities make that transfer valid. Copyability alone is not enough. Ordinary shared mutable state requires a synchronization contract, usually exposed through a guard. Taking the guard and its end establish the relevant memory ordering. Keep a guard of `std.sync` in a variable, and end its block where the guard should end.
 
 ```bray
 async func record(pos journal: &SynchronizedJournal, pos entry: Entry)
 {
-    with guard = journal.lock()
-    {
-        guard.entries.push(entry);
-    }
+    let mut guard = journal.lock();
+
+    guard.entries.push(entry);
 }
 
 async func record_both(pos journal: &SynchronizedJournal, pos first: Entry, pos second: Entry)

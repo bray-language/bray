@@ -49,7 +49,7 @@ internal async func lookup_within_async(
 }
 
 /// Returns the result for an IP address or for a text that can't be a name.
-func without_lookup(pos host: &string) -> Result<std.collection.List<IpAddress>, std.io.IoError>?
+internal func without_lookup(pos host: &string) -> Result<std.collection.List<IpAddress>, std.io.IoError>?
 {
     if let Ok(ip) = IpAddress.parse(host)
     {

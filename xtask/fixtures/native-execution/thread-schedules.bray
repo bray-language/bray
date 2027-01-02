@@ -486,10 +486,9 @@ internal async func borrow_permit(pos permits: &std.sync.Semaphore)
 {
     for _ in 0..4
     {
-        with _ = permits.acquire()
-        {
-            assert(permits.available() == 0);
-        }
+        let place = permits.acquire();
+
+        assert(permits.available() == 0);
     }
 }
 

@@ -38,10 +38,34 @@ impl StringErrorFormat = StringError(core.format.Format<Destination>)
 }
 
 /// A C string of narrow characters that something else owns. It ends with a NUL and has none before.
-@parts(Copyable)
+///
+/// It can hold units that are no text. Convert it with `to_string()` to print it or to use it as a key.
+@parts(Copyable, Equatable, TotalOrder)
 struct BorrowedNarrowString
 {
     internal units: &[u8];
+
+    /// Borrows narrow units whose only NUL is the last one.
+    construct from_bytes_with_nul(pos units: &[u8]) -> Result<Self, StringError>
+    {
+        let count: usize = units.length();
+
+        if count == 0 || units[count - 1] != 0
+        {
+            return Error(StringError.MissingTerminator);
+        }
+
+        if units[..count - 1].contains(b"\0"[0])
+        {
+            return Error(StringError.InteriorNul);
+        }
+
+        return Ok(
+            {
+                units = units
+            }
+        );
+    }
 
     /// Borrows the narrow units without the terminating NUL.
     func as_bytes() -> &[u8]
@@ -76,29 +100,8 @@ struct BorrowedNarrowString
     }
 }
 
-internal func borrow_narrow_string(pos units: &[u8]) -> Result<BorrowedNarrowString, StringError>
-{
-    let count: usize = units.length();
-
-    if count == 0 || units[count - 1] != 0
-    {
-        return Error(StringError.MissingTerminator);
-    }
-
-    if units[..count - 1].contains(b"\0"[0])
-    {
-        return Error(StringError.InteriorNul);
-    }
-
-    return Ok(
-        {
-            units = units
-        }
-    );
-}
-
 /// A C string of narrow characters in memory of its own.
-@parts(std.clone.Cloneable)
+@parts(std.clone.Cloneable, Equatable, TotalOrder)
 struct OwnedNarrowString
 {
     internal storage: std.collection.List<u8>;
