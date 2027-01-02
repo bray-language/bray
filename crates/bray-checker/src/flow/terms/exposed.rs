@@ -8,6 +8,7 @@ use bray_ir::{
 use bray_symbols::TypeData;
 
 use super::reach::stops_the_body;
+use crate::flow::accesses::locations;
 use crate::flow::dataflow::{BodyLocation, ForwardAnalysis, body_block, body_operation, solve_forward};
 use crate::flow::dense::{DenseIndex, DenseSet};
 use crate::flow::facts::BodyFacts;
@@ -70,7 +71,18 @@ impl<'body> Pointers<'body> {
 
         let is_pointer = |operand: &MirOperand| unit.operand_type(operand).is_some_and(|ty| loans.is_raw_pointer(ty));
 
-        for block in facts.order() {
+        // Most bodies use no raw pointer, so they needn't follow their loans for one.
+        let uses_pointer = |block: &&MirBlockId| {
+            locations(unit, **block).any(|location| {
+                let mut found = false;
+
+                for_each_input(unit, location, |operand| found |= is_pointer(operand));
+
+                found
+            })
+        };
+
+        for block in facts.order().iter().filter(uses_pointer) {
             body.held.replay(&analysis, unit, *block, |location, state| {
                 for_each_input(unit, location, |operand| {
                     if is_pointer(operand) {

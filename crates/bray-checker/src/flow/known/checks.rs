@@ -19,22 +19,31 @@ impl BodyPremises<'_> {
         let mut decided = BTreeMap::new();
 
         // Nothing holds in a block that control never reaches.
-        let mut open = self
+        let checks = self
             .unit
             .asserted_checks()
             .iter()
-            .filter(|check| self.facts.position(**check).is_some())
-            .map(|check| (*check, self.checked_condition(*check)))
+            .copied()
+            .filter(|check| self.facts.position(*check).is_some())
             .collect::<Vec<_>>();
 
-        if open.is_empty() {
+        if checks.is_empty() {
             return Ok(decided);
         }
 
+        // Only what is known in the blocks that lead to a check matters to it.
+        let leading = self.facts.leading_to(checks.iter().copied());
+
+        self.terms.solve_blocks(&leading);
+
+        let mut open = checks
+            .into_iter()
+            .map(|check| (check, self.checked_condition(check)))
+            .collect::<Vec<_>>();
+
         let known = match known {
             Some(known) => Cow::Borrowed(known),
-            // Only the facts of the blocks that lead to a check matter to it.
-            None => Cow::Owned(self.find_keeping(&self.leading_to_checks(&open), &KeptFacts::new(), None, None)?),
+            None => Cow::Owned(self.find_keeping(&leading, &KeptFacts::new(), None, None)?),
         };
 
         let mut remaining = |open: &mut Vec<_>, known: &KnownFacts| {
@@ -59,7 +68,7 @@ impl BodyPremises<'_> {
         let goals = remaining(&mut open, &known);
 
         if !goals.is_empty() && self.facts.order().iter().any(|block| self.starts_loop(*block)) {
-            let blocks = self.leading_to_checks(&open);
+            let blocks = self.facts.leading_to(open.iter().map(|(check, _)| *check));
 
             let wanted = open
                 .iter()
@@ -72,10 +81,6 @@ impl BodyPremises<'_> {
         }
 
         Ok(decided)
-    }
-
-    fn leading_to_checks(&self, open: &[(MirBlockId, ExecutionCondition)]) -> Vec<MirBlockId> {
-        self.facts.leading_to(open.iter().map(|(check, _)| *check))
     }
 
     fn checked_condition(&self, check: MirBlockId) -> ExecutionCondition {
