@@ -104,6 +104,8 @@ fn a_struct_without_a_known_size_can_be_named_behind_an_address() {
         "func read(pos file: DataPointer<File>) {}",
         "func read(pos file: &File, pos packet: &mut Packet) {}",
         "struct Held { file: DataPointer<File>; packet: DataPointer<Packet>?; }",
+        "func none_of<T>() -> DataPointer<T> { return core.memory.null<T>(); }
+        func run() { _ = none_of<File>(); _ = core.memory.null<Packet>(); }",
         "@layout(stable, size = 40, align = 8) struct Mutex; func read(pos mutex: Mutex) {}",
     ] {
         assert_eq!(problems(&format!("{UNKNOWN_SIZES} {declaration}")), [], "{declaration}");

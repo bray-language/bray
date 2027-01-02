@@ -12,7 +12,7 @@ use bray_symbols::{
 };
 use hashbrown::{HashMap, HashSet};
 
-use super::application::{applied_declaration, type_applications};
+use super::application::{applied_declaration, is_data_pointer, type_applications};
 use super::generic_needs::WrittenNeeds;
 use super::instantiation::storage_members;
 use crate::compilation::Compilation;
@@ -174,6 +174,13 @@ impl NeedCollector<'_> {
         ty: TypeId,
         substitution: GenericSubstitutionId,
     ) -> Result<(), FactQueryError> {
+        // What a pointer needs from its element is not a fixed size.
+        if is_data_pointer(&self.checker, ty) {
+            self.keep(GenericNeed::Type(ty));
+
+            return Ok(());
+        }
+
         let representation = self
             .compilation
             .declared_type_representation_with_cancellation(definition, self.cancellation)?;

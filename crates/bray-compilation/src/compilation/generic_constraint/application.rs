@@ -1,5 +1,6 @@
 use bray_binder::SymbolQueryProvider;
-use bray_checker::CheckerUnitView;
+use bray_checker::{CheckerRequestContext, CheckerUnitView};
+use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
     DiagnosticNote, DiagnosticNoteKind, DiagnosticStoredTypeProblem, SeverityKind,
@@ -327,6 +328,17 @@ pub(super) fn applied_declaration(
         }
         _ => None,
     }
+}
+
+/// Whether a type is a raw pointer to data. It declares its element like a field, but holds only the address, so the size
+/// of the element can be unknown.
+pub(super) fn is_data_pointer(checker: &CompilationCheckerContext<'_>, ty: TypeId) -> bool {
+    matches!(
+        checker
+            .available_compiler_known_symbols()
+            .type_representation(checker.semantic_values(), ty),
+        Some(RepresentationRole::RawPointer | RepresentationRole::DevicePointer)
+    )
 }
 
 /// Returns the named types and trait views inside a type, the innermost ones first.

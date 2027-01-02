@@ -14,7 +14,7 @@ use bray_symbols::{
 };
 use hashbrown::HashSet;
 
-use super::application::{applied_declaration, type_applications};
+use super::application::{applied_declaration, is_data_pointer, type_applications};
 use super::condition::KnownConditions;
 use super::instantiation::storage_members;
 use crate::compilation::Compilation;
@@ -221,8 +221,13 @@ impl<'compilation> NeedCollector<'compilation> {
 
         let arguments = Arguments { substitution, contextual_self: None };
 
-        if let Err(failed) = self.add_fields(definition, arguments)? {
-            return Ok(Err(failed));
+        match self.add_fields(definition, arguments)? {
+            Err(FailedUse::Unsized {
+                problem: DiagnosticStoredTypeProblem::UnknownSize,
+                ..
+            }) if is_data_pointer(&self.checker, ty) => {}
+            Err(failed) => return Ok(Err(failed)),
+            Ok(()) => {}
         }
 
         if self.checker.semantic_values().type_is_concrete(ty) {
