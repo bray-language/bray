@@ -146,8 +146,8 @@ trusted func list_capacity_and_iteration()
 
     std.testing.assert_equal(&values.capacity(), &4);
 
-    let cursor: std.collection.MoveCursor<i32> = values(Iterable).iterate();
-    let mut taken: std.iteration.Take<std.collection.MoveCursor<i32>, i32> = cursor.take(count = 2);
+    let cursor: std.collection.ListMoveCursor<i32> = values(Iterable).iterate();
+    let mut taken: std.iteration.Take<std.collection.ListMoveCursor<i32>, i32> = cursor.take(count = 2);
 
     std.testing.assert_equal(&std.testing.assert_present<i32>(taken(Iterator).next()), &4);
     std.testing.assert_equal(&std.testing.assert_present<i32>(taken(Iterator).next()), &5);
@@ -163,10 +163,10 @@ trusted func iterator_adapters_preserve_order()
     values.push(5);
     values.push(6);
 
-    let cursor: std.collection.MoveCursor<i32> = values(Iterable).iterate();
-    let skipped: std.iteration.Skip<std.collection.MoveCursor<i32>, i32> = cursor.skip(count = 1);
+    let cursor: std.collection.ListMoveCursor<i32> = values(Iterable).iterate();
+    let skipped: std.iteration.Skip<std.collection.ListMoveCursor<i32>, i32> = cursor.skip(count = 1);
 
-    let mut enumerated: std.iteration.Enumerate<std.iteration.Skip<std.collection.MoveCursor<i32>, i32>, i32> =
+    let mut enumerated: std.iteration.Enumerate<std.iteration.Skip<std.collection.ListMoveCursor<i32>, i32>, i32> =
         skipped.enumerate();
 
     let item: (usize, i32)? = enumerated.first();
@@ -220,11 +220,11 @@ trusted func iterator_adapters_end_with_the_cursor_in_them()
     values.push(5);
     values.push(6);
 
-    let cursor: std.collection.MoveCursor<i32> = values(Iterable).iterate();
-    let skipped: std.iteration.Skip<std.collection.MoveCursor<i32>, i32> = cursor.skip(count = 1);
+    let cursor: std.collection.ListMoveCursor<i32> = values(Iterable).iterate();
+    let skipped: std.iteration.Skip<std.collection.ListMoveCursor<i32>, i32> = cursor.skip(count = 1);
 
     let count: usize = count_elements<
-        std.iteration.Enumerate<std.iteration.Skip<std.collection.MoveCursor<i32>, i32>, i32>,
+        std.iteration.Enumerate<std.iteration.Skip<std.collection.ListMoveCursor<i32>, i32>, i32>,
         (usize, i32)
     >(skipped.enumerate());
 
@@ -718,8 +718,8 @@ trusted func iterator_boundaries()
     values.push(1);
     values.push(2);
 
-    let zero_cursor: std.collection.MoveCursor<i32> = values(Iterable).iterate();
-    let mut zero: std.iteration.Take<std.collection.MoveCursor<i32>, i32> = zero_cursor.take(count = 0);
+    let zero_cursor: std.collection.ListMoveCursor<i32> = values(Iterable).iterate();
+    let mut zero: std.iteration.Take<std.collection.ListMoveCursor<i32>, i32> = zero_cursor.take(count = 0);
     let missing: i32? = zero.first();
 
     std.testing.assert_absent<i32>(missing);
@@ -728,8 +728,8 @@ trusted func iterator_boundaries()
 
     skipped_values.push(3);
 
-    let skip_cursor: std.collection.MoveCursor<i32> = skipped_values(Iterable).iterate();
-    let mut skipped: std.iteration.Skip<std.collection.MoveCursor<i32>, i32> = skip_cursor.skip(count = 2);
+    let skip_cursor: std.collection.ListMoveCursor<i32> = skipped_values(Iterable).iterate();
+    let mut skipped: std.iteration.Skip<std.collection.ListMoveCursor<i32>, i32> = skip_cursor.skip(count = 2);
     let exhausted: i32? = skipped.first();
 
     std.testing.assert_absent<i32>(exhausted);

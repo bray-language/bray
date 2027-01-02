@@ -211,7 +211,7 @@ func static_signals_start_in_their_chosen_state()
     TURN.wait();
 
     {
-        let _place = PERMITS.acquire();
+        let place = PERMITS.acquire();
 
         assert(PERMITS.try_acquire() matches none);
     }

@@ -3,6 +3,7 @@ trusted module std.collection;
 using core.format;
 using core.memory;
 using internal core.memory;
+using std.hash;
 using std.order;
 
 /// The number of items that every node except the root holds at least.
@@ -15,7 +16,7 @@ internal const ORDERED_TREE_NODE_CAPACITY: usize = 2 * ORDERED_TREE_NODE_MINIMUM
 internal const ORDERED_TREE_NODE_CHILDREN: usize = ORDERED_TREE_NODE_CAPACITY + 1;
 
 /// One end of a range of keys.
-@parts(Copyable, core.format.Format)
+@parts(Copyable, Equatable, std.hash.Hashable, core.format.Format)
 union Bound<Value>
 {
     Unbounded;

@@ -102,7 +102,10 @@ trusted func c_strings_validate_termination_and_ownership() -> Result<unit, std.
     assert(!core.memory.is_null<u8>(borrowed.pointer()));
 
     let valid: bytes = b"A\0";
-    let from_terminated: std.ffi.c.BorrowedNarrowString = try std.ffi.c.BorrowedNarrowString.from_bytes_with_nul(&valid[..]);
+
+    let from_terminated: std.ffi.c.BorrowedNarrowString = try std.ffi.c.BorrowedNarrowString.from_bytes_with_nul(
+        &valid[..]
+    );
 
     std.testing.assert_equal(&from_terminated.as_bytes().length(), &1);
 
@@ -128,7 +131,7 @@ trusted func c_strings_validate_termination_and_ownership() -> Result<unit, std.
     std.testing.assert_equal(&terminated_units[2].value(), &0);
     assert(!core.memory.is_null<core.ffi.c.WideChar>(wide_borrowed.pointer()));
     assert(wide_owned == wide_owned.clone());
-    assert(try std.ffi.c.BorrowedWideString.from_units_with_nul(&[core.ffi.c.WideChar(0)]) < wide_borrowed);
+    assert(try std.ffi.c.BorrowedWideString.from_units_with_nul(&[core.ffi.c.WideChar(0)][..]) < wide_borrowed);
 
     return Ok(unit);
 }
@@ -145,7 +148,10 @@ trusted func c_strings_reject_invalid_contents() -> Result<unit, std.ffi.c.Strin
     );
 
     let invalid_utf8: bytes = b"\xFF\0";
-    let encoded: std.ffi.c.BorrowedNarrowString = try std.ffi.c.BorrowedNarrowString.from_bytes_with_nul(&invalid_utf8[..]);
+
+    let encoded: std.ffi.c.BorrowedNarrowString = try std.ffi.c.BorrowedNarrowString.from_bytes_with_nul(
+        &invalid_utf8[..]
+    );
 
     assert(
         std.testing.assert_error<string, std.ffi.c.StringError>(encoded.to_string()) matches

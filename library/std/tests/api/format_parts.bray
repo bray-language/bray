@@ -140,6 +140,8 @@ func plain_values_of_the_library_show_their_names()
 {
     assert_text(&std.atomic.LoadOrder.Acquire, "Acquire");
     assert_text(&std.collection.Bound<u32>.Included(&5), "Included(5)");
+    assert(std.collection.Bound<u32>.Included(&5) == std.collection.Bound<u32>.Included(&5));
+    assert(std.collection.Bound<u32>.Included(&5) != std.collection.Bound<u32>.Excluded(&5));
 }
 
 func name_of<T>(pos value: &T, at: u32) -> string?

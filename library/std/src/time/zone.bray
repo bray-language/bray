@@ -179,7 +179,10 @@ struct ZonedDateTime
     }
 
     /// Adds the years and months, and then the days, to the local date. Returns none when there is no such date.
-    func checked_add(pos period: CalendarPeriod, adjustment: DateAdjustment = DateAdjustment.Reject) -> LocalTimeResolution?
+    func checked_add(
+        pos period: CalendarPeriod,
+        adjustment: DateAdjustment = DateAdjustment.Reject
+    ) -> LocalTimeResolution?
     {
         if let ?local = self.local_time.checked_add(period, adjustment = adjustment)
         {

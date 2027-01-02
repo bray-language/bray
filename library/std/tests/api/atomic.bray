@@ -40,7 +40,7 @@ func the_order_of_an_operation_works_as_a_key()
         [(std.atomic.LoadOrder.Acquire, "acquire"), (std.atomic.LoadOrder.Relaxed, "relaxed")]
     );
 
-    assert(orders.get(&std.atomic.LoadOrder.Acquire) matches ?text && text.* == "acquire");
+    std.testing.assert_equal(orders.get(&std.atomic.LoadOrder.Acquire, default = &""), &"acquire");
     assert(orders.get(&std.atomic.LoadOrder.SequentiallyConsistent) matches none);
 }
 
