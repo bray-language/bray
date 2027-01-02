@@ -2,7 +2,6 @@
 trusted module bray.runtime.bootstrap.tests.execution;
 
 using internal bray.runtime.bootstrap.tests.task_cell;
-using internal bray_runtime_bootstrap.bray.runtime.bootstrap.execution;
 using internal bray_runtime_bootstrap.bray.runtime.bootstrap.task;
 
 // The last reference to a task ends the execution, whose memory the cell of the task is part of.

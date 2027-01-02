@@ -153,7 +153,11 @@ trusted func a_thread_leaves_most_entries_of_another_one_in_place()
     {
         assert(destroy(RUNTIME, names[index]) == 0);
 
-        move_first(bray_runtime_bootstrap.bray.runtime.bootstrap.event.own_empty(), full);
+        // Two calls of one thread can use different shares, because the share follows from the stack address.
+        let position = bray_runtime_bootstrap.bray.runtime.bootstrap.event.take_empty();
+
+        assert(position != 0);
+        give(full, position.truncate_to<u32>());
     }
 
     let taken = bray_runtime_bootstrap.bray.runtime.bootstrap.event.take_some(full, own);
