@@ -106,6 +106,10 @@ fn without_rejected_syntax(code: &str) -> Option<Vec<Program>> {
         }
     }
 
+    for program in &mut found {
+        program.is_verbatim = false;
+    }
+
     Some(found)
 }
 
@@ -442,8 +446,8 @@ mod tests {
     }
 
     #[test]
-    fn the_declarations_of_an_example_have_a_name_and_a_body() {
-        let code = "struct Point {}\n\nfunc move_by(&point: Point);\n\nlet point = Point {};\n";
+    fn later_examples_can_use_the_declarations_that_have_a_name() {
+        let code = "struct Point {}\n\nfunc show(pos point: Point);\n\nimpl Point {}\n\nlet point = Point {};\n";
 
         let found = declarations(code)
             .into_iter()
@@ -454,7 +458,7 @@ mod tests {
             found,
             [
                 ("Point".to_owned(), "struct Point {}\n".to_owned()),
-                ("move_by".to_owned(), "func move_by(&point: Point){}\n\n".to_owned()),
+                ("show".to_owned(), "func show(pos point: Point);\n".to_owned()),
             ]
         );
     }

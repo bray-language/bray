@@ -28,12 +28,20 @@ const LEFT_OUT: [&str; 10] = [
 ];
 
 /// Errors that an unknown name causes at the places where the fragment uses it.
-const FOLLOWING: [&str; 5] = [
+const FOLLOWING: [&str; 6] = [
     "checking_binding_in_pattern_test",
     "checking_cannot_infer_expression_type",
     "checking_inapplicable_member",
     "checking_invalid_copy_contract",
     "checking_no_applicable_candidate",
+    "checking_uniterable_source",
+];
+
+/// Errors in a list of built-in declarations. No program can write these declarations, and their bodies are not shown.
+const BUILT_IN: [&str; 3] = [
+    "checking_execution_guarantee_not_proven",
+    "checking_foreign_inherent_implementation",
+    "declaration_body_required",
 ];
 
 /// Errors that come from the lines that three dots stand for, or from a body that the example doesn't show.
@@ -219,6 +227,11 @@ impl Program {
         };
 
         let lacks_lines = self.lacks_bodies || source.contains(OMISSION);
+        let lists_declarations = self.lacks_bodies
+            || diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.kind == "declaration_body_required" && diagnostic.range().start < end);
+
         let lacks_names = diagnostics.iter().any(|diagnostic| diagnostic.is_left_out(&source));
 
         let marked = source[..end]
@@ -243,14 +256,21 @@ impl Program {
             }
 
             let first = source[..range.start].matches('\n').count();
-            let last = first + source[range].matches('\n').count();
+            let last = first + source[range.clone()].matches('\n').count();
 
             let kind = diagnostic.kind.as_str();
             let follows_unknown_name = lacks_names && FOLLOWING.contains(&kind);
 
             if let Some(line) = (first..=last).find(|line| marked.contains(line)) {
-                // An unknown name doesn't show that Bray rejects the line for the reason that the example is about.
-                if kind != "binding_unresolved_name" && !follows_unknown_name {
+                // An unknown name doesn't show that Bray rejects the line for the reason that the example is about, unless
+                // the comment gives the name as the reason.
+                let shows_reason = if kind == "binding_unresolved_name" {
+                    names_reason(line_text(line), &source[range])
+                } else {
+                    !follows_unknown_name
+                };
+
+                if shows_reason {
                     rejected.insert(line);
                 }
 
@@ -267,7 +287,7 @@ impl Program {
                 continue;
             }
 
-            let is_explained = kind == "declaration_body_required"
+            let is_explained = (lists_declarations && BUILT_IN.contains(&kind))
                 || diagnostic.is_left_out(&source)
                 || follows_unknown_name
                 || (lacks_lines && OMITTED.contains(&kind))
@@ -327,6 +347,15 @@ fn with_declarations(source: &str, declarations: &BTreeMap<String, &String>) -> 
     }
 
     complete
+}
+
+/// Whether the comment of a rejected line gives `name` as the reason.
+fn names_reason(line: &str, name: &str) -> bool {
+    line.split_once(REJECTED).is_some_and(|(_, reason)| {
+        reason
+            .split(|character: char| !character.is_alphanumeric() && character != '_')
+            .any(|word| word == name)
+    })
 }
 
 fn is_library_name(path: &str) -> bool {
@@ -408,4 +437,16 @@ fn write(directory: &Path, file: &str, text: &str) -> Result<(), String> {
     fs::create_dir_all(parent).map_err(|error| xtask::workspace::io_error("create", parent, error))?;
 
     fs::write(&path, text).map_err(|error| xtask::workspace::io_error("write", &path, error))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::names_reason;
+
+    #[test]
+    fn an_unknown_name_is_the_reason_only_when_the_comment_names_it() {
+        assert!(names_reason("with(T: Copyable) // rejected: T is not a parameter", "T"));
+        assert!(!names_reason("with(T: Copyable) // rejected", "T"));
+        assert!(!names_reason("with(T: Copyable) // rejected: Text is not a trait", "T"));
+    }
 }
