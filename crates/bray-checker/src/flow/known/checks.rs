@@ -11,10 +11,11 @@ use crate::flow::dataflow::BodyLocation;
 
 impl BodyPremises<'_> {
     /// Decides the asserted checks of the body, from what is known about the body when something else needed that
-    /// already. A check that those facts don't decide may follow from what a loop keeps.
+    /// already. A check that those facts don't decide may follow from what a loop keeps, which only `with_loops` asks.
     pub(in crate::flow) fn decided_checks(
         &self,
         known: Option<&KnownFacts>,
+        with_loops: bool,
     ) -> Result<BTreeMap<MirBlockId, bool>, SemanticValueStoreError> {
         let mut decided = BTreeMap::new();
 
@@ -67,7 +68,7 @@ impl BodyPremises<'_> {
 
         let goals = remaining(&mut open, &known);
 
-        if !goals.is_empty() && self.facts.order().iter().any(|block| self.starts_loop(*block)) {
+        if with_loops && !goals.is_empty() && self.facts.order().iter().any(|block| self.starts_loop(*block)) {
             let blocks = self.facts.leading_to(open.iter().map(|(check, _)| *check));
 
             let wanted = open

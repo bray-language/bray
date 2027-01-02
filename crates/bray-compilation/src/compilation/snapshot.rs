@@ -880,6 +880,55 @@ const LINUX: bool = system() == "linux";
     }
 
     #[test]
+    fn a_development_build_keeps_the_checks_that_need_what_a_loop_keeps() {
+        // The condition of the loop proves the first addition. The second one needs that `index` never passes `limit`.
+        const COUNTED: &str = r#"module app;
+
+func counted(pos limit: u32) -> u32
+    requires(limit < 100)
+{
+    let mut index: u32 = 0;
+
+    while index < limit
+    {
+        index = index + 1;
+    }
+
+    return index + 1;
+}
+"#;
+
+        let complete = || options(ProductKind::Library, SelectedTarget::baseline());
+
+        let branches = |compilation: &Compilation| {
+            let key = crate::test_support::source_callable_body_key(compilation);
+
+            let lowered = compilation
+                .lowered_unit(key)
+                .unwrap_or_else(|error| panic!("the body must lower: {error:?}"));
+
+            crate::test_support::lowered_mir(&lowered)
+                .blocks()
+                .iter()
+                .filter(|block| matches!(block.terminator().kind(), bray_ir::MirTerminatorKind::Branch { .. }))
+                .count()
+        };
+
+        let first = Compilation::load(request([source(10, 0, COUNTED)], complete()));
+
+        // Only the condition of the loop.
+        assert_eq!(branches(&first), 1);
+
+        let development = first.updated(request([source(10, 0, COUNTED)], complete().for_development()));
+
+        assert_eq!(branches(&development), 2);
+
+        let second = development.updated(request([source(10, 0, COUNTED)], complete()));
+
+        assert_eq!(branches(&second), 1);
+    }
+
+    #[test]
     fn product_changes_invalidate_product_semantics_without_invalidating_other_inputs() {
         let previous = compilation([source(10, 0, "module app;\n")]);
 
