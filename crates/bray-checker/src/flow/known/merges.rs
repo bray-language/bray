@@ -57,13 +57,18 @@ impl BodyPremises<'_> {
             })
             .collect::<Vec<_>>();
 
+        // Each part of a goal can need something else from a merge.
+        let mut goals = goals
+            .iter()
+            .flat_map(ExecutionCondition::conjuncts)
+            .cloned()
+            .collect::<Vec<_>>();
+
         let mut bounds = if bounds {
-            self.integer_bounds(&known, &merges, goals)
+            self.integer_bounds(&known, &merges, &goals)
         } else {
             HashMap::new()
         };
-
-        let mut goals = goals.to_vec();
 
         // The results of expressions that paths meet with, which a value on a path to a later merge can be. A variable
         // keeps its own name at each merge, and what a merge keeps for it comes from the goals already.
