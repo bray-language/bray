@@ -550,6 +550,14 @@ where
                 .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnsatisfiedTypeCondition, span))
                 .with_note(DiagnosticNote::new(DiagnosticNoteKind::CallNeedsTypeCondition))
         }
+        CandidateRejection::UnequalTypes { actual, expected } => diagnostic.with_note(
+            DiagnosticNote::new(DiagnosticNoteKind::GiveRequiredType)
+                .with_arg(DiagnosticArg::actual_type(crate::diagnostic_type(request.context(), actual)?))
+                .with_arg(DiagnosticArg::expected_type(crate::diagnostic_type(
+                    request.context(),
+                    expected,
+                )?)),
+        ),
         CandidateRejection::GenericArguments(InferenceFailure::UntypedArgument) => diagnostic,
         CandidateRejection::GenericArguments(InferenceFailure::Undecided(parameter)) => {
             let span = diagnostic.primary_span().expect("a call without candidates has a span");
