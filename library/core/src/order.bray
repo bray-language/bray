@@ -1,7 +1,9 @@
 module core.order;
 
-/// Picks one of several values by their order. Each type with an order has these functions. Numbers have their own ones
-/// with the same results, which constants can use.
+/// Picks one of several values by their order. Each type with an order has these functions.
+///
+/// Numbers have their own ones with the same results. Constants can use those, because comparing two numbers is always
+/// `const`, while the `compare` of another type can do anything.
 ///
 /// Some values can't be compared with any value, not even with themselves, such as the real number NaN. Between such a
 /// value and another one, `min` and `max` return the one that can't be compared, so that it doesn't get lost.
