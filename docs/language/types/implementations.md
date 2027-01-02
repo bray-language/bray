@@ -531,7 +531,7 @@ Here `T` is inferred from the `&Vec<T>` implementation subject.
 This is rejected:
 
 ```bray
-impl BadCloneBuffer = Buffer<i32>(Cloneable)
+impl BadCloneBuffer = Buffer<i32>(Cloneable) // rejected
     with(T: Cloneable)
 {
     ...
@@ -1190,7 +1190,7 @@ impl BufferCloneItemsReader = Buffer<T>(Reader<Items>)
     ...
 }
 
-impl BufferCopyItemsReader = Buffer<T>(Reader<Items>)
+impl BufferCopyItemsReader = Buffer<T>(Reader<Items>) // rejected
     with(T: Copyable)
 {
     ...
@@ -1521,7 +1521,7 @@ These implementations have the same exact coherence key and are rejected:
 
 ```bray
 impl BufferBytesReader = Buffer(Reader<Bytes>)
-impl BufferOtherBytesReader = Buffer(Reader<Bytes>)
+impl BufferOtherBytesReader = Buffer(Reader<Bytes>) // rejected
 ```
 
 The implementing subject is also part of the exact coherence key.
@@ -1538,7 +1538,7 @@ These implementations have the same exact coherence key and are rejected:
 
 ```bray
 impl VecReadIterable = &Vec<T>(Iterable)
-impl VecOtherReadIterable = &Vec<T>(Iterable)
+impl VecOtherReadIterable = &Vec<T>(Iterable) // rejected
 ```
 
 An implementation overload family groups multiple exact coherence keys that share an implementing subject and trait

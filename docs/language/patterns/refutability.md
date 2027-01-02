@@ -44,21 +44,25 @@ Irrefutable patterns are also valid in these contexts, subject to the prohibitio
 
 ## Refutable binding example
 
-Example: these are alternative body fragments with a `value: bool` parameter.
-
-A local binding with a literal pattern is rejected:
+Example: a local binding with a literal pattern is rejected:
 
 ```bray
-let true = value;
+func bind(pos value: bool)
+{
+    let true = value; // rejected
+}
 ```
 
 A conditional binding accepts the same pattern:
 
 ```bray
-if let true = value {}
+func test(pos value: bool)
+{
+    if let true = value {}
+}
 ```
 
-The second fragment executes its body only for `true`. A false value follows the ordinary false path.
+The second function executes the body of `if` only for `true`. A false value follows the ordinary false path.
 [Local bindings](../expressions/local-binding-declarations-inside-block-expressions.md) require an irrefutable pattern,
 while [conditional bindings](../expressions/conditional-expressions.md) define a failed-match path.
 

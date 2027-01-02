@@ -363,6 +363,21 @@ borrow. The callable then can't store a borrow there that was already inside ano
 borrow inside the value leads to that storage. It can still store one that is inside a value which it takes by value.
 
 ```bray
+struct Holder<Item>
+{
+    item: Item;
+}
+
+struct Shelf
+{
+    item: core.memory.Guarded<(&u32)?>;
+
+    func put(pos item: &u32)
+    {
+        ...
+    }
+}
+
 trait Keep<Item>
 {
     func keep(pos item: Item);
@@ -379,7 +394,7 @@ impl Shelf(Keep<&u32>)
 
     func keep_from(pos holder: &mut Holder<&u32>)
     {
-        self.put(holder.item);
+        self.put(holder.item); // rejected
     }
 }
 ```

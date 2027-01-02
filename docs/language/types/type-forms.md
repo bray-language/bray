@@ -612,11 +612,11 @@ box[S] view TraitApplication
 This is rejected:
 
 ```bray
-let sink: view Sink = file_sink;
+let sink: view Sink = file_sink; // rejected
 
 struct Logger
 {
-    sink: view Sink;
+    sink: view Sink; // rejected
 }
 ```
 

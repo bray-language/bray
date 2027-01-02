@@ -279,7 +279,7 @@ func runtime_identity(pos value: bool) -> bool
 This predicate declaration is rejected because its call selects a function without a `const` contract:
 
 ```bray
-predicate unchanged(value: bool) = runtime_identity(value);
+predicate unchanged(value: bool) = runtime_identity(value); // rejected
 ```
 
 Adding `const` before `func` in the function declaration makes the same predicate call valid. The body is eligible

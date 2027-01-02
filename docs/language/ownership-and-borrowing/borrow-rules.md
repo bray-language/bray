@@ -138,7 +138,7 @@ use_both(&mut pair.left, second = &mut pair.right);
 This call is rejected because both exclusive borrows reach the same field and must be live during the call:
 
 ```bray
-use_both(&mut pair.left, second = &mut pair.left);
+use_both(&mut pair.left, second = &mut pair.left); // rejected
 ```
 
 Distinct argument positions do not make storage disjoint. The

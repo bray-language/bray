@@ -139,7 +139,7 @@ func accept_address(pos address: DataPointer<FILE>) {}
 This independent function is rejected:
 
 ```bray
-func accept_value(pos value: FILE) {}
+func accept_value(pos value: FILE) {} // rejected
 ```
 
 The pointer has its own complete representation. Passing `FILE` by value would require a complete stored value.

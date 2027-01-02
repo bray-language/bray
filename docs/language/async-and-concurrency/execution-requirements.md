@@ -101,9 +101,12 @@ async func show(pos message: string)
 In a task that can run on any thread, constructing `pending` is valid, but the direct await is rejected:
 
 ```bray
-let pending = show(message);
+async func greet(pos message: string)
+{
+    let pending = show(message);
 
-await pending;
+    await pending; // rejected
+}
 ```
 
 Starting the computation is accepted. The child runs on the main thread, and the parent waits for its outcome:

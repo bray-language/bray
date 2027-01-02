@@ -78,7 +78,7 @@ Trusted obligations must propagate through:
 A callable with trusted caller obligations cannot be used where an ordinary callable is expected.
 
 ```bray
-let f: func(pos buffer: &Buffer, index: usize) -> u8 = get_unchecked;
+let f: func(pos buffer: &Buffer, index: usize) -> u8 = get_unchecked; // rejected
 ```
 
 This is rejected when `get_unchecked` has trusted caller obligations.

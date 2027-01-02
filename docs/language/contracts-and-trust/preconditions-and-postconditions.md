@@ -107,11 +107,13 @@ func positive(pos value: i32) -> i32
 }
 ```
 
-In a runtime body whose `input: i32` parameter has no established sign, this call is rejected, because nothing
-establishes `input > 0`:
+This call is rejected, because nothing establishes `input > 0`:
 
 ```bray
-let checked = positive(input);
+func read(pos input: i32) -> i32
+{
+    return positive(input); // rejected
+}
 ```
 
 The caller can establish the condition first. After a successful assertion, the requirement holds at the call:

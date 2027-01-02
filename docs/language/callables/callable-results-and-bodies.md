@@ -83,7 +83,7 @@ A `return` or an expression with no normal continuation prevents fallthrough on 
 Example: this function is rejected because the false path reaches the end without returning an `i32`:
 
 ```bray
-func missing(pos condition: bool) -> i32
+func missing(pos condition: bool) -> i32 // rejected
 {
     if condition
     {

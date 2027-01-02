@@ -113,7 +113,7 @@ This function is rejected. The addition can panic while `span.start` is greater 
 func move_to(pos span: &mut Span, start: u32, length: u32)
 {
     span.start = start;
-    span.end = start + length;
+    span.end = start + length; // rejected
 }
 ```
 
