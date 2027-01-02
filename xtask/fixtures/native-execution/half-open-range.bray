@@ -17,12 +17,12 @@ const func sum_twice() -> i32
 
     for value in &range
     {
-        sum += value;
+        sum = sum.saturating_add(value);
     }
 
     for value in range
     {
-        sum += value;
+        sum = sum.saturating_add(value);
     }
 
     return sum;
