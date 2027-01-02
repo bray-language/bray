@@ -29,6 +29,8 @@ pub(super) struct Parser {
     /// Whether the nesting limit had a part in what the parser has read since this was last cleared.
     met_syntax_nesting_limit: bool,
     lists: ListDecisions,
+    /// Whether a field or a union case of the current body ended with a comma.
+    pub(super) members_end_with_comma: bool,
     /// Where an expression ended because it would chain operators such as `<` that can't be chained.
     chained_operator: Option<TextSize>,
 }
@@ -75,6 +77,7 @@ impl Parser {
             syntax_nesting_limit_reported: false,
             met_syntax_nesting_limit: false,
             lists: ListDecisions::default(),
+            members_end_with_comma: false,
             chained_operator: None,
         }
     }
@@ -134,6 +137,7 @@ impl Parser {
             syntax_nesting_limit_reported: self.syntax_nesting_limit_reported,
             met_syntax_nesting_limit: false,
             lists: std::mem::take(&mut self.lists),
+            members_end_with_comma: self.members_end_with_comma,
             chained_operator: self.chained_operator,
         }
     }

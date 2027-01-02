@@ -1,6 +1,6 @@
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticSourceEdit,
-    DiagnosticSuggestion, DiagnosticSuggestionKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
+    DiagnosticNoteKind, DiagnosticSourceEdit, DiagnosticSuggestion, DiagnosticSuggestionKind, SeverityKind,
 };
 use bray_source::{SourceSnapshot, SourceSpan, TextRange};
 use bray_syntax::{SyntaxKind, SyntaxToken};
@@ -123,6 +123,27 @@ pub(crate) fn unknown_directive(snapshot: &SourceSnapshot, marker: &SyntaxToken,
             bray_diagnostics::DiagnosticSnippet::from_source(snapshot, range),
         ))
         .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnknownDirective, span))
+}
+
+/// Returns the error for a form of another language at `range`, where `note` says what Bray writes.
+pub(crate) fn foreign_form(snapshot: &SourceSnapshot, range: TextRange, note: DiagnosticNote) -> Diagnostic {
+    let span = SourceSpan::from_text(snapshot.source_id(), range);
+
+    diagnostic(span, DiagnosticKind::SyntaxForeignForm)
+        .with_arg(DiagnosticArg::spelling(
+            bray_diagnostics::DiagnosticArgName::ReferencedName,
+            bray_diagnostics::DiagnosticSnippet::from_source(snapshot, range),
+        ))
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ForeignForm, span))
+        .with_note(note)
+}
+
+/// Returns the error for a token of another language at `range` where Bray writes a token of this kind.
+pub(crate) fn foreign_token(snapshot: &SourceSnapshot, range: TextRange, kind: SyntaxKind) -> Diagnostic {
+    let note = DiagnosticNote::new(DiagnosticNoteKind::BraySpelling)
+        .with_arg(DiagnosticArg::declaration_name(bray_diagnostics::DiagnosticName::keyword(kind)));
+
+    foreign_form(snapshot, range, note)
 }
 
 fn diagnostic(span: SourceSpan, kind: DiagnosticKind) -> Diagnostic {

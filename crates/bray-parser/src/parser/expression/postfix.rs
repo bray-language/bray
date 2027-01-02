@@ -32,6 +32,14 @@ impl Parser {
                 break;
             }
 
+            let (operand, ends) = self.recover_foreign_suffix(expression, at_boundary);
+
+            expression = operand;
+
+            if ends || at_boundary(self) {
+                break;
+            }
+
             let Some(operation) = postfix_operation_start(self.peek().kind()) else {
                 break;
             };

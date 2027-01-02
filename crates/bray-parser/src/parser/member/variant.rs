@@ -80,7 +80,7 @@ impl Parser {
         }
 
         self.recover_until_union_variant_declaration_end(&mut builder);
-        builder.push_semicolon_token(self.expect(SyntaxKind::SemicolonToken));
+        builder.push_semicolon_token(self.expect_member_end());
 
         builder.build()
     }
@@ -196,6 +196,7 @@ impl Parser {
     fn recover_until_union_variant_declaration_end(&mut self, builder: &mut UnionVariantDeclarationSyntaxBuilder) {
         let recovery_set = RecoverySet::new(&[
             SyntaxKind::SemicolonToken,
+            SyntaxKind::CommaToken,
             SyntaxKind::CloseBraceToken,
             SyntaxKind::EndOfFileToken,
         ])

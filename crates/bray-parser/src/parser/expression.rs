@@ -3,6 +3,7 @@ mod boundary;
 mod control;
 mod effect;
 mod flow;
+mod foreign;
 mod generator;
 mod grammar;
 mod lambda;

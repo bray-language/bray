@@ -39,7 +39,7 @@ impl Parser {
         }
 
         self.recover_until_struct_field_declaration_end(&mut builder);
-        builder.push_semicolon_token(self.expect(SyntaxKind::SemicolonToken));
+        builder.push_semicolon_token(self.expect_member_end());
 
         builder.build()
     }
@@ -65,6 +65,7 @@ impl Parser {
 
     fn at_struct_field_declaration_end(&mut self) -> bool {
         self.at(SyntaxKind::SemicolonToken)
+            || self.at(SyntaxKind::CommaToken)
             || self.at(SyntaxKind::CloseBraceToken)
             || self.at(SyntaxKind::EndOfFileToken)
             || self.at_probable_struct_field_start()

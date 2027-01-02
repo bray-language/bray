@@ -97,9 +97,13 @@ impl Parser {
         builder: &mut Builder,
         mut parse_item: impl FnMut(&mut Parser, &mut Builder),
     ) {
+        let outer = std::mem::take(&mut self.members_end_with_comma);
+
         while !self.at(SyntaxKind::CloseBraceToken) && !self.at(SyntaxKind::EndOfFileToken) {
             parse_item(self, builder);
         }
+
+        self.members_end_with_comma = outer;
     }
 
     pub(in crate::parser) fn parse_struct_body_item(&mut self, builder: &mut impl StructBodyItemSyntaxSink) {

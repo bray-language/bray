@@ -4,7 +4,6 @@ use bray_syntax::{
     SyntaxToken,
 };
 
-use crate::diagnostic::expected_operator;
 use crate::parser::separated::{SeparatedListSpec, SeparatedListSyntaxSink, separated_list_recovery_kinds};
 use crate::parser::state::Parser;
 
@@ -186,17 +185,9 @@ impl Parser {
         let mut at_boundary = Parser::at_struct_field_initializer_boundary;
 
         let expression = if self.at(SyntaxKind::ColonToken) {
-            // Other languages write a colon before the value.
-            let source = self.syntax_source();
-            let actual = self.peek();
-            let start = actual.start();
+            builder.push_equals_token(self.take_foreign_token(SyntaxKind::EqualsToken));
 
-            self.record_syntax_diagnostic(expected_operator(&source, SyntaxKind::EqualsToken, actual));
-            builder.push_equals_token(SyntaxToken::missing(SyntaxKind::EqualsToken, start));
-
-            let primary = self.skipped_primary_expression(&mut at_boundary);
-
-            self.primary_to_expression(primary)
+            self.parse_expression_until(&mut at_boundary)
         } else {
             let equals_token = self.expect(SyntaxKind::EqualsToken);
             let equals_missing = equals_token.is_missing();
@@ -248,12 +239,7 @@ mod tests {
 
     #[test]
     fn a_field_without_an_equals_sign_gives_one_error() {
-        for body in [
-            "{ first }",
-            "{ first, second = 2 }",
-            "{ first: 1, second = 2 }",
-            "{ first 1 }",
-        ] {
+        for body in ["{ first }", "{ first, second = 2 }", "{ first 1 }"] {
             let sources = source_store([body]);
             let mut parser = Parser::new(source(&sources, 0));
 

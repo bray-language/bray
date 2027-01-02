@@ -157,6 +157,10 @@ where
                     access
                 }
             }
+            // A name that no union case has can't be resolved, and has an error for that.
+            BoundExpression::UnqualifiedVariant(_) if self.selections.expression(id).is_none() => {
+                self.recovery_access(id)
+            }
             BoundExpression::Call(call) => self.plan_call(
                 id,
                 call.callee(),

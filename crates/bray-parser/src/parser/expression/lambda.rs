@@ -28,7 +28,7 @@ impl Parser {
         builder.push_lambda_keyword(self.expect(SyntaxKind::LambdaKeyword));
         builder.push_parameter_list(self.parse_parameter_list());
 
-        if self.at(SyntaxKind::ArrowToken) {
+        if self.at_result_clause() {
             builder.push_callable_result_clause(self.parse_callable_result_clause());
         }
 

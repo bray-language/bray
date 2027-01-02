@@ -582,25 +582,24 @@ mod tests {
 
     #[test]
     fn adjacent_operators_split_into_the_longest_tokens() {
-        let tokens = token_stream("=== ->> +- :: ...");
+        let tokens = token_stream("==-> ->> +- : ...");
 
         assert_eq!(
             token_kinds(&*tokens),
             [
                 SyntaxKind::EqualsEqualsToken,
-                SyntaxKind::EqualsToken,
+                SyntaxKind::ArrowToken,
                 SyntaxKind::ArrowToken,
                 SyntaxKind::GreaterToken,
                 SyntaxKind::PlusToken,
                 SyntaxKind::MinusToken,
-                SyntaxKind::ColonToken,
                 SyntaxKind::ColonToken,
                 SyntaxKind::EllipsisToken,
                 SyntaxKind::EndOfFileToken,
             ]
         );
 
-        assert_eq!(token_texts(&tokens), ["==", "=", "->", ">", "+", "-", ":", ":", "...", ""]);
+        assert_eq!(token_texts(&tokens), ["==", "->", "->", ">", "+", "-", ":", "...", ""]);
     }
 
     #[test]

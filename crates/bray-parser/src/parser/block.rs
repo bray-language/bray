@@ -47,10 +47,17 @@ impl Parser {
     }
 
     pub(in crate::parser) fn missing_block_expression(&mut self) -> BlockExpressionSyntax {
+        self.report_unexpected_token(SyntaxKind::OpenBraceToken);
+
+        self.absent_block_expression()
+    }
+
+    /// Returns a missing block that an earlier error already covers.
+    pub(in crate::parser) fn absent_block_expression(&mut self) -> BlockExpressionSyntax {
         let start = self.peek().full_range().start();
         let mut builder = BlockExpressionSyntax::builder(self.syntax_source(), start);
 
-        builder.push_open_brace_token(self.expect(SyntaxKind::OpenBraceToken));
+        builder.push_open_brace_token(SyntaxToken::missing(SyntaxKind::OpenBraceToken, start));
         builder.push_close_brace_token(SyntaxToken::missing(SyntaxKind::CloseBraceToken, start));
 
         builder.build()
@@ -66,7 +73,15 @@ impl Parser {
         let start = self.peek().full_range().start();
         let mut builder = BlockItemSyntax::builder(self.syntax_source(), start);
 
-        if self.at(SyntaxKind::LetKeyword) || self.at_discard_shorthand() {
+        if self.recover_counting_loop(&mut builder) || self.recover_foreign_statement(&mut builder) {
+            return builder.build();
+        }
+
+        if self.at(SyntaxKind::LetKeyword)
+            || self.at_discard_shorthand()
+            || self.at_untyped_local()
+            || self.at_short_local()
+        {
             builder.push_local_binding_declaration(self.parse_local_binding_declaration());
         } else if self.at_constant_declaration_start() {
             builder.push_constant_declaration(self.parse_constant_declaration());
@@ -85,7 +100,16 @@ impl Parser {
         let start = self.peek().full_range().start();
         let mut builder = LocalBindingDeclarationSyntax::builder(self.syntax_source(), start);
 
-        let let_keyword = self.consume_if(SyntaxKind::LetKeyword);
+        let let_keyword = if self.at_untyped_local() {
+            let range = self.peek().range();
+
+            self.report_foreign_form(range, DiagnosticNoteKind::WriteNameBeforeType);
+
+            Some(self.consume().with_kind(SyntaxKind::LetKeyword))
+        } else {
+            self.consume_if(SyntaxKind::LetKeyword)
+        };
+
         let has_let = let_keyword.is_some();
 
         if let Some(keyword) = let_keyword {
@@ -216,6 +240,20 @@ impl Parser {
 
     fn at_discard_shorthand(&mut self) -> bool {
         self.at(SyntaxKind::UnderscoreToken) && self.lookahead(1).kind() == SyntaxKind::EqualsToken
+    }
+
+    /// Whether a variable of another language starts here, such as `int count = 0;`.
+    fn at_untyped_local(&self) -> bool {
+        self.at(SyntaxKind::IdentifierToken)
+            && self.lookahead(1).kind() == SyntaxKind::IdentifierToken
+            && self.lookahead(2).kind() == SyntaxKind::EqualsToken
+    }
+
+    /// Whether a variable such as `count := 0;` starts here.
+    fn at_short_local(&self) -> bool {
+        self.at(SyntaxKind::IdentifierToken)
+            && self.lookahead(1).kind() == SyntaxKind::EqualsToken
+            && self.lookahead(1).text() == ":="
     }
 
     fn at_following_block_declaration_start(&mut self) -> bool {
@@ -795,22 +833,20 @@ mod tests {
 
     #[test]
     fn skipped_block_text_is_reported() {
-        for source_text in [
-            "{ *target = value; }",
-            "{ = value; }",
-            "{ if ready ready {} }",
-            "{ while ready ready {} }",
+        for (source_text, kind) in [
+            ("{ *target = value; }", DiagnosticKind::SyntaxUnexpectedToken),
+            ("{ = value; }", DiagnosticKind::SyntaxUnexpectedToken),
+            ("{ if ready ready {} }", DiagnosticKind::SyntaxExpectedToken),
+            ("{ while ready ready {} }", DiagnosticKind::SyntaxExpectedToken),
+            ("{ if (ready) return 5; }", DiagnosticKind::SyntaxExpectedToken),
+            ("{ while ready count += 1; }", DiagnosticKind::SyntaxExpectedToken),
         ] {
             let sources = source_store([source_text]);
             let mut parser = Parser::new(source(&sources, 0));
 
             parser.parse_block_expression_until(&mut |parser| parser.at(SyntaxKind::EndOfFileToken));
 
-            assert_eq!(
-                diagnostic_kinds(&parser.finish()),
-                [DiagnosticKind::SyntaxUnexpectedToken],
-                "{source_text}"
-            );
+            assert_eq!(diagnostic_kinds(&parser.finish()), [kind], "{source_text}");
         }
     }
 }

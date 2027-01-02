@@ -1,3 +1,4 @@
+use bray_diagnostics::DiagnosticNoteKind;
 use bray_syntax::{
     AbsenceExpressionSyntax, AccessExpressionSyntax, ExpressionSyntax, GroupedExpressionSyntax,
     LeadingDotVariantExpressionSyntax, LiteralExpressionSyntax, PrimaryExpressionSyntax, SyntaxKind, SyntaxToken,
@@ -53,6 +54,7 @@ impl Parser {
             SyntaxKind::PanicKeyword => self.parse_panic_primary_expression(),
             SyntaxKind::BreakKeyword => self.parse_break_primary_expression(at_boundary),
             SyntaxKind::ContinueKeyword => self.parse_continue_primary_expression(),
+            SyntaxKind::PipeToken | SyntaxKind::PipePipeToken => self.parse_foreign_lambda(at_boundary),
             _ => self.parse_unknown_primary_expression(at_boundary),
         }
     }
@@ -99,6 +101,13 @@ impl Parser {
     ) -> PrimaryExpressionSyntax {
         let start = self.peek().full_range().start();
         let mut primary = PrimaryExpressionSyntax::builder(self.syntax_source(), start);
+
+        if self.peek().text() == "new" && self.lookahead(1).kind() == SyntaxKind::IdentifierToken {
+            let range = self.peek().range();
+
+            self.report_foreign_form(range, DiagnosticNoteKind::ConstructWithoutNew);
+            primary.push_skipped_tokens(Vec::from_iter(self.skip_one()));
+        }
 
         primary.push_access_expression(self.parse_access_expression(at_boundary));
 
