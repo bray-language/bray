@@ -395,6 +395,10 @@ impl<'body> BodyPremises<'body> {
 
                 Ok(vec![conditions])
             }
+            Excuse::Fits => Ok(vec![
+                self.terms
+                    .at(breach.location, |terms| self.fitting_result(breach.location, terms)),
+            ]),
             Excuse::InRange => Ok(vec![
                 self.terms.at(breach.location, |terms| self.in_range(breach.location, terms)),
             ]),
@@ -463,6 +467,29 @@ impl<'body> BodyPremises<'body> {
             .collect()
     }
 
+    /// Returns the conditions under which the exact result of the operator at a location fits the type of its operands.
+    fn fitting_result(&self, location: BodyLocation, terms: &TermsAt<'_>) -> Vec<ExecutionCondition> {
+        let BodyLocation::Operation(id) = location else {
+            panic!("only an operation applies an operator: {location:?}");
+        };
+
+        let operation = self.operation(id);
+
+        let (MirOperationKind::Binary { left: operand, .. } | MirOperationKind::Unary { operand, .. }) =
+            operation.kind()
+        else {
+            panic!("only an operator calculates a number: {operation:?}");
+        };
+
+        let mut conditions = Vec::new();
+
+        let value = terms.calculation(operation).unwrap_or_else(ExecutionCondition::unknown);
+
+        self.add_within_type(value, self.operand_type(operand), &mut conditions);
+
+        conditions
+    }
+
     /// Returns the conditions under which the operands of a location are in the range it is defined for.
     fn in_range(&self, location: BodyLocation, terms: &TermsAt<'_>) -> Vec<ExecutionCondition> {
         let mut conditions = Vec::new();
@@ -514,12 +541,13 @@ impl<'body> BodyPremises<'body> {
             return;
         };
 
-        if !is_arithmetic(*operator) {
-            return;
+        if is_arithmetic(*operator) {
+            self.add_within_type(value, self.operand_type(operand), conditions);
         }
+    }
 
-        let ty = self.operand_type(operand);
-
+    /// Adds that a number is within the range of an integer type.
+    fn add_within_type(&self, value: ExecutionCondition, ty: TypeId, conditions: &mut Vec<ExecutionCondition>) {
         let Some(range) = self.groups.types().range_of(ty).cloned() else {
             return;
         };

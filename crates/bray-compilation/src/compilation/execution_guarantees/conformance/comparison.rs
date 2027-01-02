@@ -201,7 +201,9 @@ impl Compilation {
                             source,
                             cause: bray_diagnostics::DiagnosticExecutionProofFailure::ContractMismatch,
                         },
-                        Some(bray_diagnostics::DiagnosticNoteKind::PromiseWhatTraitPromises),
+                        Some(bray_diagnostics::DiagnosticNote::new(
+                            bray_diagnostics::DiagnosticNoteKind::PromiseWhatTraitPromises,
+                        )),
                     ));
                 }
             }
