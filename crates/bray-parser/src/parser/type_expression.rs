@@ -215,6 +215,7 @@ impl Parser {
         match self.peek().kind() {
             SyntaxKind::SelfTypeKeyword => self.parse_self_type_expression(),
             SyntaxKind::UnitKeyword => self.parse_unit_type_expression(),
+            SyntaxKind::OpenParenToken if self.at_foreign_unit() => self.parse_foreign_unit_type(),
             SyntaxKind::OpenParenToken => self.parse_parenthesized_type_expression(at_boundary),
             SyntaxKind::OpenBracketToken => self.parse_bracketed_type_expression(at_boundary),
             kind if self.at_type_expression_boundary_kind(kind) || at_boundary(self) => {

@@ -24,6 +24,7 @@ pub struct CompilationOptions {
     native_link_inputs: Arc<[NativeLinkRequirement]>,
     source_root: Option<Arc<Path>>,
     is_single_use: bool,
+    is_for_development: bool,
 }
 
 impl CompilationOptions {
@@ -36,6 +37,7 @@ impl CompilationOptions {
             native_link_inputs: Arc::from([]),
             source_root: None,
             is_single_use: false,
+            is_for_development: false,
         }
     }
 
@@ -45,6 +47,16 @@ impl CompilationOptions {
     /// its results.
     pub fn for_single_use(mut self) -> Self {
         self.is_single_use = true;
+
+        self
+    }
+
+    /// Returns these options for a compilation that makes only development builds and exports no package interface.
+    ///
+    /// It leaves out analysis that costs more than such a build gains from it. Consumers of an interface can make other
+    /// builds.
+    pub fn for_development(mut self) -> Self {
+        self.is_for_development = true;
 
         self
     }
@@ -91,6 +103,10 @@ impl CompilationOptions {
 
     pub(crate) const fn is_single_use(&self) -> bool {
         self.is_single_use
+    }
+
+    pub(crate) const fn is_for_development(&self) -> bool {
+        self.is_for_development
     }
 }
 

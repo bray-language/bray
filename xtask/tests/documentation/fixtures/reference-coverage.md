@@ -100,7 +100,7 @@ When the syntax grammar changes, update this fixture and the reference examples 
 | `access-expression`                   | `expressions.md`             | `self.value`                                                |
 | `access-root-expression`              | `expressions.md`             | `self.value`                                                |
 | `internal-access-expression`          | `expressions.md`             | `internal expression_example.detail.limit`                  |
-| `grouped-access-expression`           | `expressions.md`             | `(point).x`                                                 |
+| `grouped-access-expression`           | `expressions.md`             | `(sample_point()).x`                                        |
 | `access-postfix-operation`            | `expressions.md`             | `.join`                                                     |
 | `member-access-operation`             | `expressions.md`             | `.join`                                                     |
 | `member-selector`                     | `expressions.md`             | `.join`                                                     |
@@ -122,7 +122,7 @@ When the syntax grammar changes, update this fixture and the reference examples 
 | `template-options`                    | `expressions.md`             | `: precision = 2`                                           |
 | `unit-expression`                     | `expressions.md`             | `unit`                                                      |
 | `absence-expression`                  | `expressions.md`             | `none`                                                      |
-| `grouped-expression`                  | `expressions.md`             | `(point)`                                                   |
+| `grouped-expression`                  | `expressions.md`             | `(number + 1)`                                              |
 | `leading-dot-variant-expression`      | `expressions.md`             | `.Empty`                                                    |
 | `borrow-expression`                   | `ownership-and-borrowing.md` | `&pair`                                                     |
 | `trust-boundary-expression`           | `contracts-and-trust.md`     | `trusted readable_byte(pointer)`                            |

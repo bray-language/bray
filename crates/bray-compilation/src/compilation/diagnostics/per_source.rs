@@ -23,8 +23,8 @@ pub(crate) enum SourceCheckPart {
     Declarations,
     /// What the declarations promise about their execution. It needs sources without syntax errors.
     Execution,
-    /// Variables and parameters that nothing reads.
-    UnreadVariables,
+    /// Variables that nothing reads and parentheses that change nothing.
+    UnneededCode,
 }
 
 /// The order in which a check reports what it finds. Each stage covers every source before the next one starts.
@@ -42,7 +42,7 @@ pub(in crate::compilation) enum CheckStage {
     Units,
     ExecutionOfBodies,
     ExecutionOfDeclarations,
-    UnreadVariables,
+    UnneededCode,
 }
 
 /// What the check of one source found, by stage. A stage without a report is left out.
@@ -66,7 +66,7 @@ impl Compilation {
                 let mut found = match part {
                     SourceCheckPart::Declarations => self.check_source_declarations(source, cancellation)?,
                     SourceCheckPart::Execution => self.check_source_execution(source, cancellation)?,
-                    SourceCheckPart::UnreadVariables => self.check_unread_variables(source, cancellation)?,
+                    SourceCheckPart::UnneededCode => self.check_unneeded_code(source, cancellation)?,
                 };
 
                 found.retain(|(_, diagnostics)| !diagnostics.is_empty());
@@ -345,7 +345,7 @@ impl Compilation {
 
     /// Finds the variables that nothing reads, unless the source has an error. The name that an error is about can be the
     /// missing use of a variable.
-    fn check_unread_variables(
+    fn check_unneeded_code(
         &self,
         source: SourceId,
         cancellation: &CancellationToken,
@@ -360,9 +360,9 @@ impl Compilation {
             return Ok(Vec::new());
         }
 
-        let unread = self.unread_variable_diagnostics(source, cancellation)?;
+        let unneeded = self.unneeded_code_diagnostics(source, cancellation)?;
 
-        Ok(vec![(CheckStage::UnreadVariables, unread)])
+        Ok(vec![(CheckStage::UnneededCode, unneeded)])
     }
 
     fn source_symbols(&self, source: SourceId) -> Result<Vec<AnySymbolId>, FactQueryError> {

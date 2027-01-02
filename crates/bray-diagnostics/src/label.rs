@@ -141,6 +141,8 @@ define_diagnostic_categories! {
     CoveredOperator,
     /// A variable or parameter that nothing reads.
     UnreadVariable,
+    /// Parentheses that change nothing.
+    UnnecessaryParentheses,
     /// A store whose value nothing reads.
     UnreadStore,
     /// Label for a module export rejected during binding.
@@ -423,6 +425,7 @@ impl DiagnosticLabelKind {
             Self::ControlTransferWithoutTarget => "control_transfer_without_target",
             Self::CoveredOperator => "covered_operator",
             Self::UnreadVariable => "unread_variable",
+            Self::UnnecessaryParentheses => "unnecessary_parentheses",
             Self::UnreadStore => "unread_store",
             Self::ModuleExport => "module_export",
             Self::IncompatibleExpressionType => "incompatible_expression_type",

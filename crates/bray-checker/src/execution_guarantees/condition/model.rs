@@ -210,6 +210,8 @@ pub(in crate::execution_guarantees) struct ConditionNode {
     depth: u32,
     names_slice: bool,
     names_position: bool,
+    // Whether the condition has a part that stands for what a declaration says.
+    names_declaration: bool,
     // The cache below is a memo of the fields above. Hashing, equality and
     // ordering must never read it, because conditions are map and set keys and
     // `clippy.toml` exempts this type from `mutable_key_type` on that basis.
@@ -252,6 +254,11 @@ impl ConditionNode {
         let mut names_slice = matches!(kind, ExecutionConditionKind::Slice { .. });
         let mut names_position = matches!(kind, ExecutionConditionKind::Position(_));
 
+        let mut names_declaration = matches!(
+            kind,
+            ExecutionConditionKind::Call(..) | ExecutionConditionKind::Predicate(..) | ExecutionConditionKind::Input(_)
+        );
+
         // One pass keeps node construction to a single child iterator.
         let _ = kind.try_for_each_structural_child(&mut |child| {
             roots |= child.0.roots;
@@ -259,6 +266,7 @@ impl ConditionNode {
             depth = depth.max(child.0.depth + 1);
             names_slice |= child.0.names_slice;
             names_position |= child.0.names_position;
+            names_declaration |= child.0.names_declaration;
 
             std::ops::ControlFlow::Continue(())
         });
@@ -272,6 +280,7 @@ impl ConditionNode {
             depth,
             names_slice,
             names_position,
+            names_declaration,
             values: OnceLock::new(),
             interned: true,
         }
@@ -328,6 +337,11 @@ impl ExecutionCondition {
     /// Whether some part of the condition is a slice of a sequence.
     pub(crate) fn names_slice(&self) -> bool {
         self.0.names_slice
+    }
+
+    /// Whether some part of the condition is a call, a predicate or a named input, which a declaration can say more about.
+    pub(crate) fn names_declaration(&self) -> bool {
+        self.0.names_declaration
     }
 
     /// Whether some part of the condition is about each integer of a range, or names such an integer.

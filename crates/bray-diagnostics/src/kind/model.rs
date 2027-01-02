@@ -383,6 +383,8 @@ define_diagnostic_categories! {
     BindingLoopControlOutsideLoop,
     /// A unary operator before `trusted`, `try`, `await` or `catch` also applies to a binary operation after it.
     BindingUnaryOperatorCoversOperation,
+    /// Parentheses stand around a whole expression or a single value.
+    BindingUnnecessaryParentheses,
     /// An expression's established type is incompatible with its expected type.
     CheckingIncompatibleExpressionType,
     /// Values that need one type have different types.
@@ -1133,6 +1135,7 @@ impl DiagnosticKind {
             Self::BindingLoopControlOutsideLoop => 6033,
             Self::BindingUnaryOperatorCoversOperation => 6034,
             Self::BindingUnreadVariable => 6035,
+            Self::BindingUnnecessaryParentheses => 6040,
             Self::BindingEnclosingValueInLambda => 6036,
             Self::CheckingIncompatibleExpressionType => 7001,
             Self::CheckingDifferentValueTypes => 7184,
@@ -1620,6 +1623,7 @@ impl DiagnosticKind {
             Self::BindingYieldWithoutRegion => "binding_yield_without_region",
             Self::BindingLoopControlOutsideLoop => "binding_loop_control_outside_loop",
             Self::BindingUnaryOperatorCoversOperation => "binding_unary_operator_covers_operation",
+            Self::BindingUnnecessaryParentheses => "binding_unnecessary_parentheses",
             Self::CheckingIncompatibleExpressionType => "checking_incompatible_expression_type",
             Self::CheckingDifferentValueTypes => "checking_different_value_types",
             Self::CheckingMissingViewImplementation => "checking_missing_view_implementation",

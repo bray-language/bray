@@ -25,6 +25,9 @@ impl Parser {
             SyntaxKind::UnitKeyword => self.parse_unit_primary_expression(),
             SyntaxKind::NoneKeyword => self.parse_absence_primary_expression(),
             kind if at_access_expression_start(kind) => self.parse_access_primary_expression(at_boundary),
+            SyntaxKind::OpenParenToken if self.lookahead(1).kind() == SyntaxKind::CloseParenToken => {
+                self.parse_foreign_parentheses(at_boundary)
+            }
             SyntaxKind::OpenParenToken => self.parse_parenthesized_primary_expression(at_boundary),
             SyntaxKind::OpenBracketToken => self.parse_array_primary_expression(at_boundary),
             SyntaxKind::OpenBraceToken if self.should_parse_general_generator_expression() => {
@@ -55,6 +58,13 @@ impl Parser {
             SyntaxKind::BreakKeyword => self.parse_break_primary_expression(at_boundary),
             SyntaxKind::ContinueKeyword => self.parse_continue_primary_expression(),
             SyntaxKind::PipeToken | SyntaxKind::PipePipeToken => self.parse_foreign_lambda(at_boundary),
+            _ if self.at_foreign_dereference() => {
+                let range = self.peek().range();
+
+                self.report_foreign_form(range, DiagnosticNoteKind::ReachBorrowedValue);
+
+                self.skipped_primary(Vec::new(), at_boundary)
+            }
             _ => self.parse_unknown_primary_expression(at_boundary),
         }
     }

@@ -17,7 +17,7 @@ use super::context::{
 use super::header::Headers;
 use super::line_ending;
 use super::model::{FormatTextError, FormattedSource, SourceSyntaxErrors};
-use super::rewrite::simplify_nested_conditionals;
+use super::rewrite::rewrite;
 use super::syntax::{
     braced_body_is_empty, compact_match_arm_body_is_empty, is_close_delimiter, is_declaration_clause_keyword,
     is_documentation_comment, is_open_delimiter,
@@ -90,11 +90,7 @@ pub fn format_source_unit(
 
     let source_text = source_unit.source().text();
 
-    if configuration.is_enabled(FormatterRule::SimplifyNestedIf)
-        && let Some(rewritten) = simplify_nested_conditionals(source_unit)
-    {
-        let configuration = (*configuration).with_rule(FormatterRule::SimplifyNestedIf, false);
-
+    if let Some((rewritten, configuration)) = rewrite(source_unit, configuration) {
         let formatted = format_text(&rewritten, &configuration)
             .unwrap_or_else(|error| panic!("a formatter rewrite of valid source must stay formattable: {error:?}"));
 

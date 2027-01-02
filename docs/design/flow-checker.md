@@ -283,7 +283,8 @@ and nothing concludes anything from them.
 
 An index, a slice range, integer arithmetic and an asserted requirement can fail while the program runs. Lowering gives
 each of them a check that panics, and the flow checker then takes out the checks that it proves. A check that isn't
-decided where it stands asks what the loops of the body keep, like an obligation does. A proven check can't fail, so the
+decided where it stands asks what the loops of the body keep, like an obligation does. A development build leaves that
+last step out and keeps the check, because the search costs more than its code gains. A proven check can't fail, so the
 panic behind it needs no value back after a raw move.
 
 Which checks go only matters to code, and so does the elaborated cleanup. A compilation without a code generator, such as

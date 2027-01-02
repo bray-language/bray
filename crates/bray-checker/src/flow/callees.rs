@@ -742,6 +742,10 @@ pub(super) fn visit_calls(
     condition: &ExecutionCondition,
     visit: &mut impl FnMut(&ExecutionCondition, ConstantCallee),
 ) {
+    if !condition.names_declaration() {
+        return;
+    }
+
     visit_parts(condition, &mut |part| match part.kind() {
         ExecutionConditionKind::Call(callable, implementation, ..) => {
             let callee = match callable {

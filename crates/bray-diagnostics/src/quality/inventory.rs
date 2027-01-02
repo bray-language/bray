@@ -606,6 +606,8 @@ impl DiagnosticKind {
                         DiagnosticNoteKind::WriteNameBeforeType,
                         DiagnosticNoteKind::UseSelfWithoutParameter,
                         DiagnosticNoteKind::CallWithoutExclamationMark,
+                        DiagnosticNoteKind::PrintWithFunction,
+                        DiagnosticNoteKind::ReachBorrowedValue,
                         DiagnosticNoteKind::UnwrapNullable,
                         DiagnosticNoteKind::ConstructWithoutNew,
                         DiagnosticNoteKind::GuardPatternRange,
@@ -876,6 +878,21 @@ impl DiagnosticKind {
                     DiagnosticComponentContract::Suggestion {
                         kind: DiagnosticSuggestionKind::GroupCoveredOperation,
                         applicability: DiagnosticSuggestionApplicability::MaybeApplicable,
+                        args: &[],
+                    },
+                ],
+            ),
+            Self::BindingUnnecessaryParentheses => Self::quality_source(
+                &[],
+                &[
+                    DiagnosticComponentContract::PrimaryMessage { args: &[] },
+                    DiagnosticComponentContract::Note {
+                        kinds: &[DiagnosticNoteKind::RemoveUnnecessaryParentheses],
+                        args: &[],
+                    },
+                    DiagnosticComponentContract::Suggestion {
+                        kind: DiagnosticSuggestionKind::RemoveParentheses,
+                        applicability: DiagnosticSuggestionApplicability::MachineApplicable,
                         args: &[],
                     },
                 ],

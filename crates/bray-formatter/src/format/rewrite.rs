@@ -1,10 +1,49 @@
+use bray_parser::{ParenthesesUse, UnnecessaryParentheses, remove_parentheses, unnecessary_parentheses};
 use bray_source::TextRange;
 use bray_syntax::{
     BlockExpressionSyntax, ConditionalExpressionSyntax, ExpressionSyntax, SourceSyntaxNode, SourceUnitSyntax,
     SyntaxKind, SyntaxText, SyntaxWalkControl, SyntaxWalkEvent, syntax_node_view, walk_source_unit,
 };
 
-pub(super) fn simplify_nested_conditionals(source_unit: &SourceUnitSyntax) -> Option<String> {
+use crate::{FormatterConfiguration, FormatterRule};
+
+/// Applies the next enabled rewrite that finds something to change. Returns the changed source and the configuration
+/// that formats it.
+pub(super) fn rewrite(
+    source_unit: &SourceUnitSyntax,
+    configuration: &FormatterConfiguration,
+) -> Option<(String, FormatterConfiguration)> {
+    if let Some(rewritten) = without_parentheses(source_unit, configuration) {
+        return Some((rewritten, *configuration));
+    }
+
+    if !configuration.is_enabled(FormatterRule::SimplifyNestedIf) {
+        return None;
+    }
+
+    let rewritten = simplify_nested_conditionals(source_unit)?;
+
+    Some((rewritten, (*configuration).with_rule(FormatterRule::SimplifyNestedIf, false)))
+}
+
+/// Parentheses that go can make others unnecessary, so the result is looked at again.
+fn without_parentheses(source_unit: &SourceUnitSyntax, configuration: &FormatterConfiguration) -> Option<String> {
+    let rule = |parentheses: &UnnecessaryParentheses| match parentheses.use_of() {
+        ParenthesesUse::Nothing => FormatterRule::RemoveUnnecessaryParentheses,
+        ParenthesesUse::ShowsOrder => FormatterRule::RemoveReadabilityParentheses,
+    };
+
+    let mut removed = unnecessary_parentheses(source_unit)
+        .into_iter()
+        .filter(|parentheses| configuration.is_enabled(rule(parentheses)))
+        .peekable();
+
+    removed.peek()?;
+
+    Some(remove_parentheses(source_unit.source().text(), removed))
+}
+
+fn simplify_nested_conditionals(source_unit: &SourceUnitSyntax) -> Option<String> {
     let mut replacements = Vec::new();
 
     walk_source_unit(source_unit, |event| {

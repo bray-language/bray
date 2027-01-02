@@ -84,6 +84,8 @@ fn insert_source_inputs(inputs: &mut CompilationInputs, sources: &SourceStore, s
 fn insert_option_inputs(inputs: &mut CompilationInputs, options: &CompilationOptions) {
     inputs.insert(CompilationInputKey::ProductKind, &options.product_kind());
 
+    inputs.insert(CompilationInputKey::IsForDevelopment, &options.is_for_development());
+
     inputs.insert(CompilationInputKey::SelectedTarget, options.selected_target());
 
     inputs.insert(CompilationInputKey::NativeLinkInputs, options.native_link_inputs());
@@ -150,6 +152,13 @@ impl Compilation {
         self.record_input(CompilationInputKey::ProductKind);
 
         self.state.options.product_kind()
+    }
+
+    /// Returns whether this compilation makes only development builds.
+    pub(super) fn is_for_development(&self) -> bool {
+        self.record_input(CompilationInputKey::IsForDevelopment);
+
+        self.state.options.is_for_development()
     }
 
     /// Returns the package whose trusted code this build refuses.

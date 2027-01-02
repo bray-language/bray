@@ -34,7 +34,7 @@ let single: (i32,) = (1,);
 Parentheses around one expression without a tuple comma form an expression grouping.
 
 ```bray
-let grouped: i32 = (1 + 2);
+let grouped: i32 = (1 + 2) * 3;
 ```
 
 The unit value is spelled `unit`.

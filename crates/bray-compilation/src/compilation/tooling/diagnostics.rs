@@ -56,9 +56,9 @@ impl Compilation {
             self.evaluate_definitions_in_order(declarations, cancellation)?;
 
             let declarations = self.source_check(source_id, SourceCheckPart::Declarations, cancellation)?;
-            let unread = self.source_check(source_id, SourceCheckPart::UnreadVariables, cancellation)?;
+            let unneeded = self.source_check(source_id, SourceCheckPart::UnneededCode, cancellation)?;
 
-            let found = declarations.iter().chain(unread.iter()).map(|(_, found)| found);
+            let found = declarations.iter().chain(unneeded.iter()).map(|(_, found)| found);
 
             self.explain_unresolved_names(DiagnosticBag::merged_all(found), cancellation)
         })

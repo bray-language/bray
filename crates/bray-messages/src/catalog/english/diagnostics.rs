@@ -1955,7 +1955,7 @@ const NOTE_MATCH_PAYLOAD_FIELDS_BY_NAME: &[MessageTemplatePart] = &[MessageTempl
 )];
 
 const NOTE_MATCH_PRESENT_VALUE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "the matched value can be `none`. Write `?` before the variant to match the value when there is one, as in `?Circle(_)`",
+    "The matched value can be `none`. Write `?` before the pattern to match the value when there is one, as in `?value` or `?Circle(_)`.",
 )];
 
 const NOTE_PATTERN_TEST_MUST_NOT_BIND: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -2198,7 +2198,7 @@ const NOTE_ONLY_IMAGINARY_NUMERIC_SUFFIX: &[MessageTemplatePart] = &[MessageTemp
 )];
 
 const NOTE_CHARACTER_LITERAL_MUST_CONTAIN_ONE_SCALAR: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "character literals must contain exactly one Unicode scalar value",
+    "Single quotes hold exactly one character. Write a text in double quotes, as in `\"text\"`.",
 )];
 
 const NOTE_CHARACTER_LITERAL_NEEDS_TERMINATOR: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -2838,7 +2838,6 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::BomOnlyAllowedAtStart
         | DiagnosticNoteKind::IdentifiersMustBeAscii
         | DiagnosticNoteKind::OnlyImaginaryNumericSuffix
-        | DiagnosticNoteKind::CharacterLiteralMustContainOneScalar
         | DiagnosticNoteKind::UnicodeEscapeMustBeScalar
         | DiagnosticNoteKind::InterfaceDependencyContext
         | DiagnosticNoteKind::LinkPlanContext
@@ -3702,6 +3701,9 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplatePart::Arg(DiagnosticArgName::TokenText),
             MessageTemplatePart::Text(" applies to the result of the whole operation, not only to its left side"),
         ]),
+        DiagnosticKind::BindingUnnecessaryParentheses => {
+            MessageTemplate::new(&[MessageTemplatePart::Text("unnecessary parentheses")])
+        }
         DiagnosticKind::BindingGenericApplicationRequiresName => {
             MessageTemplate::new(BINDING_GENERIC_APPLICATION_REQUIRES_NAME)
         }
@@ -3901,6 +3903,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::ModuleDependencyRequiresUsing
         | DiagnosticNoteKind::RemoveUnusedUsing
         | DiagnosticNoteKind::DiscardUnreadVariable
+        | DiagnosticNoteKind::RemoveUnnecessaryParentheses
         | DiagnosticNoteKind::RemoveUnreadStore
         | DiagnosticNoteKind::ImportImplementation
         | DiagnosticNoteKind::StandardLibraryDependencyRequired
@@ -3946,7 +3949,10 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::WriteTypeOfName
         | DiagnosticNoteKind::UseSelfWithoutParameter
         | DiagnosticNoteKind::CallWithoutExclamationMark
+        | DiagnosticNoteKind::PrintWithFunction
         | DiagnosticNoteKind::UnwrapNullable
+        | DiagnosticNoteKind::ReachBorrowedValue
+        | DiagnosticNoteKind::WriteValueWithoutSome
         | DiagnosticNoteKind::ConstructWithoutNew
         | DiagnosticNoteKind::GuardPatternRange
         | DiagnosticNoteKind::WriteArrayType
@@ -4386,6 +4392,9 @@ const fn module_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         }
         DiagnosticNoteKind::RemoveUnusedUsing => MessageTemplate::new(NOTE_REMOVE_UNUSED_USING),
         DiagnosticNoteKind::DiscardUnreadVariable => MessageTemplate::new(NOTE_DISCARD_UNREAD_VARIABLE),
+        DiagnosticNoteKind::RemoveUnnecessaryParentheses => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "`bray fmt` removes unnecessary parentheses in the whole package",
+        )]),
         DiagnosticNoteKind::RemoveUnreadStore => MessageTemplate::new(NOTE_REMOVE_UNREAD_STORE),
         DiagnosticNoteKind::ImportImplementation => MessageTemplate::new(NOTE_IMPORT_IMPLEMENTATION),
         DiagnosticNoteKind::StandardLibraryDependencyRequired => {
@@ -4610,6 +4619,15 @@ const fn foreign_form_note_template(kind: DiagnosticNoteKind) -> MessageTemplate
         )],
         DiagnosticNoteKind::UnwrapNullable => &[MessageTemplatePart::Text(
             "Take the value out of a nullable with a pattern, as in `if let ?present = value { }`.",
+        )],
+        DiagnosticNoteKind::PrintWithFunction => &[MessageTemplatePart::Text(
+            "Print with a function of the standard library, as in `std.io.print_line(f\"{count} dogs\")`.",
+        )],
+        DiagnosticNoteKind::ReachBorrowedValue => &[MessageTemplatePart::Text(
+            "Write `.*` after a borrow to reach the value behind it, as in `count.* = 1`.",
+        )],
+        DiagnosticNoteKind::WriteValueWithoutSome => &[MessageTemplatePart::Text(
+            "A nullable holds the value itself or `none`. Write the value alone, as in `return 1;`.",
         )],
         DiagnosticNoteKind::ConstructWithoutNew => &[MessageTemplatePart::Text(
             "Leave out `new`. Write `Dog(3)` to call a constructor or `Dog { age = 3 }` to give the fields.",

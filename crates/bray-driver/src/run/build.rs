@@ -68,7 +68,7 @@ pub fn run_build_request(
     let requires_codegen = requires_codegen(&artifacts);
     let requires_generation = linked || requires_codegen;
 
-    let request = match compilation_request(options, files, export_interface) {
+    let request = match compilation_request(options, files, Some(build), export_interface) {
         Ok(request) => request,
         Err(diagnostics) => {
             let exit_code = exit_code_from_diagnostics(&diagnostics);
