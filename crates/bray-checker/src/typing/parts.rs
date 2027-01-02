@@ -21,6 +21,11 @@ pub(crate) fn check_parts_loops<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
+    // The check of the whole unit reports its errors.
+    if request.part().is_some() {
+        return None;
+    }
+
     // All these loops of one body have the same type for a part.
     let part = request
         .unit()
