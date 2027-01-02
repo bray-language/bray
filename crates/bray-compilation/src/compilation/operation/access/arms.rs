@@ -1,11 +1,15 @@
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
+use bray_checker::{CheckerUnitView, semantic_unit_context, type_is_copyable};
 use bray_symbols::{
     BorrowKind, CallableSignatureQuery, ImplementationInstanceId, ImplementationRequirementKey, ReceiverMode,
     SymbolQueryRequest, TraitApplicationId, TraitCallableMemberSymbolId, TypeData, TypeId,
 };
 
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
+use crate::compilation::checker::{CompilationCheckerContext, checker_result};
 use crate::fact::FactQueryError;
+
+use super::super::model::OperationSite;
 
 /// The type that an implementation is selected for, its trait and member, and the selection.
 pub(super) type ParticipatingMember = (
@@ -42,17 +46,28 @@ pub(super) fn would_read_the_borrow(
         && receiver_mode(context, member)? == Some(ReceiverMode::Shared))
 }
 
+/// Whether the code around an operation can copy values of a type.
+fn is_copyable(site: &OperationSite<'_, '_>, ty: TypeId) -> Result<bool, FactQueryError> {
+    let checker = CompilationCheckerContext::new(*site.binding_context);
+    let semantic_context = semantic_unit_context(site.binding_context.symbols(), site.unit);
+    let request = CheckerUnitView::new(site.unit, &semantic_context, &checker);
+
+    Ok(*checker_result(type_is_copyable(request, ty))?.value())
+}
+
 /// Keeps the members that receiver matching accepts, and those of one implementation or one trait application once.
 pub(super) fn keep_matching_arms(
-    context: &CompilationBindingContext<'_>,
+    site: &OperationSite<'_, '_>,
     candidates: &mut Vec<ParticipatingMember>,
     receiver: TypeId,
 ) -> Result<(), FactQueryError> {
+    let context = site.binding_context;
     let values = context.semantic_values();
     let mut fitting = Vec::with_capacity(candidates.len());
 
-    // A borrow lends the value it reaches. Where another implementation fits, one that needs more authority over that
-    // value doesn't participate. If none fits, all stay, so that the call can say what is wrong.
+    // A borrow lends the value it reaches, and a method that consumes that value needs a copy of it. Where another
+    // implementation fits, one that needs more authority over the value doesn't participate. If none fits, all stay, so
+    // that the call can say what is wrong.
     for candidate in candidates.iter() {
         let mode = receiver_mode(context, candidate.2)?;
 
@@ -60,7 +75,7 @@ pub(super) fn keep_matching_arms(
             Some(borrow) => match mode {
                 None | Some(ReceiverMode::Shared) => true,
                 Some(ReceiverMode::Mutable) => borrow == BorrowKind::Mutable,
-                Some(ReceiverMode::Consuming | ReceiverMode::ConsumingMutable) => false,
+                Some(ReceiverMode::Consuming | ReceiverMode::ConsumingMutable) => is_copyable(site, candidate.0)?,
             },
             None => true,
         };

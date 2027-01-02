@@ -75,7 +75,17 @@ The receiver mode requires the following authority:
 | Consuming mutable | Mutable ownership. |
 
 A consuming method also accepts a copyable value that the call may only observe, because it receives a copy of that
-value.
+value. So a call through a borrow can copy the whole value behind it:
+
+```bray
+func first_of(pos numbers: &[i32; 100]) -> i32?
+{
+    let mut copied = numbers.iterate();      // copies the array, and gives `i32`
+    let mut lent = (&numbers[..]).iterate(); // lends its elements, and gives `&i32`
+
+    ...
+}
+```
 
 These checks use the receiver's access capability. They do not prove that its storage is currently initialized, free of
 conflicting borrows, or otherwise usable. After selection, the call checks those requirements under

@@ -205,3 +205,74 @@ fn a_constant_uses_a_copy_of_the_receiver() {
         []
     );
 }
+
+#[test]
+fn a_consuming_call_through_a_borrow_uses_the_implementation_for_the_copyable_value() {
+    const TRAITS: &str = r"
+        module app;
+
+        @parts(Copyable)
+        struct Point {}
+        struct Ticket {}
+
+        trait Which { type Output; consume func which() -> Output; }
+
+        impl Point(Which) { type Output = i32; consume func which() -> i32 { return 1; } }
+        impl &Point(Which) { type Output = bool; consume func which() -> bool { return true; } }
+
+        impl Ticket(Which) { type Output = i32; consume func which() -> i32 { return 1; } }
+        impl &Ticket(Which) { type Output = bool; consume func which() -> bool { return true; } }
+
+        trait Kept { consume func least(pos other: Self) -> Self; }
+
+        impl T(Kept) with(disposable<T>()) { consume func least(pos other: T) -> T { return other; } }
+    ";
+
+    for function in [
+        "func run(pos value: &Point) -> i32 { return value.which(); }",
+        "func run(pos value: &mut Point) -> i32 { return value.which(); }",
+        "func run(pos value: & &Point) -> i32 { return value.which(); }",
+        "func run(pos value: &Point) -> bool { return value(Which).which(); }",
+        "func run(pos value: &Ticket) -> bool { return value.which(); }",
+        "func run(pos letter: &char) -> char { return letter.least('m'); }",
+        "func run<T>(pos value: &T, pos other: T) -> T with(T: Copyable) { return value.least(other); }",
+        "func run(pos value: &Ticket, pos other: &Ticket) -> &Ticket borrows(value, other) { return value.least(other); }",
+    ] {
+        assert_eq!(source_errors(&format!("{TRAITS}\n{function}")), [], "{function}");
+    }
+
+    let errors = source_errors(
+        r"
+        module app;
+
+        @parts(Copyable)
+        struct Point {}
+
+        trait One { consume func name() -> i32; }
+        trait Two { consume func name() -> i32; }
+
+        impl Point(One) { consume func name() -> i32 { return 1; } }
+        impl &Point(Two) { consume func name() -> i32 { return 2; } }
+
+        func run(pos point: &Point) -> i32 { return point.name(); }
+        ",
+    );
+
+    assert_eq!(
+        errors.into_iter().map(|(kind, _)| kind).collect::<Vec<_>>(),
+        [DiagnosticKind::CheckingAmbiguousCandidate]
+    );
+}
+
+#[test]
+fn a_loop_over_a_borrowed_array_lends_its_elements() {
+    for function in [
+        "func run(pos numbers: &[i32; 3]) { for number in numbers { let lent: &i32 = number; _ = lent; } }",
+        "func run(pos numbers: [i32; 3]) { for number in &numbers { let lent: &i32 = number; _ = lent; } }",
+        "func run(pos mut numbers: [i32; 3]) { for number in &mut numbers { number.* = 1; } }",
+        "func run(pos numbers: &[i32; 3]) -> i32? { let mut cursor = numbers.iterate(); return cursor.next(); }",
+        "func run(pos numbers: &[i32; 3]) -> (&i32)? { let mut cursor = (&numbers[..]).iterate(); return cursor.next(); }",
+    ] {
+        assert_eq!(source_errors(&format!("module app;\n{function}")), [], "{function}");
+    }
+}

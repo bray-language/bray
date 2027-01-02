@@ -191,7 +191,7 @@ impl Compilation {
         }
 
         if candidates.len() > 1 {
-            keep_matching_arms(binding_context, &mut candidates, subjects[0])?;
+            keep_matching_arms(site, &mut candidates, subjects[0])?;
         }
 
         if let [(subject_type, application, member, requirement, witness)] = candidates.as_slice() {
