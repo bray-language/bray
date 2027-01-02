@@ -159,7 +159,7 @@ pub fn decode_executable_template(
         let kind = decoder.operation()?;
 
         let position = match &document {
-            Some(document) if matches!(kind, MirOperationKind::PanicReport(_)) => {
+            Some(document) if kind.names_its_place() => {
                 let position = read_report_position(&mut decoder.reader)?;
 
                 // The clone shares the name of the source file.

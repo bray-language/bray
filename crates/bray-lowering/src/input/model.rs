@@ -44,6 +44,7 @@ pub struct LoweringInput<'unit> {
     restated_members: &'unit RestatedMembers,
     presents_result: bool,
     has_foreign_abi: bool,
+    tracks_caller: bool,
     native_static_templates: &'unit [bray_symbols::StaticInstanceTemplateId],
     body_checks: Option<&'unit super::requirements::BodyChecks>,
     failure_reports: &'unit super::requirements::FailureReports,
@@ -156,6 +157,7 @@ impl<'unit> LoweringInput<'unit> {
             restated_members: const { &RestatedMembers::new() },
             presents_result: false,
             has_foreign_abi: false,
+            tracks_caller: false,
             body_checks: None,
             failure_reports: &super::requirements::NO_FAILURE_REPORTS,
             operator_checks: &super::requirements::NO_OPERATOR_CHECKS,
@@ -324,6 +326,22 @@ impl<'unit> LoweringInput<'unit> {
         self.presents_result = body;
 
         self
+    }
+
+    /// States whether the panics that the body being lowered raises name the expression that calls it.
+    pub const fn with_caller_tracking(mut self, tracks_caller: bool) -> Self {
+        self.tracks_caller = tracks_caller;
+
+        self
+    }
+
+    /// Returns the place that the panics of the body being lowered name.
+    pub(crate) const fn panic_place(&self) -> bray_ir::MirPanicPlace {
+        if self.tracks_caller {
+            bray_ir::MirPanicPlace::Caller
+        } else {
+            bray_ir::MirPanicPlace::Own
+        }
     }
 
     /// Adds the members of trait refinements that calls follow.

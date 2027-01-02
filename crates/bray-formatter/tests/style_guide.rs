@@ -208,6 +208,11 @@ fn writes_each_directive_on_its_own_line_above_its_declaration() {
         "module app;\n/// Opens.\n@link(name=\"c\") @symbol(name=\"open\")\n\n@abi(c)\n\nextern func open();",
         "module app;\n\n/// Opens.\n@link(name = \"c\")\n@symbol(name = \"open\")\n@abi(c)\nextern func open();\n",
     );
+
+    assert_formats_to(
+        "module app;\n@track_caller func raise() {}\nstruct Meter\n{\n/// Reads.\n@track_caller internal func read() {}\n}\n",
+        "module app;\n\n@track_caller\nfunc raise() {}\n\nstruct Meter\n{\n    /// Reads.\n    @track_caller\n    internal func read() {}\n}\n",
+    );
 }
 
 #[test]

@@ -188,6 +188,7 @@ const fn format_english_executable_template_field(field: DiagnosticExecutableTem
         Field::TextResultType => "text operation result type",
         Field::TextOperation => "text operation kind",
         Field::PanicCause => "panic cause",
+        Field::PanicPlace => "place of a panic",
         Field::PanicSource => "panic source",
         Field::PanicSourceDocument => "name of the panic source file",
         Field::PanicSourcePosition => "panic source position",

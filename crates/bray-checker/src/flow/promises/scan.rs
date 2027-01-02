@@ -237,6 +237,7 @@ impl<'body> PromiseScan<'body> {
             MirOperationKind::Cleanup { .. }
             | MirOperationKind::SuppressReport { .. }
             | MirOperationKind::ReportPanic { .. }
+            | MirOperationKind::PlacePanic { .. }
             | MirOperationKind::AnonymousCallable(_)
             | MirOperationKind::DeclaredCallable(_)
             | MirOperationKind::Store { .. }
@@ -253,7 +254,7 @@ impl<'body> PromiseScan<'body> {
             | MirOperationKind::NumericConversion { .. }
             | MirOperationKind::NullableQuery(_)
             | MirOperationKind::PatternProjection { .. }
-            | MirOperationKind::PanicReport(_) => true,
+            | MirOperationKind::PanicReport { .. } => true,
         };
 
         (!keeps).then_some((Cause::Unproven, Excuse::Unreached))

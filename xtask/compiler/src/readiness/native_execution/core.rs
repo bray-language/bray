@@ -3,6 +3,7 @@ use std::process::{Command, Output};
 
 use bray_target::{NativeTarget, TargetOutputKind, TargetOutputName};
 
+use super::build_modes::{audit_index_checks, audit_panic_places};
 use super::built_fixture::BuiltFixture;
 use super::determinism::audit_deterministic_test_product;
 use super::fixtures::{
@@ -17,7 +18,6 @@ use super::fixtures::{
     TRAIT_REQUIREMENTS_FIXTURE, VALUE_REPLACEMENT_FIXTURE,
 };
 use super::hello::audit_standard_hello_world;
-use super::index_checks::audit_index_checks;
 use super::libraries::audit_native_libraries;
 use super::nullable::audit_nullable_state_queries;
 use super::rejection::{audit_missing_symbol_version, audit_rejections};
@@ -241,7 +241,9 @@ pub(crate) fn audit(root: &Path, target: NativeTarget) -> Result<(), String> {
 
     xtask::progress::run("Checking catastrophic termination", || audit_catastrophic_termination(native))?;
 
-    xtask::progress::run("Checking native index checks", || audit_index_checks(native))
+    xtask::progress::run("Checking native index checks", || audit_index_checks(native))?;
+
+    xtask::progress::run("Checking the places of panics", || audit_panic_places(native))
 }
 
 fn audit_memory_operations(native: NativeAuditTarget<'_>) -> Result<(), String> {

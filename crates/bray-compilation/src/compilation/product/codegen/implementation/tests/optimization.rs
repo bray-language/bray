@@ -1156,7 +1156,7 @@ fn runtime_division_by_zero_panics_instead_of_dividing() {
 
         assert!(operations().any(|operation| matches!(
             operation.kind(),
-            MirOperationKind::PanicReport(bray_ir::MirPanicCause::Assertion(_))
+            MirOperationKind::PanicReport { cause: bray_ir::MirPanicCause::Assertion(_), .. }
         )));
     }
 }

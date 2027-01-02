@@ -101,6 +101,7 @@ pub(super) fn validate_operation(
             validate_place(unit, report, block, Some(id))?;
             validate_runtime_role(unit, *runtime, RuntimeAbiRole::ReportConsumer, site)?;
         }
+        MirOperationKind::PlacePanic { report, .. } => validate_place(unit, report, block, Some(id))?,
         MirOperationKind::Borrow { place, .. } => {
             validate_place(unit, place.target_owner().as_ref().unwrap_or(place), block, Some(id))?;
         }
@@ -139,7 +140,7 @@ pub(super) fn validate_operation(
         MirOperationKind::PatternProjection { subject, .. } => {
             validate_operand(unit, subject, block, Some(id))?;
         }
-        MirOperationKind::PanicReport(cause) => match cause {
+        MirOperationKind::PanicReport { cause, .. } => match cause {
             crate::MirPanicCause::Message(message) | crate::MirPanicCause::ExplicitTestFailure(message) => {
                 validate_operand(unit, message, block, Some(id))?;
             }
@@ -229,6 +230,7 @@ fn allows_operation(block_kind: MirBlockKind, kind: &MirOperationKind) -> bool {
         | MirOperationKind::Store { .. }
         | MirOperationKind::SuppressReport { .. }
         | MirOperationKind::ReportPanic { .. }
+        | MirOperationKind::PlacePanic { .. }
         | MirOperationKind::Borrow { .. }
         | MirOperationKind::SliceLength(_)
         | MirOperationKind::TraitView { .. }
@@ -247,7 +249,7 @@ fn allows_operation(block_kind: MirBlockKind, kind: &MirOperationKind) -> bool {
         | MirOperationKind::Text(_)
         | MirOperationKind::AdmitOutgoing { .. }
         | MirOperationKind::DischargeOutgoing { .. }
-        | MirOperationKind::PanicReport(_) => true,
+        | MirOperationKind::PanicReport { .. } => true,
     }
 }
 
@@ -274,7 +276,7 @@ fn validate_operation_result(
             | MirOperationKind::NumericConversion { .. }
             | MirOperationKind::NullableQuery(_)
             | MirOperationKind::Call(_)
-            | MirOperationKind::PanicReport(_)
+            | MirOperationKind::PanicReport { .. }
             | MirOperationKind::Async(
                 MirAsyncOperation::CreateFrame { .. }
                     | MirAsyncOperation::CommitAwaitedCompletion { completion: Some(_), .. }
@@ -296,6 +298,7 @@ fn validate_operation_result(
             | MirOperationKind::Store { .. }
             | MirOperationKind::SuppressReport { .. }
             | MirOperationKind::ReportPanic { .. }
+            | MirOperationKind::PlacePanic { .. }
             | MirOperationKind::ReleaseBuffer { .. }
             | MirOperationKind::ReleaseOwnedStorage { .. }
             | MirOperationKind::Destroy { .. }

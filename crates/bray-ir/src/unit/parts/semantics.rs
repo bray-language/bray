@@ -175,6 +175,7 @@ impl<'a> PartSemantics<'a> {
             | MirOperationKind::Borrow { .. }
             | MirOperationKind::SliceLength(_)
             | MirOperationKind::ReportPanic { .. }
+            | MirOperationKind::PlacePanic { .. }
             | MirOperationKind::ReleaseBuffer { contract: None, .. }
             | MirOperationKind::ReleaseOwnedStorage { .. }
             | MirOperationKind::Destroy { .. }
@@ -187,7 +188,7 @@ impl<'a> PartSemantics<'a> {
             | MirOperationKind::NullableQuery(_)
             | MirOperationKind::PatternProjection { .. }
             | MirOperationKind::Elements(_)
-            | MirOperationKind::PanicReport(_)
+            | MirOperationKind::PanicReport { .. }
             | MirOperationKind::Async(_)
             | MirOperationKind::Host(_)
             | MirOperationKind::AnonymousCallable(_) => {}

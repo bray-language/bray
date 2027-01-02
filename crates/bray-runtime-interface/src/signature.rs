@@ -70,6 +70,12 @@ pub const NATIVE_PANIC_SOURCE_FIELDS: [RuntimeAbiType; 4] = [
     RuntimeAbiType::Pointer,
 ];
 
+/// Position of the constant of the source file in the panic report.
+pub const NATIVE_PANIC_REPORT_SOURCE_FILE: u32 = 0;
+/// Position of the place in the source file in the panic report. The lower half is the line and the upper half the column.
+pub const NATIVE_PANIC_REPORT_SOURCE_POSITION: u32 = 1;
+/// The bit of the place in the source file that says that the call of the panicking callable replaces the place.
+pub const NATIVE_PANIC_NAMES_CALLER: u64 = 1 << 63;
 /// Native panic report field holding the primary panic cause.
 pub const NATIVE_PANIC_REPORT_CAUSE: u32 = 2;
 /// Native panic report field recording whether the primary panic is present.
@@ -88,6 +94,8 @@ const _: () = {
         NATIVE_PANIC_REPORT_FIELDS[index as usize]
     }
 
+    assert!(matches!(field(NATIVE_PANIC_REPORT_SOURCE_FILE), RuntimeAbiType::Usize));
+    assert!(matches!(field(NATIVE_PANIC_REPORT_SOURCE_POSITION), RuntimeAbiType::U64));
     assert!(matches!(field(NATIVE_PANIC_REPORT_CAUSE), RuntimeAbiType::U32));
     assert!(matches!(field(NATIVE_PANIC_REPORT_PRIMARY_PRESENT), RuntimeAbiType::U32));
     assert!(matches!(field(NATIVE_PANIC_REPORT_PROVIDER_CALLBACKS), RuntimeAbiType::Pointer));

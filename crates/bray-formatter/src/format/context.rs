@@ -216,6 +216,7 @@ pub(super) fn is_directive(kind: SyntaxKind) -> bool {
             | SyntaxKind::PartsDirective
             | SyntaxKind::TagDirective
             | SyntaxKind::ThreadLocalDirective
+            | SyntaxKind::TrackCallerDirective
     )
 }
 

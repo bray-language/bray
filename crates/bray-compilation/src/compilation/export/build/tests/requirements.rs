@@ -35,9 +35,9 @@ fn imported_asserted_requirements_keep_their_message() {
     let reported = crate::test_support::lowered_mir(&result).operations().iter().any(|operation| {
         matches!(
             operation.kind(),
-            bray_ir::MirOperationKind::PanicReport(bray_ir::MirPanicCause::Assertion(Some(
+            bray_ir::MirOperationKind::PanicReport { cause: bray_ir::MirPanicCause::Assertion(Some(
                 bray_ir::MirOperand::Constant { value, .. }
-            ))) if values.constant_value_data(*value).kind() == &bray_symbols::ConstantValueKind::string("positive")
+            )), .. } if values.constant_value_data(*value).kind() == &bray_symbols::ConstantValueKind::string("positive")
         )
     });
 
@@ -81,9 +81,10 @@ fn imported_asserted_requirements_without_a_message_name_their_condition() {
         .operations()
         .iter()
         .filter_map(|operation| match operation.kind() {
-            bray_ir::MirOperationKind::PanicReport(bray_ir::MirPanicCause::Assertion(Some(
-                bray_ir::MirOperand::Constant { value, .. },
-            ))) => Some(values.constant_value_data(*value).kind().clone()),
+            bray_ir::MirOperationKind::PanicReport {
+                cause: bray_ir::MirPanicCause::Assertion(Some(bray_ir::MirOperand::Constant { value, .. })),
+                ..
+            } => Some(values.constant_value_data(*value).kind().clone()),
             _ => None,
         })
         .collect::<Vec<_>>();

@@ -48,7 +48,7 @@ impl Compilation {
                 };
 
                 let source = match data.source() {
-                    MirSourceAnchor::Source(origin) if matches!(data.kind(), MirOperationKind::PanicReport(_)) => {
+                    MirSourceAnchor::Source(origin) if data.kind().names_its_place() => {
                         Some(self.anchor_position(origin.source_anchor()))
                     }
                     _ => None,

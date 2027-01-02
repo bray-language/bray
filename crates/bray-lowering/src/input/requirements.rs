@@ -40,6 +40,7 @@ pub struct InvokedDeclaration {
     behaviors: Arc<CallablePhaseBehaviors>,
     clauses: Arc<[ClauseCheck]>,
     receiver: Option<ReceiverMode>,
+    tracks_caller: bool,
 }
 
 impl InvokedDeclaration {
@@ -55,7 +56,20 @@ impl InvokedDeclaration {
             behaviors,
             clauses: shared_slice(clauses),
             receiver,
+            tracks_caller: false,
         }
+    }
+
+    /// Returns this declaration with or without the `@track_caller` directive.
+    pub const fn with_caller_tracking(mut self, tracks_caller: bool) -> Self {
+        self.tracks_caller = tracks_caller;
+
+        self
+    }
+
+    /// Returns whether the panics that the callable raises name the expression that calls it.
+    pub(crate) const fn tracks_caller(&self) -> bool {
+        self.tracks_caller
     }
 
     /// Returns whether the callable is `const`.

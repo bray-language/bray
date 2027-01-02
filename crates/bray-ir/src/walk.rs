@@ -139,6 +139,7 @@ impl MirOperationKind {
             Self::Borrow { place, .. }
             | Self::SliceLength(place)
             | Self::ReportPanic { report: place, .. }
+            | Self::PlacePanic { report: place, .. }
             | Self::ReleaseBuffer { place, .. }
             | Self::ReleaseOwnedStorage { place, .. }
             | Self::Destroy { place, .. }
@@ -180,7 +181,7 @@ impl MirOperationKind {
                     visit_operand(operand, &mut visit);
                 }
             }
-            Self::PanicReport(cause) => match cause {
+            Self::PanicReport { cause, .. } => match cause {
                 MirPanicCause::Message(operand) | MirPanicCause::ExplicitTestFailure(operand) => {
                     visit_operand(operand, &mut visit);
                 }
@@ -370,6 +371,7 @@ pub fn for_each_operation_storage(operation: &MirOperationKind, mut visit: impl 
         | MirOperationKind::Borrow { place: destination, .. }
         | MirOperationKind::SliceLength(destination)
         | MirOperationKind::ReportPanic { report: destination, .. }
+        | MirOperationKind::PlacePanic { report: destination, .. }
         | MirOperationKind::ReleaseBuffer { place: destination, .. }
         | MirOperationKind::ReleaseOwnedStorage { place: destination, .. }
         | MirOperationKind::Destroy { place: destination, .. }
@@ -409,7 +411,7 @@ pub fn for_each_operation_storage(operation: &MirOperationKind, mut visit: impl 
         | MirOperationKind::Call(_)
         | MirOperationKind::Memory(_)
         | MirOperationKind::Text(_)
-        | MirOperationKind::PanicReport(_)
+        | MirOperationKind::PanicReport { .. }
         | MirOperationKind::Async(_)
         | MirOperationKind::Host(_)
         | MirOperationKind::AnonymousCallable(_)

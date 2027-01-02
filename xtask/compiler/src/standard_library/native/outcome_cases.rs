@@ -383,7 +383,7 @@ impl OutcomeExpectation {
                 NativeOutcome::AssertionFailure { source, message },
             ) => source.file == file && message.as_deref() == Some(expected_message),
             (Self::Explicit { message: expected_message }, NativeOutcome::ExplicitFailure { source, message }) => {
-                source.is_some() && message == expected_message
+                source.as_ref().is_some_and(|source| source.file == OUTCOME_SOURCE) && message == expected_message
             }
             (
                 Self::Panic {

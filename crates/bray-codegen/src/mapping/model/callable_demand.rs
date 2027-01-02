@@ -131,7 +131,8 @@ fn operation_callable_instances(
         | MirOperationKind::PatternProjection { .. }
         | MirOperationKind::Memory(_)
         | MirOperationKind::Text(_)
-        | MirOperationKind::PanicReport(_)
+        | MirOperationKind::PanicReport { .. }
+        | MirOperationKind::PlacePanic { .. }
         | MirOperationKind::ReleaseBuffer { .. }
         | MirOperationKind::ReleaseOwnedStorage { .. }
         | MirOperationKind::Destroy { .. }

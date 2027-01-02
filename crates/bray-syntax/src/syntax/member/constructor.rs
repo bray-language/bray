@@ -122,6 +122,14 @@ define_source_syntax_node! {
         ],
         repeated_children: [
             {
+                /// Returns `@track_caller` directives in source order.
+                track_caller_directives;
+                /// Appends a `@track_caller` directive.
+                push_track_caller_directive;
+                ty: crate::TrackCallerDirectiveSyntax;
+                kind: SyntaxKind::TrackCallerDirective;
+            },
+            {
                 /// Returns `requires(...)` clauses in source order.
                 requires_clauses;
                 /// Appends a `requires(...)` clause.

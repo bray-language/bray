@@ -31,6 +31,8 @@ pub enum DirectiveKind {
     Entrypoint,
     /// Gives a static declaration one instance per exact native-thread attachment.
     ThreadLocal,
+    /// Lets the panics that a callable raises name the place that called it.
+    TrackCaller,
 }
 
 impl DirectiveKind {
@@ -47,6 +49,7 @@ impl DirectiveKind {
             SyntaxKind::SymbolDirective => Some(Self::Symbol),
             SyntaxKind::EntrypointDirective => Some(Self::Entrypoint),
             SyntaxKind::ThreadLocalDirective => Some(Self::ThreadLocal),
+            SyntaxKind::TrackCallerDirective => Some(Self::TrackCaller),
             _ => None,
         }
     }

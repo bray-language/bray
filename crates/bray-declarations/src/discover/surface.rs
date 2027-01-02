@@ -280,7 +280,7 @@ pub(super) fn declaration_surface(view: SyntaxNodeView<'_>, declaration_kind: De
 
             declaration_surface_from_parts(
                 declaration.constructor_member_modifiers().tokens(),
-                [],
+                syntax_anchors(declaration.track_caller_directives()),
                 [],
                 contract_clauses(
                     declaration.requires_clauses(),
@@ -345,7 +345,7 @@ pub(super) fn declaration_surface(view: SyntaxNodeView<'_>, declaration_kind: De
 
             declaration_surface_from_parts(
                 declaration.type_callable_member_modifiers().tokens(),
-                [],
+                syntax_anchors(declaration.track_caller_directives()),
                 [],
                 contract_clauses(
                     declaration.requires_clauses(),
@@ -527,6 +527,7 @@ fn function_directives(directives: bray_syntax::FunctionDirectivesSyntax) -> Vec
     anchors.extend(syntax_anchors(directives.link_directives()));
     anchors.extend(syntax_anchors(directives.symbol_directives()));
     anchors.extend(syntax_anchors(directives.entrypoint_directives()));
+    anchors.extend(syntax_anchors(directives.track_caller_directives()));
     anchors.extend(syntax_anchors(directives.test_directives()));
 
     sorted_anchors(anchors)

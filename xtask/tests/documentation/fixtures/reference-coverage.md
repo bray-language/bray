@@ -605,6 +605,7 @@ When the syntax grammar changes, update this fixture and the reference examples 
 | `link-directive`              | `targets-layout-abi-and-raw-memory.md` | `@link(name = "native_math", kind = static)` |
 | `symbol-directive`            | `targets-layout-abi-and-raw-memory.md` | `@symbol(name = "native_printf")`            |
 | `entrypoint-directive`        | `async-and-concurrency.md`             | `@entrypoint`                                |
+| `track-caller-directive`      | `testing.md`                           | `@track_caller`                              |
 | `directive-argument-list`     | `callables.md`                         | `(name = "native")`                          |
 | `directive-argument-sequence` | `targets-layout-abi-and-raw-memory.md` | `(c, tag = u32)`                             |
 | `directive-argument`          | `callables.md`                         | `name = "native"`                            |

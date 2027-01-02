@@ -160,7 +160,8 @@ impl Compilation {
                         Arc::new(behaviors),
                         clauses,
                         signature.value().receiver().map(|receiver| receiver.mode()),
-                    ),
+                    )
+                    .with_caller_tracking(signature.value().tracks_caller()),
                 );
             }
         }

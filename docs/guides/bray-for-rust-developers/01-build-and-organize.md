@@ -693,7 +693,7 @@ Keep the expected quantity at `3`, then run:
 bray test --product tests
 ```
 
-The test fails, as it should, and `assert_equal` shows both values: `expected 3, but found 2`. Now restore the amount to `2` and run the test again to confirm it passes again.
+The test fails, as it should, and `assert_equal` shows both values and the line of the test: `expected 3, but found 2`. Now restore the amount to `2` and run the test again to confirm it passes again.
 
 ## Next up
 

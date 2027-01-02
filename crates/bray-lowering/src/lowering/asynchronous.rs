@@ -52,7 +52,7 @@ impl Lowerer<'_> {
             &awaited.value.expect("await publishes its completion value"),
             completion,
             &[],
-            crate::lowering::expression::CallOutcome::Selected,
+            crate::lowering::expression::CallOutcome::Awaited(expression.operand()),
         )?;
 
         // Take the child's outcome before observing a new cancellation request.

@@ -45,6 +45,7 @@ syntax_kind_phrases! {
         SymbolDirective,
         EntrypointDirective,
         ThreadLocalDirective,
+        TrackCallerDirective,
         LayoutDirective,
         PartsDirective,
         TagDirective,
