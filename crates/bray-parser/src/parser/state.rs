@@ -21,7 +21,7 @@ pub(super) const MAX_SYNTAX_TREE_DEPTH: usize = 4_096;
 
 pub(super) struct Parser {
     snapshot: SourceSnapshot,
-    cursor: ParserCursor,
+    pub(super) cursor: ParserCursor,
     syntax_nesting_depth: usize,
     /// How deep the finished syntax inside the current level goes.
     syntax_tree_depth: usize,
@@ -63,6 +63,10 @@ impl Parser {
         // LexerTokenSource owns a snapshot handle, cloning shares immutable source text.
         let token_source = LexerTokenSource::new(snapshot.clone());
 
+        Self::with_tokens(snapshot, token_source)
+    }
+
+    fn with_tokens(snapshot: SourceSnapshot, token_source: LexerTokenSource) -> Self {
         Self {
             snapshot,
             cursor: ParserCursor::new(token_source),
@@ -73,6 +77,15 @@ impl Parser {
             lists: ListDecisions::default(),
             chained_operator: None,
         }
+    }
+
+    /// Returns a parser of the same source that starts at a token and knows nothing about what comes before it.
+    pub(super) fn at_token(&self, position: usize) -> Self {
+        // Every node that is being read holds the snapshot, and the parsers work at the same time.
+        let snapshot = self.snapshot.separate();
+        let tokens = self.cursor.tokens_from(snapshot.clone(), position);
+
+        Self::with_tokens(snapshot, tokens)
     }
 
     /// Ends every expression that ends here, because the next operator can't follow the last one. Without this, `return`
@@ -396,7 +409,7 @@ mod tests {
 
         assert!(built_skipped_syntax_in_scan);
 
-        let source_unit = parser.parse_source_unit();
+        let source_unit = parser.parse_source_unit(super::super::pieces::ParsedPieces::default());
         let diagnostics = parser.finish();
 
         assert_eq!(source_unit.full_text(), "module main;");

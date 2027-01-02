@@ -104,6 +104,36 @@ impl LexerTokenSource {
         self.consume_with_mode(LexerScanMode::TypePunctuation)
     }
 
+    /// Returns every token of the source, as the lexer read them first.
+    pub(crate) fn tokens(&self) -> &[SyntaxToken] {
+        &self.tokens
+    }
+
+    /// Returns the position of the next token among the tokens of the source, unless the source was read again from
+    /// inside a token.
+    pub(crate) fn position(&self) -> Option<usize> {
+        self.rescanned.is_empty().then_some(self.next)
+    }
+
+    /// Continues at the token with this position, from a position of its own.
+    pub(crate) fn skip_to(&mut self, position: usize) {
+        debug_assert!(self.rescanned.is_empty(), "the parser is between two tokens of the source");
+
+        self.next = position;
+    }
+
+    /// Returns the same tokens from a position on, for an equal snapshot and without the diagnostics of the source.
+    pub(crate) fn starting_at(&self, snapshot: SourceSnapshot, position: usize) -> Self {
+        Self {
+            snapshot,
+            // Both share the immutable tokens.
+            tokens: Arc::clone(&self.tokens),
+            next: position,
+            rescanned: Vec::new(),
+            diagnostics: DiagnosticBag::new(),
+        }
+    }
+
     fn consume_with_mode(&mut self, mode: LexerScanMode) -> SyntaxToken {
         let token = self.scan_token_at(self.current_offset(), mode);
 

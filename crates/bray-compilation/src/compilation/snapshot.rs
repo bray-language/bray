@@ -99,7 +99,7 @@ fn reuse_syntax_and_tables(previous: &CompilationState, updated: &mut Compilatio
     let profile = updated.fact_runtime.profile_session();
     let inputs = updated.fact_runtime.input_snapshot();
 
-    let (edits, edited) = edited_sources(previous, updated, profile.as_deref())
+    let (edits, edited) = edited_sources(previous, updated, &updated.fact_runtime)
         .into_iter()
         .unzip::<_, _, Vec<_>, Vec<_>>();
 

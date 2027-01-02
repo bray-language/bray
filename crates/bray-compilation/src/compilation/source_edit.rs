@@ -3,8 +3,7 @@ use bray_source::{SourceId, SourceSnapshot};
 use bray_syntax::{ChangedRegions, SyntaxTree};
 
 use super::state::{CompilationState, ParsedSource, surface_tree};
-use crate::fact::{CompilationFactKey, SourceEdit};
-use crate::profile::ProfileSession;
+use crate::fact::{CompilationFactKey, FactRuntime, SourceEdit};
 
 /// The syntax of a source whose text an update replaces.
 pub(super) struct EditedSource {
@@ -18,7 +17,7 @@ pub(super) struct EditedSource {
 pub(super) fn edited_sources(
     previous: &CompilationState,
     updated: &CompilationState,
-    profile: Option<&ProfileSession>,
+    runtime: &FactRuntime,
 ) -> Vec<(SourceEdit, EditedSource)> {
     updated
         .sources
@@ -35,7 +34,7 @@ pub(super) fn edited_sources(
 
             source.continue_regions(previous_source);
 
-            let syntax = ParsedSource::new(source, profile);
+            let syntax = ParsedSource::new(source, runtime);
             let source_unit = syntax.result().source_unit();
             let mut changed = source_unit.changed_regions(previous_syntax.result().source_unit());
 

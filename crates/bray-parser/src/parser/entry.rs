@@ -15,6 +15,7 @@ use bray_syntax::{
     UnnamedTraitImplementationDeclarationSyntax,
 };
 
+use super::pieces::{ParsedPieces, RunParts};
 use super::state::Parser;
 
 /// Syntax tree plus diagnostics for a source store.
@@ -115,15 +116,25 @@ impl SourceUnitSyntaxResult {
 
 /// Parses one source snapshot into one source-unit syntax node.
 pub fn parse_source_unit(snapshot: &SourceSnapshot) -> SourceUnitSyntaxResult {
-    let source_id = snapshot.source_id();
-
     // Parser owns a snapshot handle. Cloning shares immutable source text.
-    let mut parser = Parser::new(snapshot.clone());
+    finish_source_unit(Parser::new(snapshot.clone()), ParsedPieces::default())
+}
 
-    let source_unit = parser.parse_source_unit();
-    let diagnostics = parser.finish();
+/// Parses one source snapshot like [`parse_source_unit`], and lets `run` read the declarations of a long source on
+/// several threads.
+pub fn parse_source_unit_in_parts(snapshot: &SourceSnapshot, run: RunParts<'_>) -> SourceUnitSyntaxResult {
+    // Parser owns a snapshot handle. Cloning shares immutable source text.
+    let parser = Parser::new(snapshot.clone());
+    let pieces = ParsedPieces::read(&parser, run);
 
-    SourceUnitSyntaxResult::new(source_id, source_unit, diagnostics)
+    finish_source_unit(parser, pieces)
+}
+
+fn finish_source_unit(mut parser: Parser, pieces: ParsedPieces) -> SourceUnitSyntaxResult {
+    let source_id = parser.syntax_source().source_id();
+    let source_unit = parser.parse_source_unit(pieces);
+
+    SourceUnitSyntaxResult::new(source_id, source_unit, parser.finish())
 }
 
 /// Selects the declaration grammar used for an exact fragment snapshot.
