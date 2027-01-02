@@ -78,6 +78,7 @@ define_executable_template_fields! {
     TextResultType => "text_result_type";
     TextOperation => "text_operation";
     PanicCause => "panic_cause";
+    PanicPlace => "panic_place";
     PanicSource => "panic_source";
     PanicSourceDocument => "panic_source_document";
     PanicSourcePosition => "panic_source_position";

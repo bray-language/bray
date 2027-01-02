@@ -405,6 +405,7 @@ const fn operation_weight(operation: &MirOperationKind) -> u64 {
         | MirOperationKind::PatternProjection { .. }
         | MirOperationKind::ReleaseBuffer { .. }
         | MirOperationKind::ReleaseOwnedStorage { .. }
+        | MirOperationKind::PlacePanic { .. }
         | MirOperationKind::Destroy { .. } => 2,
         MirOperationKind::AdmitOutgoing { .. }
         | MirOperationKind::SuppressReport { .. }
@@ -413,7 +414,7 @@ const fn operation_weight(operation: &MirOperationKind) -> u64 {
         | MirOperationKind::Call(_)
         | MirOperationKind::Memory(_)
         | MirOperationKind::Text(_)
-        | MirOperationKind::PanicReport(_)
+        | MirOperationKind::PanicReport { .. }
         | MirOperationKind::Cleanup { .. } => 4,
         MirOperationKind::Async(_) | MirOperationKind::Host(_) => 8,
     }

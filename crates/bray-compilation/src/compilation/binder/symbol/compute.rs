@@ -617,6 +617,7 @@ fn bind_callable_signature(
     Ok(DiagnosticResult::new(
         signature
             .with_body(surface.has_body)
+            .with_caller_tracking(surface.tracks_caller)
             .with_invocation(invocation)
             .with_clauses(clauses),
         diagnostics,

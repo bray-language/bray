@@ -123,10 +123,10 @@ fn audit_outcome(report: &NativeTestReport, case: OutcomeCase, workspace: &Path)
 
     case.expectation.validate(case.test_identity, &test.outcome)?;
 
-    if let (OutcomeExpectation::Explicit { message }, NativeOutcome::ExplicitFailure { source: Some(source), .. }) =
+    if let (OutcomeExpectation::Explicit { .. }, NativeOutcome::ExplicitFailure { source: Some(source), .. }) =
         (case.expectation, &test.outcome)
     {
-        audit_explicit_source(workspace, case.test_identity, message, source)?;
+        audit_explicit_source(workspace, case.test_identity, source)?;
     }
 
     require_stream(case.plan_identity, &test.identity, "stdout", &test.stdout, case.stdout)?;
@@ -134,33 +134,19 @@ fn audit_outcome(report: &NativeTestReport, case: OutcomeCase, workspace: &Path)
     require_stream(case.plan_identity, &test.identity, "stderr", &test.stderr, case.stderr)
 }
 
+/// Checks that the report of an explicit failure names the call of the library in the test.
 fn audit_explicit_source(
     workspace: &Path,
     identity: &str,
-    message: &str,
     source: &crate::native_test_report::NativeSourcePosition,
 ) -> Result<(), BuildError> {
-    let literal = format!("&\"{message}\"");
-
-    let (source_path, argument) = match identity {
-        "explicit_failure" => (OUTCOME_SOURCE, literal.as_str()),
-        // These failures show values, so the library puts their messages together.
-        "assert_ok_rejects_an_error" | "assert_equal_shows_both_values" => (
-            "std/src/testing/values.bray",
-            r#"&f"{start}{first}{middle}{second}".to_string()"#,
-        ),
-        _ => ("std/src/testing/outcomes.bray", literal.as_str()),
-    };
-
-    let source_file = workspace.join(source_path);
+    let source_file = workspace.join(OUTCOME_SOURCE);
     let contents = fs::read_to_string(&source_file).map_err(|error| BuildError::read(&source_file, error))?;
 
-    let is_fail_call = is_fail_call_at(&contents, source.line, source.column, argument);
-
-    if source.file != source_path || !is_fail_call {
+    if source.file != OUTCOME_SOURCE || !is_testing_call_at(&contents, source.line, source.column, identity) {
         return Err(BuildError::conformance(
             "native outcomes",
-            format!("{identity} did not resolve to a fail call of {source_path}: {source:?}"),
+            format!("{identity} did not resolve to its call of std.testing: {source:?}"),
         ));
     }
 
@@ -187,38 +173,41 @@ fn require_catalog_separation(bytes: &[u8]) -> Result<(), BuildError> {
     Ok(())
 }
 
-/// Returns whether a `fail` call with this argument starts at a position that counts from one, including a qualified
-/// callee path such as `std.testing.`.
-fn is_fail_call_at(contents: &str, line: u32, column: u32, argument: &str) -> bool {
-    let call = (line as usize)
-        .checked_sub(1)
-        .and_then(|line| contents.lines().nth(line))
-        .zip((column as usize).checked_sub(1))
-        .and_then(|(line, column)| line.get(column..));
-
-    let Some((callee_path, _)) = call.and_then(|call| call.split_once(&format!("fail({argument})"))) else {
+/// Returns whether a call of `std.testing` in the body of a test starts at a position that counts from one.
+fn is_testing_call_at(contents: &str, line: u32, column: u32, test: &str) -> bool {
+    let (Some(line), Some(column)) = ((line as usize).checked_sub(1), (column as usize).checked_sub(1)) else {
         return false;
     };
 
-    callee_path.is_empty()
-        || callee_path.ends_with('.')
-            && callee_path
-                .chars()
-                .all(|character| character == '.' || character == '_' || character.is_alphanumeric())
+    let declaration = format!("func {test}(");
+
+    let in_test = contents
+        .lines()
+        .take(line)
+        .filter(|line| line.contains("func "))
+        .last()
+        .is_some_and(|line| line.contains(&declaration));
+
+    in_test
+        && contents
+            .lines()
+            .nth(line)
+            .and_then(|line| line.get(column..))
+            .is_some_and(|call| call.starts_with("std.testing."))
 }
 
 #[cfg(test)]
 mod tests {
     #[test]
-    fn a_fail_call_starts_at_its_name_or_at_its_qualified_path() {
-        let contents = "{\n    let _ = std.testing.fail(&\"stop\");\n}\n";
+    fn a_testing_call_starts_at_its_path_in_the_body_of_its_test() {
+        let contents = "func first()\n{\n    _ = std.testing.fail(&\"stop\");\n}\n\nfunc second()\n{\n    std.testing.fail(&\"stop\");\n}\n";
 
-        assert!(super::is_fail_call_at(contents, 2, 13, "&\"stop\""));
-        assert!(super::is_fail_call_at(contents, 2, 25, "&\"stop\""));
-        assert!(!super::is_fail_call_at(contents, 2, 5, "&\"stop\""));
-        assert!(!super::is_fail_call_at(contents, 2, 26, "&\"stop\""));
-        assert!(!super::is_fail_call_at(contents, 1, 1, "&\"stop\""));
-        assert!(!super::is_fail_call_at(contents, 2, 13, "&\"other\""));
+        assert!(super::is_testing_call_at(contents, 3, 9, "first"));
+        assert!(super::is_testing_call_at(contents, 8, 5, "second"));
+        assert!(!super::is_testing_call_at(contents, 8, 5, "first"));
+        assert!(!super::is_testing_call_at(contents, 3, 5, "first"));
+        assert!(!super::is_testing_call_at(contents, 1, 1, "first"));
+        assert!(!super::is_testing_call_at(contents, 0, 1, "first"));
     }
 
     #[test]

@@ -30,6 +30,7 @@ pub(super) struct CallableSurface {
     pub(super) group_access_paths: Vec<Vec<DiagnosticResult<AccessPathClauses>>>,
     pub(super) has_body: bool,
     pub(super) is_foreign: bool,
+    pub(super) tracks_caller: bool,
 }
 
 pub(super) fn declaration_callable_surface(
@@ -45,6 +46,7 @@ fn callable_surface(root: SyntaxNodeView<'_>, symbol: AnySymbolId) -> BindingQue
     let mut abi_directives = Vec::new();
     let mut modifiers = CallableModifierPresence::default();
     let mut has_body = false;
+    let mut tracks_caller = false;
 
     walk_direct_child_nodes(&root, |child| {
         match child.kind() {
@@ -57,8 +59,10 @@ fn callable_surface(root: SyntaxNodeView<'_>, symbol: AnySymbolId) -> BindingQue
             SyntaxKind::FunctionDirectives => {
                 if let Some(directives) = child.cast::<FunctionDirectivesSyntax>() {
                     abi_directives.extend(directives.abi_directives());
+                    tracks_caller = directives.track_caller_directives().next().is_some();
                 }
             }
+            SyntaxKind::TrackCallerDirective => tracks_caller = true,
             SyntaxKind::CallableResultClause => {
                 result = child
                     .cast::<CallableResultClauseSyntax>()
@@ -117,6 +121,7 @@ fn callable_surface(root: SyntaxNodeView<'_>, symbol: AnySymbolId) -> BindingQue
         stated_properties,
         has_body,
         is_foreign,
+        tracks_caller,
     })
 }
 

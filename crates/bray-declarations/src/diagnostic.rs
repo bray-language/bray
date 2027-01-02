@@ -849,6 +849,22 @@ mod tests {
     }
 
     #[test]
+    fn a_test_has_no_caller_that_a_panic_could_name() {
+        let sources = source_store(["module app; @test @track_caller func selected() {}"]);
+        let chunk = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(&sources, 0)));
+        let result = merge_selected_declaration_chunks([&chunk], |_| true, |_| true, None);
+
+        assert_eq!(
+            result
+                .diagnostics()
+                .iter()
+                .map(|diagnostic| diagnostic.kind())
+                .collect::<Vec<_>>(),
+            [DiagnosticKind::DeclarationIncompatibleDirectives]
+        );
+    }
+
+    #[test]
     fn positional_payload_fields_come_first() {
         let order = |fields: &str| {
             let sources = source_store([format!("module core; union Event {{ Lost({fields}); }}").as_str()]);

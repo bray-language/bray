@@ -140,6 +140,14 @@ define_source_syntax_node! {
         ],
         repeated_children: [
             {
+                /// Returns `@track_caller` directives in source order.
+                track_caller_directives;
+                /// Appends a `@track_caller` directive.
+                push_track_caller_directive;
+                ty: crate::TrackCallerDirectiveSyntax;
+                kind: SyntaxKind::TrackCallerDirective;
+            },
+            {
                 /// Returns generic parameter lists in source order.
                 generic_parameter_lists;
                 /// Appends a generic parameter list child.

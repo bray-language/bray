@@ -101,7 +101,8 @@ trusted internal func report_source(pos primary: &ReportPrimary) -> ReportSource
     {
         path = source.path,
         line = primary.source_position.truncate_to<u32>(),
-        column = (primary.source_position >> 32).truncate_to<u32>()
+        // The highest bit only says that a caller replaces the place, and no caller did.
+        column = ((primary.source_position >> 32) & 0x7FFF_FFFF).truncate_to<u32>()
     };
 }
 

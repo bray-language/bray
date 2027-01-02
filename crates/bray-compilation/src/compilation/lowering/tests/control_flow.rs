@@ -877,7 +877,7 @@ fn checked_assertion_lowers_to_explicit_failure_control() {
     assert!(mir.operations().iter().any(|operation| {
         matches!(
             operation.kind(),
-            MirOperationKind::PanicReport(MirPanicCause::Assertion(Some(_)))
+            MirOperationKind::PanicReport { cause: MirPanicCause::Assertion(Some(_)), .. }
         )
     }));
 
@@ -904,7 +904,7 @@ fn established_assertions_do_not_lower_failure_messages_or_reports() {
         assert!(
             !mir.operations()
                 .iter()
-                .any(|operation| matches!(operation.kind(), MirOperationKind::PanicReport(_))),
+                .any(|operation| matches!(operation.kind(), MirOperationKind::PanicReport { .. })),
             "{body}: {mir:#?}"
         );
     }
@@ -932,7 +932,7 @@ fn diverging_assertion_messages_leave_the_success_path_available() {
         blocks().flat_map(|block| block.operations()).any(|id| {
             matches!(
                 mir.operation(*id).expect("MIR block retains its operations").kind(),
-                MirOperationKind::PanicReport(MirPanicCause::Message(_))
+                MirOperationKind::PanicReport { cause: MirPanicCause::Message(_), .. }
             )
         }),
         "{mir:?}"

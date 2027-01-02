@@ -245,6 +245,7 @@ fn consumed_before_calls(unit: &MirUnit, start: MirBlockId, storage: MirStorageI
                     | MirOperationKind::NumericConversion { .. }
                     | MirOperationKind::SuppressReport { .. }
                     | MirOperationKind::ReportPanic { .. }
+                    | MirOperationKind::PlacePanic { .. }
             );
 
             if !pure {

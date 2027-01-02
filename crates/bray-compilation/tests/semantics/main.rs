@@ -38,6 +38,7 @@ mod callable_constants;
 mod callable_type_contracts;
 mod callable_value_clauses;
 mod callbacks;
+mod caller_places;
 mod caught_panics;
 mod chained_calls;
 mod changed_elements;

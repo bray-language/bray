@@ -97,6 +97,11 @@ impl Parser {
                 continue;
             }
 
+            if self.at_directive_kind(SyntaxKind::TrackCallerDirective) {
+                builder.push_track_caller_directive(self.parse_track_caller_directive());
+                continue;
+            }
+
             self.recover_unknown_function_directive(&mut builder);
         }
 
@@ -183,7 +188,7 @@ impl Parser {
                     DirectiveScanKind::ArgumentList
                 }
                 Some(SyntaxKind::TestDirective) => DirectiveScanKind::ArgumentList,
-                Some(SyntaxKind::EntrypointDirective) => DirectiveScanKind::Bare,
+                Some(SyntaxKind::EntrypointDirective | SyntaxKind::TrackCallerDirective) => DirectiveScanKind::Bare,
                 _ => DirectiveScanKind::Unknown,
             }
         });

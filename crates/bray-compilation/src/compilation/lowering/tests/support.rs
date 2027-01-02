@@ -73,9 +73,10 @@ pub(super) fn reported_messages(compilation: &crate::Compilation, mir: &bray_ir:
     mir.operations()
         .iter()
         .filter_map(|operation| match operation.kind() {
-            bray_ir::MirOperationKind::PanicReport(bray_ir::MirPanicCause::Assertion(Some(
-                bray_ir::MirOperand::Constant { value, .. },
-            ))) => match values.constant_value_data(*value).kind() {
+            bray_ir::MirOperationKind::PanicReport {
+                cause: bray_ir::MirPanicCause::Assertion(Some(bray_ir::MirOperand::Constant { value, .. })),
+                ..
+            } => match values.constant_value_data(*value).kind() {
                 bray_symbols::ConstantValueKind::String(message) => Some(message.to_string()),
                 kind => panic!("an assertion message is a string: {kind:?}"),
             },

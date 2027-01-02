@@ -448,7 +448,7 @@ fn forward_constructions(unit: &MirUnit, forwarded: &mut ForwardedReports) {
         for (position, operation_id) in operations.iter().enumerate() {
             let operation = unit.operation(*operation_id).expect("MIR block retains its operations");
 
-            let (MirOperationKind::PanicReport(_), Some(result)) = (operation.kind(), operation.result()) else {
+            let (MirOperationKind::PanicReport { .. }, Some(result)) = (operation.kind(), operation.result()) else {
                 continue;
             };
 

@@ -1741,9 +1741,9 @@ Type member declarations are definitions written inside a `struct` or `union` bo
 
 ```ebnf
 type-callable-member-declaration =
-    type-callable-member-modifiers "func" identifier [ generic-parameter-list ]
-    parameter-list [ callable-result-clause ] callable-contract-clauses
-    callable-body-block-expression ;
+    [ track-caller-directive ] type-callable-member-modifiers "func" identifier
+    [ generic-parameter-list ] parameter-list [ callable-result-clause ]
+    callable-contract-clauses callable-body-block-expression ;
 
 type-callable-member-modifiers =
     { type-callable-member-modifier } ;
@@ -1794,8 +1794,8 @@ Type-associated predicates use ordinary predicate declaration syntax.
 
 ```ebnf
 type-constructor-member-declaration =
-    constructor-member-modifiers "construct" [ identifier ] parameter-list
-    callable-result-clause callable-contract-clauses callable-body-block-expression ;
+    [ track-caller-directive ] constructor-member-modifiers "construct" [ identifier ]
+    parameter-list callable-result-clause callable-contract-clauses callable-body-block-expression ;
 
 constructor-member-modifiers =
     { constructor-member-modifier } ;
@@ -2298,7 +2298,8 @@ function-directive =
     | link-directive
     | symbol-directive
     | entrypoint-directive
-    | test-directive ;
+    | test-directive
+    | track-caller-directive ;
 
 link-directive =
     directive-marker "link" directive-argument-list ;
@@ -2308,6 +2309,9 @@ symbol-directive =
 
 entrypoint-directive =
     directive-marker "entrypoint" ;
+
+track-caller-directive =
+    directive-marker "track_caller" ;
 
 directive-argument-list =
     "(" [ directive-argument-sequence [ "," ] ] ")" ;

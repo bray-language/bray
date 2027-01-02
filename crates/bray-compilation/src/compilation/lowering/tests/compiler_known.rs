@@ -505,7 +505,7 @@ fn standard_testing_failure_lowers_to_structured_failure_control() {
     assert!(lowered_mir(&lowered).operations().iter().any(|operation| {
         matches!(
             operation.kind(),
-            MirOperationKind::PanicReport(MirPanicCause::ExplicitTestFailure(_))
+            MirOperationKind::PanicReport { cause: MirPanicCause::ExplicitTestFailure(_), .. }
         )
     }));
 
@@ -526,7 +526,7 @@ fn standard_testing_failure_lowers_to_structured_failure_control() {
 
     assert!(caught.operations().iter().any(|operation| matches!(
         operation.kind(),
-        MirOperationKind::PanicReport(MirPanicCause::ExplicitTestFailure(_))
+        MirOperationKind::PanicReport { cause: MirPanicCause::ExplicitTestFailure(_), .. }
     )));
 
     assert!(

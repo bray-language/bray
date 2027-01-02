@@ -1,0 +1,23 @@
+module app;
+
+@track_caller
+async func raise(pos value: i32) -> i32
+{
+    if value == 0
+    {
+        panic("raised");
+    }
+
+    return value;
+}
+
+@track_caller
+async func outer(pos value: i32) -> i32
+{
+    return (await raise(value)) + 1;
+}
+
+async func main()
+{
+    _ = await outer(0);
+}

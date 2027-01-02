@@ -52,8 +52,8 @@ pub use nullable::{MirNullableQuery, MirNullableQueryKind};
 pub use operation::{
     MirAggregate, MirAggregateKind, MirAsyncOperation, MirBinaryOperator, MirConstruction, MirConstructionInput,
     MirElementOperation, MirElements, MirHostOperation, MirMemoryOperation, MirNumericConversionKind, MirOperation,
-    MirOperationCommit, MirOperationContract, MirOperationKind, MirOutgoingOwner, MirPanicCause, MirStoreKind,
-    MirTaskTerminalState, MirTextOperation, MirTextOperationKind, MirUnaryOperator,
+    MirOperationCommit, MirOperationContract, MirOperationKind, MirOutgoingOwner, MirPanicCause, MirPanicPlace,
+    MirStoreKind, MirTaskTerminalState, MirTextOperation, MirTextOperationKind, MirUnaryOperator,
 };
 pub use predicate::{MirPredicateKey, MirPredicateReference};
 pub use reference::{

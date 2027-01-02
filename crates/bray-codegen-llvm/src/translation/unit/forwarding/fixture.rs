@@ -244,7 +244,10 @@ pub(in crate::translation::unit) fn constructed(
         .push_operation(
             block,
             source,
-            MirOperationKind::PanicReport(bray_ir::MirPanicCause::Assertion(None)),
+            MirOperationKind::PanicReport {
+                cause: bray_ir::MirPanicCause::Assertion(None),
+                place: bray_ir::MirPanicPlace::Own,
+            },
             Some(primary.ty()),
         )
         .expect("fixture operation must fit its identity space");

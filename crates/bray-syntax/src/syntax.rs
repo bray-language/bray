@@ -61,7 +61,7 @@ pub use directive::{
     LinkDirectiveSyntaxBuilder, PartsDirectiveSyntax, PartsDirectiveSyntaxBuilder, SymbolDirectiveSyntax,
     SymbolDirectiveSyntaxBuilder, TagDirectiveSyntax, TagDirectiveSyntaxBuilder, TargetDirectiveSyntax,
     TargetDirectiveSyntaxBuilder, TestDirectiveSyntax, TestDirectiveSyntaxBuilder, ThreadLocalDirectiveSyntax,
-    ThreadLocalDirectiveSyntaxBuilder,
+    ThreadLocalDirectiveSyntaxBuilder, TrackCallerDirectiveSyntax, TrackCallerDirectiveSyntaxBuilder,
 };
 pub use expression::{
     AbsenceExpressionSyntax, AbsenceExpressionSyntaxBuilder, AccessExpressionSyntax, AccessExpressionSyntaxBuilder,

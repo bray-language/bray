@@ -3,6 +3,7 @@ module std.testing;
 // Retain rejected owners until fail starts abnormal cleanup.
 
 /// Returns the error value or fails the current test when the result is successful.
+@track_caller
 func assert_error<T, E>(pos result: Result<T, E>) -> E
     when(result matches Ok(_))
     {
@@ -17,6 +18,7 @@ func assert_error<T, E>(pos result: Result<T, E>) -> E
 }
 
 /// Returns the contained value or fails the current test when the nullable value is absent.
+@track_caller
 func assert_present<T>(pos value: T?) -> T
 {
     match consume value
@@ -27,6 +29,7 @@ func assert_present<T>(pos value: T?) -> T
 }
 
 /// Fails the current test when the nullable value is present.
+@track_caller
 func assert_absent<T>(pos value: T?)
 {
     match consume value
@@ -37,6 +40,7 @@ func assert_absent<T>(pos value: T?)
 }
 
 /// Returns the completed value or fails the current test when the run panicked or was cancelled.
+@track_caller
 func assert_completed<T>(pos result: RunResult<T>) -> T
 {
     match consume result
@@ -48,6 +52,7 @@ func assert_completed<T>(pos result: RunResult<T>) -> T
 }
 
 /// Returns the panic report or fails the current test when the run completed or was cancelled.
+@track_caller
 func assert_panicked<T>(pos result: RunResult<T>) -> PanicReport
 {
     match consume result
@@ -58,6 +63,7 @@ func assert_panicked<T>(pos result: RunResult<T>) -> PanicReport
 }
 
 /// Fails the current test unless the run was cancelled.
+@track_caller
 func assert_cancelled<T>(pos result: RunResult<T>)
 {
     match consume result
@@ -68,6 +74,7 @@ func assert_cancelled<T>(pos result: RunResult<T>)
 }
 
 /// Fails the current test when the run completed successfully.
+@track_caller
 func assert_not_completed<T>(pos result: RunResult<T>)
 {
     match consume result
