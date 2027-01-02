@@ -629,6 +629,8 @@ Rust's `pub(crate)` makes a declaration accessible within its crate but inaccess
 
 An internal declaration can be accessed from another package, but only with an explicit acknowledgment of the internal path. This makes the dependency visible without pretending that the declaration is part of a stable public API. Acknowledging one path also doesn't grant access to unrelated internal declarations. Bray allows this because forcing encapsulation completely on programmers is dumb and annoying.
 
+There's one exception. A module can be declared `trusted`, which is where code goes that would be `unsafe` in Rust. Such code relies on its internal fields and functions, just as `Vec` relies on its private length. Only another trusted module can use them from outside its package. We'll meet trusted modules in [Contracts and trust](08-contracts-and-trust.md).
+
 In short, Bray lets you depend on implementation details, but insists that you admit what you're doing. The compiler isn't your manager. It won't forbid every questionable architectural decision. It will, however, make sure you can't pretend the decision happened by accident.
 
 ## Add a test

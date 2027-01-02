@@ -1,4 +1,4 @@
-internal module bray.runtime.bootstrap.numeric.quick_complex;
+trusted internal module bray.runtime.bootstrap.numeric.quick_complex;
 
 using core.memory;
 

@@ -1,5 +1,5 @@
 @target(target.platform.native_threads)
-module bray.standard_library_tests.parallel;
+trusted module bray.standard_library_tests.parallel;
 
 using std.atomic;
 using std.channel;

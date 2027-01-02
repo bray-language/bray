@@ -1,7 +1,6 @@
-internal module std.text;
+trusted internal module std.text;
 
 using core.format;
-using internal core.format;
 using internal core.string;
 
 /// Enough room for the longest text, a date and time with a year far outside the calendar and the name of a time zone.

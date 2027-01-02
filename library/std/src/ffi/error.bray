@@ -1,4 +1,4 @@
-module std.ffi;
+trusted module std.ffi;
 
 using core.format;
 using std.hash;

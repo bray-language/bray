@@ -9,8 +9,8 @@ use bray_symbols::{
     PredicateDefinitionSymbolId, SymbolGraph, SymbolKey, SymbolQueryRequest,
 };
 use bray_syntax::{
-    LambdaExpressionSyntax, SyntaxCast, SyntaxKind, SyntaxWalkControl, SyntaxWalkEvent, WithClauseSyntax,
-    walk_direct_child_nodes, walk_source_unit,
+    AccessExpressionSyntax, LambdaExpressionSyntax, SyntaxCast, SyntaxKind, SyntaxWalkControl, SyntaxWalkEvent,
+    WithClauseSyntax, walk_direct_child_nodes, walk_source_unit,
 };
 
 use super::syntax_index::{ClauseSource, SemanticSyntaxIndex};
@@ -73,6 +73,8 @@ pub(in crate::compilation) struct SourceBodies {
     units: Box<[BoundUnitKey]>,
     /// The trusted lambdas of the whole source, also of contributions that the product leaves out.
     trusted_lambdas: Box<[SyntaxAnchor]>,
+    /// The expressions of the whole source that acknowledge internal access with `internal`.
+    internal_uses: Box<[SyntaxAnchor]>,
 }
 
 impl Compilation {
@@ -130,12 +132,18 @@ impl Compilation {
         Ok(&self.source_bodies(source_id)?.trusted_lambdas)
     }
 
+    /// Returns the expressions of one source that acknowledge internal access with `internal`, in source order.
+    pub(in crate::compilation) fn internal_uses(&self, source_id: SourceId) -> Result<&[SyntaxAnchor], FactQueryError> {
+        Ok(&self.source_bodies(source_id)?.internal_uses)
+    }
+
     fn source_bodies(&self, source_id: SourceId) -> Result<&SourceBodies, FactQueryError> {
         let cell = source_cell(&self.state.source_bodies, source_id);
 
         self.evaluate_query(CompilationFactKey::SourceBodies(source_id), cell, || {
             let source = self.source_unit_syntax(source_id).expect("a loaded source has syntax");
             let mut trusted_lambdas = Vec::new();
+            let mut internal_uses = Vec::new();
             let mut has_clauses = false;
 
             walk_source_unit(source.source_unit(), |event| {
@@ -150,6 +158,12 @@ impl Compilation {
                         trusted_lambdas.push(SyntaxAnchor::from_node(&node));
                     }
 
+                    if let Some(access) = AccessExpressionSyntax::cast_from(node)
+                        && access.internal_token().is_some()
+                    {
+                        internal_uses.push(SyntaxAnchor::from_node(&node));
+                    }
+
                     has_clauses |=
                         node.kind().is_contract_clause() && SyntaxAnchor::from_node(&node).body_region().is_some();
                 }
@@ -162,6 +176,7 @@ impl Compilation {
                 return Ok(SourceBodies {
                     units: Box::default(),
                     trusted_lambdas: trusted_lambdas.into_boxed_slice(),
+                    internal_uses: internal_uses.into_boxed_slice(),
                 });
             }
 
@@ -195,6 +210,7 @@ impl Compilation {
             Ok(SourceBodies {
                 units: keys.into_boxed_slice(),
                 trusted_lambdas: trusted_lambdas.into_boxed_slice(),
+                internal_uses: internal_uses.into_boxed_slice(),
             })
         })
         .as_ref()

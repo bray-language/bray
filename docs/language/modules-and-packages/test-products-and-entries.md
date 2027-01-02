@@ -114,7 +114,8 @@ Normal trusted implementation rules apply to test functions.
 
 `@test` does not grant internal access.
 
-If a test needs internal access, it uses ordinary internal-use acknowledgement.
+If a test needs internal access, it uses ordinary internal-use acknowledgement. A test that uses the internal
+declarations of another package's trusted module belongs to a trusted module.
 
 ```bray
 using internal net.parser.details;

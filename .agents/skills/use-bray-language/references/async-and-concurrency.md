@@ -226,8 +226,8 @@ Trusted runtime declarations receive runtime or platform roles only through buil
 package identity, native symbol names, and `trusted` do not grant a role. Keep target thread storage beneath the runtime
 attachment model. The target creates, loads, stores, clears, and destroys the destructor-bearing slot. Trusted Bray owns
 attachment identities and nested entry. TLS cleanup follows dependency order and deterministic structural ties on the
-exact attachment thread. Internal-use acknowledgement changes accessibility, not ownership, witness validity or role
-authority. Bootstrap uses explicit startup backing and cannot admit cleanup through the service being formed.
+exact attachment thread. Internal-use acknowledgement grants no ownership, witness validity or role authority, and
+only a trusted module can use the runtime's internal declarations from another package. Bootstrap uses explicit startup backing and cannot admit cleanup through the service being formed.
 
 The compiler owns source facts, cleanup plans, concrete layouts and immutable descriptors. Bray owns linked runtime and
 platform policy through explicit system ABIs, with the pinned temporal provider as the exception. Resolve missing ABI

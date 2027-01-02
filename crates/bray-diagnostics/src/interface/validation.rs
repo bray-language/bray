@@ -112,6 +112,7 @@ define_interface_validation_fields! {
     RuntimeCapability => "runtime_capability", "Runtime capability tag.";
     ExecutionLaneRequirement => "execution_lane_requirement", "Execution lane requirement tag.";
     Place => "place", "Place of a symbol among the members of its container.";
+    ModuleTrust => "module_trust", "Trust flag of a module.";
     Mutation => "mutation", "Mutation flag of a field.";
     ProductKind => "product_kind", "Kind tag of a product.";
     CompilerKnownReference => "compiler_known_reference", "Key of a compiler-known symbol reference.";

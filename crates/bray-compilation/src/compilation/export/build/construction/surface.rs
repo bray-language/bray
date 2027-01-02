@@ -3,9 +3,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_binder::{NameAccess, SymbolQueryProvider};
 use bray_package_interface::{ExportOverloadArmInput, ExportSymbolInput, ExportSymbolReferenceInput, ReExportInput};
 use bray_symbols::{
-    AnySymbolId, ExternalSymbolKey, MemberLookupResult, ModuleSurfaceQuery, ModuleSymbolId, SymbolKeyData, SymbolKind,
-    SymbolOrdinal, SymbolOrigin, SymbolQueryRequest, SymbolRelationshipKind, SynthesizedSymbolKey,
-    SynthesizedSymbolRole,
+    AnySymbolId, ExternalSymbolKey, MemberLookupResult, ModuleSurfaceQuery, ModuleSymbol, ModuleSymbolId,
+    SymbolKeyData, SymbolKind, SymbolOrdinal, SymbolOrigin, SymbolQueryRequest, SymbolRelationshipKind,
+    SynthesizedSymbolKey, SynthesizedSymbolRole,
 };
 use bray_syntax::PathSyntax;
 
@@ -415,7 +415,7 @@ fn export_symbol(
     });
 
     let has_parameter_name = symbol.kind().is_generic_parameter() && key.identity().name().is_none();
-    let input = with_field_properties(graph, symbol, ExportSymbolInput::new(key, place, visibility));
+    let input = with_kind_properties(graph, symbol, ExportSymbolInput::new(key, place, visibility));
 
     match graph.member_name(symbol) {
         // The names of symbols are backed by shared text.
@@ -450,12 +450,16 @@ fn exported_places(graph: &bray_symbols::SymbolGraph, selected: &BTreeSet<AnySym
     members.chain(root).collect()
 }
 
-fn with_field_properties(
+/// Adds what only the records of modules and fields have.
+fn with_kind_properties(
     graph: &bray_symbols::SymbolGraph,
     symbol: AnySymbolId,
     input: ExportSymbolInput,
 ) -> ExportSymbolInput {
     let (input, allows_mutation) = match symbol {
+        AnySymbolId::Module(module) if graph.module(module).is_some_and(ModuleSymbol::is_trusted) => {
+            (input.with_trust(), false)
+        }
         AnySymbolId::StructField(field) => {
             let allows_mutation = graph.struct_field(field).is_some_and(|field| field.allows_mutation());
 

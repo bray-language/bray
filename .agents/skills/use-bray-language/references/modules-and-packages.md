@@ -215,7 +215,7 @@ trusted internal func decode_valid_packet(pos source: &[u8]) -> Packet
 
 All split contributions to one logical module agree on public or internal visibility and on trusted-module state. `trusted` precedes `internal` in a module header.
 
-A `trusted lambda` also needs a trusted module. Mark a module `trusted` only when one of its contributions contains a trusted declaration or a trusted lambda. A contribution that the current build leaves out, such as an `@test` block, counts too.
+A `trusted lambda` also needs a trusted module, and so does the use of an [internal declaration of a trusted module](https://github.com/bray-language/bray/blob/develop/docs/language/declarations/visibility-and-reachability.md#internal-declarations-of-trusted-modules) in another package. Prefer a public declaration to such a use. Declare whatever your trusted code relies on `internal` in a trusted module, so that ordinary code of other packages can't change it. Mark a module `trusted` only when one of its contributions contains a trusted declaration, a trusted lambda or such a use. A contribution that the current build leaves out, such as an `@test` block, counts too.
 
 A build accepts a trusted module only from the standard library and from packages whose trusted code it accepts explicitly. Set [`"trusted": true`](https://github.com/bray-language/bray/blob/develop/docs/tools/project-manifests.md#workspace-manifest) in the package's entry in `bray-workspace.json`. The flag is an error on a package without a trusted module.
 
