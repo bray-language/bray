@@ -587,6 +587,57 @@ mod tests {
         assert_eq!(first.graph(), second.graph());
     }
 
+    /// Returns how many functions a program needs and how many calls they make, for a `main` that calls a small
+    /// function. `small` is the body of that function, which calls `large`.
+    fn functions_and_calls(small: &str) -> (usize, usize) {
+        let steps = (0..30)
+            .map(|step| format!("let value{}: u64 = value{step} ^ {step};\n", step + 1))
+            .collect::<String>();
+
+        let source = format!(
+            r#"
+            module app;
+
+            func large(pos bytes: &[u8], pos value: u64) -> u64
+            {{
+                let value0: u64 = value;
+                {steps}
+                return value30 ^ bytes.length() as u64;
+            }}
+
+            func small(pos bytes: &[u8], pos value: u64) -> u64
+            {{
+                {small}
+            }}
+
+            func main()
+            {{
+                let bytes: [u8; 2] = [1, 2];
+
+                if small(&bytes[..], 1) == 2 {{}}
+            }}
+            "#
+        );
+
+        let full = reachability(&source, crate::BuildConfiguration::Release.codegen_options());
+
+        (full.graph().instances().len(), direct_calls(&full))
+    }
+
+    #[test]
+    fn a_small_function_keeps_the_call_of_a_large_one_that_it_can_avoid() {
+        // The copy of the small function in `main` still calls the large one.
+        assert_eq!(
+            functions_and_calls("if value == 0 { return 0; } return large(bytes, value);"),
+            (2, 1)
+        );
+    }
+
+    #[test]
+    fn a_small_function_takes_in_a_large_one_that_it_always_calls() {
+        assert_eq!(functions_and_calls("return large(bytes, value);"), (1, 0));
+    }
+
     #[test]
     fn arithmetic_with_overflow_policy_keeps_the_call() {
         let source = r#"

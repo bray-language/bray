@@ -9,6 +9,7 @@ use inkwell::context::Context;
 use inkwell::module::{Linkage, Module};
 use inkwell::values::{CallSiteValue, FunctionValue, InstructionValue};
 
+use super::arm::called_function;
 use super::boolean::access_whole_bytes;
 use super::choice::add_without_jumps;
 use super::detour::{limit_detours, release_detours};
@@ -59,7 +60,7 @@ const SHORT_FUNCTION: usize = 40;
 ///
 /// LLVM gives the call of a local function with one caller a bonus that lets it inline a function of almost any size.
 /// The caller can then become too large for its own callers. So the first round inlines without the bonus. The pipeline
-/// gives it afterwards, but not in a short function that other units can call and may still copy.
+/// gives it afterwards, but not in a short function that several callers may still copy.
 fn optimize_for_speed<'context>(
     context: &'context Context,
     module: &Module<'context>,
@@ -90,12 +91,11 @@ fn optimize_for_speed<'context>(
     let is_shared =
         |function: FunctionValue<'context>| function.count_basic_blocks() > 0 && !local.contains_key(&function);
 
-    let is_short = |function| is_shared(function) && instructions(function).nth(SHORT_FUNCTION).is_none();
-
-    limit_detours(context, module, is_shared);
+    limit_detours(context, module);
     machine.run_passes(module, INLINING)?;
-    release_detours(module, is_short);
     settle_outcomes(context, module, request.target(), request.mappings())?;
+    machine.run_passes(module, SETTLED_CHECKS)?;
+    release_detours(module, &short_functions(module, &calls_of_functions(module), is_shared));
     access_whole_bytes(module)?;
     add_without_jumps(module)?;
     add_in_groups(module)?;
@@ -105,12 +105,14 @@ fn optimize_for_speed<'context>(
     copy_for_rare_calls(context, module, machine)?;
     separate_storage(module);
 
-    // LLVM removes the copy of another unit's function when it has inlined all calls of it.
-    let called = module
-        .get_functions()
-        .filter(|function| is_short(*function))
+    // LLVM removes the copy of another unit's function when it has inlined all calls of it, so this looks again.
+    let calls = calls_of_functions(module);
+
+    let called = short_functions(module, &calls, is_shared)
+        .into_iter()
         .flat_map(instructions)
-        .filter_map(|instruction| CallSiteValue::try_from(instruction).ok()?.get_called_fn_value())
+        .filter_map(called_function)
+        .filter(|function| calls[function] == 1)
         .collect::<HashSet<_>>();
 
     let (kept, joinable) = local
@@ -132,6 +134,31 @@ fn optimize_for_speed<'context>(
     }
 
     Ok(())
+}
+
+/// Returns the short functions that several callers could copy, because other units or more than one call use them.
+fn short_functions<'context>(
+    module: &Module<'context>,
+    calls: &HashMap<FunctionValue<'context>, usize>,
+    is_shared: impl Fn(FunctionValue<'context>) -> bool,
+) -> HashSet<FunctionValue<'context>> {
+    module
+        .get_functions()
+        .filter(|function| function.count_basic_blocks() > 0)
+        .filter(|function| is_shared(*function) || calls.get(function).is_some_and(|calls| *calls > 1))
+        .filter(|function| instructions(*function).nth(SHORT_FUNCTION).is_none())
+        .collect()
+}
+
+/// Returns how many calls of each function the module has.
+fn calls_of_functions<'context>(module: &Module<'context>) -> HashMap<FunctionValue<'context>, usize> {
+    let mut calls = HashMap::new();
+
+    for function in module.get_functions().flat_map(instructions).filter_map(called_function) {
+        *calls.entry(function).or_default() += 1;
+    }
+
+    calls
 }
 
 const NO_INLINING: &str = "noinline";
@@ -207,10 +234,11 @@ fn link_time_optimization_follows(request: CodegenRequest<'_>) -> bool {
 
 /// Inlines calls from the innermost functions to the outermost, and simplifies each function before its callers see it.
 ///
-/// Simplifying the branches between the other steps joins the two conditions that signed additions check after an overflow.
+/// Simplifying the branches between the other steps joins the two conditions that signed additions check after an
+/// overflow.
 ///
-/// Dead stores stay, because both the pipeline of a library and the linker remove them later. Removing them here as well
-/// takes a tenth of the time of a release build and hardly makes the functions smaller.
+/// Dead stores stay, because both the pipeline of a library and the linker remove them later. Removing them here as
+/// well takes a tenth of the time of a release build and hardly makes the functions smaller.
 macro_rules! inlining {
     () => {
         concat!(
@@ -237,10 +265,10 @@ const SETTLED_CHECKS: &str = "function(instsimplify,simplifycfg)";
 ///
 /// This exposes small successful paths to inlining and doesn't copy the cleanup after a failure along with them.
 ///
-/// LLVM takes a block for rare when a rare branch leads to it, even if the block also runs without a failure. It can then
-/// take the whole function for rare and leave it as it is. So each branch to a shared block first gets a block of its
-/// own, which goes again in the end. LLVM would update the dominator tree for each of these blocks in time that grows with
-/// the function, so it forgets the tree first.
+/// LLVM takes a block for rare when a rare branch leads to it, even if the block also runs without a failure. It can
+/// then take the whole function for rare and leave it as it is. So each branch to a shared block first gets a block of
+/// its own, which goes again in the end. LLVM would update the dominator tree for each of these blocks in time that
+/// grows with the function, so it forgets the tree first.
 const FAILURE_SEPARATION: &str = concat!(
     "globaldce,",
     "function(simplifycfg<sink-common-insts>,instsimplify,simplifycfg,invalidate<all>,break-crit-edges),",
@@ -448,6 +476,55 @@ mod tests {
             assert_eq!(calls, [callee]);
             assert_eq!(callee.get_linkage(), Linkage::Internal);
         }
+    }
+
+    #[test]
+    fn a_rare_large_part_stays_out_of_a_short_local_function_with_several_calls() {
+        let growth = "store volatile i64 0, ptr %buffer\n".repeat(100);
+
+        // Both callers are long, so the first round leaves the call on their detour to the second one.
+        let callers = ["first", "second"].map(|name| {
+            format!(
+                "define void @{name}(ptr %buffer, i1 %empty, i1 %full) {{
+                    {work}
+                    br i1 %empty, label %ends, label %pushes
+                pushes:
+                    call void @push(ptr %buffer, i1 %full)
+                    br label %ends
+                ends:
+                    ret void
+                }}
+                ",
+                work = "store volatile i32 0, ptr %buffer\n".repeat(60),
+            )
+        });
+
+        let ir = format!(
+            "define internal void @grow(ptr %buffer) {{
+                {growth}
+                ret void
+            }}
+
+            define internal void @push(ptr %buffer, i1 %full) {{
+                br i1 %full, label %grows, label %stores
+            grows:
+                call void @grow(ptr %buffer)
+                br label %stores
+            stores:
+                {stores}
+                ret void
+            }}
+
+            {callers}",
+            stores = "store volatile i8 0, ptr %buffer\n".repeat(30),
+            callers = callers.concat(),
+        );
+
+        let context = Context::create();
+        let module = optimized(&context, &ir);
+
+        assert!(module.get_function("push").is_none(), "both callers hold a copy");
+        assert!(module.get_function("grow").is_some(), "the copies leave the growth out");
     }
 
     #[test]

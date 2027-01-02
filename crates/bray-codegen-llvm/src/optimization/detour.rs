@@ -5,9 +5,9 @@
 //! and all of them pay for a call on the short way.
 
 use std::cmp::Reverse;
-use std::collections::{BinaryHeap, HashMap, HashSet};
+use std::collections::{BTreeSet, BinaryHeap, HashMap, HashSet};
 
-use bray_base::strongly_connected_components;
+use bray_base::repeated_vertices;
 use inkwell::attributes::AttributeLoc;
 use inkwell::basic_block::BasicBlock;
 use inkwell::context::Context;
@@ -23,19 +23,13 @@ const LIMIT: &str = "function-inline-threshold";
 /// The limit for a call on a detour. LLVM counts five for most instructions and otherwise allows 225.
 const DETOUR_LIMIT: &str = "100";
 
-/// Lets LLVM inline only small functions on the detours of the functions that `is_shared` selects.
-///
-/// `is_shared` selects the functions that other units can copy.
-pub(super) fn limit_detours<'context>(
-    context: &'context Context,
-    module: &Module<'context>,
-    is_shared: impl Fn(FunctionValue<'context>) -> bool,
-) {
+/// Lets LLVM inline only small functions on the detours of each function.
+pub(super) fn limit_detours<'context>(context: &'context Context, module: &Module<'context>) {
     let limit = context.create_string_attribute(LIMIT, DETOUR_LIMIT);
     let calls = Calls::of(module);
 
-    for function in module.get_functions().filter(|function| is_shared(*function)) {
-        if calls.made[&function].is_empty() || calls.is_recursive(function) {
+    for function in module.get_functions() {
+        if calls.made[&function].is_empty() || calls.recursive.contains(&function) {
             continue;
         }
 
@@ -45,9 +39,9 @@ pub(super) fn limit_detours<'context>(
     }
 }
 
-/// Removes the limits from the functions that `is_short` does not select, which gain nothing from them.
-pub(super) fn release_detours<'context>(module: &Module<'context>, is_short: impl Fn(FunctionValue<'context>) -> bool) {
-    for function in module.get_functions().filter(|function| !is_short(*function)) {
+/// Removes the limits from all functions but the short ones, because the others gain nothing from them.
+pub(super) fn release_detours<'context>(module: &Module<'context>, short: &HashSet<FunctionValue<'context>>) {
+    for function in module.get_functions().filter(|function| !short.contains(function)) {
         for call in instructions(function).filter_map(called) {
             call.site.remove_string_attribute(AttributeLoc::Function, LIMIT);
         }
@@ -59,6 +53,8 @@ struct Calls<'context> {
     made: HashMap<FunctionValue<'context>, Vec<Call<'context>>>,
     /// The instructions of each function together with those of the functions that it calls.
     sizes: HashMap<FunctionValue<'context>, usize>,
+    /// The functions that can call themselves again, so that their calls repeat like those of a loop.
+    recursive: HashSet<FunctionValue<'context>>,
 }
 
 struct Call<'context> {
@@ -69,15 +65,29 @@ struct Call<'context> {
 
 impl<'context> Calls<'context> {
     fn of(module: &Module<'context>) -> Self {
-        let mut made = HashMap::new();
+        let functions = module.get_functions().collect::<Vec<_>>();
 
-        for function in module.get_functions() {
-            made.insert(function, instructions(function).filter_map(called).collect());
-        }
+        let made = functions
+            .iter()
+            .map(|function| (*function, instructions(*function).filter_map(called).collect::<Vec<_>>()))
+            .collect::<HashMap<_, _>>();
 
-        let mut calls = Self { made, sizes: HashMap::new() };
+        let positions = functions
+            .iter()
+            .enumerate()
+            .map(|(position, function)| (*function, position))
+            .collect::<HashMap<_, _>>();
 
-        for function in module.get_functions() {
+        let recursive = repeated_vertices(0..functions.len(), |position| {
+            made[&functions[position]].iter().map(|call| positions[&call.target])
+        })
+        .into_iter()
+        .map(|position| functions[position])
+        .collect();
+
+        let mut calls = Self { made, sizes: HashMap::new(), recursive };
+
+        for function in functions {
             calls.measure(function);
         }
 
@@ -124,21 +134,6 @@ impl<'context> Calls<'context> {
             needed.is_some_and(|needed| needed < self.sizes[&call.target])
                 && !repeated.contains(&paths.positions[&call.block])
         })
-    }
-
-    /// Whether a function can call itself again, so that its calls repeat like those of a loop.
-    fn is_recursive(&self, function: FunctionValue<'context>) -> bool {
-        let targets = |function| self.made[&function].iter().map(|call| call.target);
-        let mut seen = HashSet::new();
-        let mut pending = targets(function).collect::<Vec<_>>();
-
-        while let Some(target) = pending.pop() {
-            if seen.insert(target) {
-                pending.extend(targets(target));
-            }
-        }
-
-        seen.contains(&function)
     }
 }
 
@@ -192,12 +187,8 @@ impl<'context> LikelyPaths<'context> {
     }
 
     /// Returns the blocks that a loop can run again.
-    fn repeated(&self) -> HashSet<usize> {
-        strongly_connected_components(0..self.successors.len(), |block| self.successors[block].iter().copied())
-            .into_iter()
-            .filter(|blocks| blocks.len() > 1 || self.successors[blocks[0]].contains(&blocks[0]))
-            .flatten()
-            .collect()
+    fn repeated(&self) -> BTreeSet<usize> {
+        repeated_vertices(0..self.successors.len(), |block| self.successors[block].iter().copied())
     }
 }
 
@@ -243,10 +234,10 @@ mod tests {
             ),
         );
 
-        let is_caller = |function: inkwell::values::FunctionValue<'_>| function.get_name().to_bytes() == b"run";
+        let caller = module.get_function("run").expect("the fixture has the caller");
 
-        limit_detours(&context, &module, is_caller);
-        release_detours(&module, |function| is_short && is_caller(function));
+        limit_detours(&context, &module);
+        release_detours(&module, &is_short.then_some(caller).into_iter().collect());
 
         fixture::machine()
             .run_passes(&module, "cgscc(inline)")
