@@ -158,7 +158,5 @@ trusted internal func prepare_dynamic_library_open_system(
         return Error(internal std.platform.invalid_input_status());
     }
 
-    let library_name: &[u8] = &UNIX_SYSTEM_LIBRARY_NAME[..];
-
-    return internal open_unix_library(core.memory.address_of<u8>(&library_name[0]), policy = policy);
+    return internal open_unix_library(core.memory.address_of<u8>(&UNIX_SYSTEM_LIBRARY_NAME[0]), policy = policy);
 }

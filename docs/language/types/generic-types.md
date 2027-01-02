@@ -38,7 +38,7 @@ A type parameter denotes a type.
 
 A const parameter denotes a compile-time value of its declared type.
 
-Const parameters have no runtime storage, cannot be borrowed, cannot be moved, and cannot be assigned.
+Const parameters have no runtime storage identity, cannot be mutably borrowed, cannot be moved, and cannot be assigned.
 
 Const parameters can be used in type-form arguments and static predicate expressions where their declared type is valid.
 

@@ -1,4 +1,4 @@
 @target(target.platform.dynamic_loading && target.identity.SYSTEM == "linux")
 trusted module std.dynamic;
 
-internal static UNIX_SYSTEM_LIBRARY_NAME: [u8; 10] = b"libc.so.6\0";
+internal const UNIX_SYSTEM_LIBRARY_NAME: [u8; 10] = b"libc.so.6\0";

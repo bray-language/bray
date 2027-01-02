@@ -6,7 +6,7 @@ use bray_bound_tree::{
     BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, StorageAccessId, StorageAccessPlan,
     StorageAccessPurpose, StorageIdentity, StorageIdentityId, StorageProjection,
 };
-use bray_ir::{MirBlockId, MirOperand, MirOperationKind, MirPlace, MirProjection, MirStoreKind};
+use bray_ir::{MirBlockId, MirOperand, MirOperationKind, MirPlace, MirProjection, MirProjectionKind, MirStoreKind};
 use bray_symbols::{BorrowKind, TypeData, TypeId};
 pub(in crate::lowering) enum LoweredPlace {
     Continuing {
@@ -253,7 +253,9 @@ impl Lowerer<'_> {
 
         let starts_at_value = plan
             .root_identity(id)
-            .filter(|identity| !self.initialized_temporaries.contains(identity))
+            .filter(|identity| {
+                !self.initialized_temporaries.contains(identity) && self.input.lasting_constant(*identity).is_none()
+            })
             .and_then(|identity| plan.identity(identity))
             .is_some_and(|model| {
                 matches!(
@@ -286,6 +288,16 @@ impl Lowerer<'_> {
     ) -> Result<RootInitialization, LoweringError> {
         if let Some(place) = self.guard_binding(identity) {
             return Ok(RootInitialization::Continuing { block: current, place: Self::retained_place(place) });
+        }
+
+        if let Some(address) = self.input.lasting_constant(identity).map(Self::retained_operand) {
+            let source = self.expression_source(expression);
+            let ty = self.builder.operand_type(&address);
+            let place = self.materialize_synthetic_place(current, source, address, ty)?;
+
+            let place = place.project(MirProjectionKind::Dereference, self.storage_identity_type(identity));
+
+            return Ok(RootInitialization::Continuing { block: current, place });
         }
 
         let model = self.input.storage_plan().identity(identity).unwrap_or_else(|| {

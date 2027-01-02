@@ -506,8 +506,8 @@ impl<'configuration> Formatter<'configuration> {
 
             self.writer.set_newlines(1);
         } else if kind == SyntaxKind::OpenBraceToken && (compact_empty_block || compact_match_arm_body.is_some()) {
-            // A list already separates its entries.
-            if !self.writer.is_line_start() && !self.previous.starts_list_entry {
+            // A list already separates its entries, and a prefix operator stays with its operand.
+            if !self.writer.is_line_start() && !self.previous.starts_list_entry && !self.previous.operator_is_prefix {
                 self.writer.request_optional_break(true);
             }
         } else if block_braces_enabled
@@ -884,6 +884,19 @@ mod tests {
         );
 
         assert!(output.text().contains("\nstruct S {}\n"), "{}", output.text(),);
+
+        assert!(!format(output.text()).changed());
+    }
+
+    #[test]
+    fn a_prefix_operator_stays_with_an_empty_block() {
+        let output = format("module app; func nothing() -> &unit { take(& {}); return & {}; }");
+
+        assert!(
+            output.text().contains("    take(&{});\n\n    return &{};\n"),
+            "{}",
+            output.text()
+        );
 
         assert!(!format(output.text()).changed());
     }

@@ -26,7 +26,8 @@ A borrow value can be stored only when the containing value's type and contract 
 capability requirements. Storing it does not extend the lifetime of the reached storage.
 
 A callable can return a borrow only when the callable result contract preserves the lifetime and capability dependency
-on a parameter, receiver, or other input storage that can outlive the returned borrow.
+on a parameter, receiver, or other input storage that can outlive the returned borrow. A borrow of a
+[constant value](borrow-rules.md#borrows-of-constant-values) has no such dependency.
 
 A callable cannot return a borrow of local storage that ends before the returned borrow.
 

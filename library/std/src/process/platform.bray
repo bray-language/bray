@@ -13,8 +13,6 @@ internal struct PlatformEnvironmentEntry
     value: &[u8];
 }
 
-internal static EMPTY_NATIVE_TEXT: [u8; 0] = b"";
-
 @parts(Copyable)
 @layout(c)
 internal struct PlatformExitStatus
@@ -32,11 +30,6 @@ internal func path_span(pos path: &std.path.Path) -> &[u8]
 internal func native_text_bytes(pos value: &std.path.NativeText) -> &[u8]
 {
     return internal std.path.native_bytes(value);
-}
-
-internal func empty_span() -> &[u8]
-{
-    return &EMPTY_NATIVE_TEXT[..];
 }
 
 internal func stream_policy_value(policy: ChildStreamPolicy) -> u32

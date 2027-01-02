@@ -412,7 +412,7 @@ trusted internal func platform_file_open(
     }
 }
 
-internal static EMPTY_PATH_TERMINATOR: u16 = 0;
+internal const EMPTY_PATH_TERMINATOR: u16 = 0;
 
 // Owns a temporary only for callers of the length-delimited platform ABI.
 internal struct PreparedPath

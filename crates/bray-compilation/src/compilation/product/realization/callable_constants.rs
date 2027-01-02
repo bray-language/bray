@@ -39,7 +39,7 @@ impl Compilation {
         pending.extend(additional);
 
         for (term, ty) in mir.referenced_constant_terms() {
-            pending.push(self.codegen_constant(term, ty, instance, cancellation)?);
+            pending.push(self.codegen_constant(term, values.unborrowed_type(ty), instance, cancellation)?);
         }
 
         while let Some(value) = pending.pop() {

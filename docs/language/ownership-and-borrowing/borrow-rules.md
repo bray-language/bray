@@ -79,6 +79,50 @@ leave the body that creates it, like a borrow of a local variable.
 Static declaration paths provide no direct mutable-borrow capability. A mutable borrow of interior state can be produced
 only through a valid scoped capability and remains dependent on that capability as well as the static roots.
 
+## Borrows of constant values
+
+A shared borrow of a **constant value** lasts as long as the program. It depends on no scope, so a callable can return
+it, store it, or give it to another task.
+
+An expression is a constant value when it is formed only from these parts:
+
+- literals,
+- names of constants, const parameters, constant-valued trait members, and target properties,
+- tuple, array, nullable, product, and union variant construction,
+- operators and conversions whose selected operation is built-in, when no operand depends on a generic parameter,
+- field access, tuple projection, and array element access over such an expression.
+
+The value has no finalizer or destructor and holds no borrow. An expression whose evaluation fails, such as `1 / 0`, is
+not a constant value. Neither is a call, even of a const callable.
+
+```bray
+const POWERS: [u64; 4] = [1, 10, 100, 1000];
+
+func greeting() -> &string
+{
+    return &"hello";
+}
+
+func first_primes() -> &[u64]
+{
+    return &[2 as u64, 3, 5][..];
+}
+
+func power(pos exponent: usize) -> &u64
+{
+    return &POWERS[exponent];
+}
+```
+
+The rule covers every shared borrow that reaches a constant value or a part of it: a borrow expression, the borrow that
+a method takes of its receiver, and the borrow that an operator takes of its operand. The index or range that selects
+the part does not have to be constant.
+
+The storage of a constant value cannot change. A mutable borrow such as `&mut 5` therefore reaches new storage that ends
+with its scope, like the storage of any other new value.
+
+Two borrows of equal constant values can reach the same storage or different storage.
+
 ## Disjoint and overlapping borrows example
 
 Example: assume `pair` has type `&mut Pair`, where `Pair` has distinct mutable `i32` fields `left` and `right`.

@@ -3,7 +3,7 @@ trusted internal module std.platform;
 
 using core.memory;
 
-internal static EMPTY_WINDOWS_TEXT: u16 = 0;
+internal const EMPTY_WINDOWS_TEXT: u16 = 0;
 
 // The optional storage keeps an unaligned borrowed input alive in aligned form.
 internal struct AlignedWindowsText

@@ -155,6 +155,40 @@ fn shared_string_literal_borrows_lower_as_static_constants() {
 }
 
 #[test]
+fn a_shared_borrow_of_a_constant_value_needs_no_storage_for_it() {
+    let source = r#"module app;
+
+struct Point { x: i32; y: i32; }
+
+const ORIGIN: Point = { x = 1, y = 2 };
+
+func named() -> &Point { return &ORIGIN; }
+func constructed() -> &Point { return &Point { x = 3, y = 4 }; }
+func calculated() -> &i32 { return &(2 + 3); }
+func generic<const N: usize>() -> &(usize, i32) { return &(N, 3); }
+"#;
+
+    let compilation = compilation(source);
+
+    for name in ["named", "constructed", "calculated", "generic"] {
+        let lowered = compilation
+            .lowered_unit(source_function_body_key(&compilation, name))
+            .unwrap_or_else(|error| panic!("a borrow of a constant value must lower: {error:?}"));
+
+        assert!(lowered.diagnostics().is_empty(), "{name}: {:#?}", lowered.diagnostics());
+
+        let mir = lowered_mir(&lowered);
+
+        assert!(
+            mir.operations()
+                .iter()
+                .all(|operation| !matches!(operation.kind(), MirOperationKind::Borrow { .. })),
+            "{name}: {mir:#?}"
+        );
+    }
+}
+
+#[test]
 fn shared_nonliteral_borrows_continue_through_storage() {
     let compilation = compilation(concat!(
         "module app;\n",

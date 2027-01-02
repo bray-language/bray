@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::num::NonZeroU32;
 
 use bray_codegen::{
@@ -11,6 +11,7 @@ use inkwell::AddressSpace;
 use inkwell::context::Context;
 use inkwell::targets::TargetData;
 use inkwell::types::{BasicMetadataTypeEnum, BasicType, BasicTypeEnum, FunctionType};
+use inkwell::values::{BasicValueEnum, PointerValue};
 
 #[derive(Clone, Copy)]
 struct Representation<'context> {
@@ -18,7 +19,7 @@ struct Representation<'context> {
     address: bool,
 }
 
-/// Task-local LLVM type realization of immutable code generation mappings.
+/// Task-local LLVM realization of immutable code generation mappings in one module.
 pub(crate) struct LlvmTypeMappings<'context, 'mappings> {
     context: &'context Context,
     mappings: &'mappings CodegenMappings,
@@ -29,6 +30,8 @@ pub(crate) struct LlvmTypeMappings<'context, 'mappings> {
     /// What the types that the body of the selected instance names stand for in it.
     selected: BTreeMap<TypeId, Representation<'context>>,
     active: BTreeSet<TypeId>,
+    /// The read-only memory of each constant by its value and its alignment.
+    constants: HashMap<(BasicValueEnum<'context>, u32), PointerValue<'context>>,
 }
 
 impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
@@ -47,7 +50,18 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
             mapped: BTreeMap::new(),
             selected: BTreeMap::new(),
             active: BTreeSet::new(),
+            constants: HashMap::new(),
         }
+    }
+
+    /// Returns the memory of a constant, which `create` adds to the module at the first use.
+    pub(crate) fn constant_memory(
+        &mut self,
+        value: BasicValueEnum<'context>,
+        alignment: u32,
+        create: impl FnOnce() -> PointerValue<'context>,
+    ) -> PointerValue<'context> {
+        *self.constants.entry((value, alignment)).or_insert_with(create)
     }
 
     pub(crate) const fn context(&self) -> &'context Context {

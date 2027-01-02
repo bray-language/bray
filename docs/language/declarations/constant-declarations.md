@@ -69,7 +69,9 @@ profile required by a use. Checking the generic definition template does not eag
 possible concrete instance.
 
 A constant has no runtime storage identity. Runtime use materializes its value for that use without evaluating the
-initializer at runtime.
+initializer at runtime. A
+[shared borrow of a constant](../ownership-and-borrowing/borrow-rules.md#borrows-of-constant-values) lasts as long as
+the program.
 
 A constant cannot be assigned, mutably borrowed, moved from as storage, consumed as a unique storage identity, or
 destroyed as a declaration.

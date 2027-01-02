@@ -364,15 +364,12 @@ internal func write_boolean_value<Destination>(
 ) -> Result<unit, Destination(Sink).Failure>
     with(Destination: Sink)
 {
-    let true_bytes: bytes = b"true";
-    let false_bytes: bytes = b"false";
-
     if value
     {
-        return write_aligned<Destination>(destination, &true_bytes[..], options = options);
+        return write_aligned<Destination>(destination, &b"true"[..], options = options);
     }
 
-    return write_aligned<Destination>(destination, &false_bytes[..], options = options);
+    return write_aligned<Destination>(destination, &b"false"[..], options = options);
 }
 
 internal func write_character_value<Destination>(

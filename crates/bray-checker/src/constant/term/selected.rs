@@ -646,6 +646,8 @@ where
         let target = construction.target();
         let inputs = construction.inputs().to_vec();
 
+        self.constructed.push((expression, ty));
+
         match target {
             ConstructionTarget::Struct(_) => self.build_product_construction(expression, ty, &inputs),
             ConstructionTarget::UnionVariant(variant) => {

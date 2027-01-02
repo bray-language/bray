@@ -174,9 +174,7 @@ trusted internal func initialize()
 
     core.atomic.store<u64, 0>(&OUTPUT_HANDLE, value = handle);
 
-    let header: bytes = b"BRAYPO01";
-
-    internal write_bytes(&header[..]);
+    internal write_bytes(&b"BRAYPO01"[..]);
     core.atomic.store<u32, 2>(&INITIALIZATION_STATE, value = READY);
     core.atomic.store<u64, 0>(&INITIALIZATION_OWNER, value = 0);
 }

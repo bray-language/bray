@@ -444,7 +444,7 @@ trusted internal func spawn_child(pos state: ChildCommandState) -> Result<ChildP
         {
             return spawn_child_request(
                 executable,
-                working_directory = internal std.process.empty_span(),
+                working_directory = &b""[..],
                 arguments = &argument_views,
                 environment = &environment_views,
                 standard_input = state.input_policy,
