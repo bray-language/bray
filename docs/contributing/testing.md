@@ -54,6 +54,7 @@ Non-draft pull requests select CI from their changed paths:
 | Changed paths | Compiler tests | Documentation tests |
 | --- | --- | --- |
 | The grammars `syntax-grammar.ebnf` and `lexical-grammar.ebnf` in `docs/language/` | Run | Run |
+| `docs/guides/**` | Run | Run |
 | Only other paths in `docs/**` | Skip | Run |
 | Only `.agents/**` or Markdown files in the repository root | Skip | Run |
 | Only Markdown files in `branding/` | Skip | Run |
@@ -103,7 +104,7 @@ workflow:
 | `runtime-artifact-smoke` | Runs the readiness audits and the runtime artifact smoke test                               |
 | `intel-mac-programs`     | Runs the runtime artifact smoke test, the standard library tests and native readiness for Intel Macs with Rosetta, on macOS only |
 | `standard-library-api`   | Runs the standard library API and outcome tests                                             |
-| `native-execution`       | Runs the standard library Unicode, provider and interoperability audits, [`standard-library verify`](standard-library.md#verify-conformance-and-reproducibility), then native readiness |
+| `native-execution`       | Runs the standard library Unicode, provider and interoperability audits, [`standard-library verify`](standard-library.md#verify-conformance-and-reproducibility), then native readiness and the [programs in the guides](#programs-in-the-guides) |
 | `performance-corpus`     | Runs the performance corpus, nightly and manual runs only                                   |
 
 The `Compiler tests` workflow also runs three jobs of its own on each image. `style` runs the [style
@@ -309,6 +310,43 @@ identity category and requires a normal `bray test` invocation to publish a matc
 the retained generations and state whether compilation, emission, or linking occurred during the command. Like build
 reports, they carry the build diagnostics, such as warnings, in a `diagnostics` array. Text output prints them on
 standard error.
+
+## Programs in the guides
+
+The guides in `docs/guides/` show programs, what they print, and how Bray rejects mistakes. A change to the compiler or
+the standard library can make any of that wrong. This command follows both guides like a reader and compares each step
+with what the page says:
+
+```bash
+cargo xtask guides
+```
+
+It builds the compiler and a toolchain first. To see the failures of some pages only, add a part of their path, such as
+`cargo xtask guides learn-bray/05`.
+
+Each page has a function in `xtask/compiler/src/guides/` that takes the code blocks of the page in their order. It
+creates a project with `bray init`, changes it like the text tells the reader to, and says what each quoted output is.
+For example, this is how the function for part 5 of "Learn Bray" begins. The reader replaces the program, runs it, and
+then leaves out a field to see the error:
+
+```rust
+project.main()?.set(lesson.bray()?);
+lesson.prints(&project)?;
+
+let mut incomplete = project.clone();
+
+incomplete.main()?.replace("        sacks = 3,\n", "")?;
+lesson.rejects(&incomplete)?;
+```
+
+When you change a guide, change its function too. The command fails when a code block is left over or has another
+language than the function expects. It also fails when a page shows a complete file that differs from the file that its
+steps produce, when a program causes a warning that the page doesn't mention, and when a program isn't formatted.
+
+Durations in test reports can differ. Every other word of a quoted output must match. The solutions of exercises that
+show no output are checked as well, with the output that the text describes.
+
+The project of a failed step stays in `target/guides/projects/`, so you can look at it.
 
 ## Native composition tests
 
