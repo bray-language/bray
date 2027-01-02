@@ -2,7 +2,7 @@ use bray_binder::SymbolQueryProvider;
 use bray_checker::CheckerUnitView;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
-    DiagnosticNote, DiagnosticNoteKind, SeverityKind,
+    DiagnosticNote, DiagnosticNoteKind, DiagnosticStoredTypeProblem, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
@@ -41,7 +41,10 @@ impl Compilation {
         self.report_type_applications(place, [ty], span, cancellation, diagnostics)?;
         self.report_named_type_members(place, [ty], span, cancellation, diagnostics)?;
 
-        if !is_type_member && let Some(problem) = bray_checker::stored_type_problem(self.semantic_value_store()?, ty) {
+        if !is_type_member
+            && let Some(problem) = bray_checker::stored_type_problem(&self.checker_context(cancellation)?, ty)?
+            && !(problem == DiagnosticStoredTypeProblem::UnknownSize && names_storage(place))
+        {
             diagnostics.add(bray_checker::invalid_stored_type_diagnostic(span, problem));
         }
 
@@ -302,6 +305,12 @@ pub(super) enum TypePlace<'view, 'compilation> {
     /// The type that an implementation is for. It exists only for arguments that meet its clauses, so only what its
     /// arguments disprove is wrong.
     Subject(ImplementationSymbolId),
+}
+
+/// Whether a type belongs to a static. A foreign static names storage of another library, so its type can have an unknown
+/// size. No other static can have a value of such a type.
+const fn names_storage(place: TypePlace<'_, '_>) -> bool {
+    matches!(place, TypePlace::Declaration(AnySymbolId::Static(_)))
 }
 
 /// Returns the declaration that a type applies, with its generic arguments.

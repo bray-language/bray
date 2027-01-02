@@ -1,4 +1,4 @@
-//! Slices and trait views, whose size varies, where a place would have to hold one.
+//! Slices and trait views, whose size varies, and structs without a known size, where a place would have to hold one.
 
 use bray_diagnostics::{
     DiagnosticArgValue, DiagnosticKind, DiagnosticRelatedLocationKind, DiagnosticStoredTypeProblem,
@@ -60,6 +60,53 @@ fn a_declaration_cannot_hold_a_slice_or_a_view_by_value() {
         ("struct Bytes { content: [u8]; } struct Outer { bytes: Bytes; }", Slice),
     ] {
         assert_eq!(problems(declaration), [expected], "{declaration}");
+    }
+}
+
+const UNKNOWN_SIZES: &str = r#"
+    struct File;
+
+    @layout(c)
+    struct Packet
+    {
+        length: usize;
+        payload: [u8; ..];
+    }
+"#;
+
+#[test]
+fn a_struct_without_a_known_size_cannot_be_used_by_value() {
+    for declaration in [
+        "func read(pos file: File) {}",
+        "func read(pos packet: Packet) {}",
+        "func read(pos files: [File; 2]) {}",
+        "func read(pos file: File?) {}",
+        "func read(pos call: func(pos file: File)) {}",
+        "func open() -> File { return open(); }",
+        "struct Held { file: File; }",
+        "struct Held { packet: Packet?; }",
+        "union Choice { Full(file: File); Empty; }",
+        "func run() { let file: File? = none; }",
+        "struct Held<T> { value: T; } func read(pos held: &Held<File>) {}",
+        "func open<T>() -> T { return open<T>(); } func run() { _ = open<File>(); }",
+    ] {
+        assert_eq!(
+            problems(&format!("{UNKNOWN_SIZES} {declaration}")),
+            [DiagnosticStoredTypeProblem::UnknownSize],
+            "{declaration}"
+        );
+    }
+}
+
+#[test]
+fn a_struct_without_a_known_size_can_be_named_behind_an_address() {
+    for declaration in [
+        "func read(pos file: DataPointer<File>) {}",
+        "func read(pos file: &File, pos packet: &mut Packet) {}",
+        "struct Held { file: DataPointer<File>; packet: DataPointer<Packet>?; }",
+        "@layout(stable, size = 40, align = 8) struct Mutex; func read(pos mutex: Mutex) {}",
+    ] {
+        assert_eq!(problems(&format!("{UNKNOWN_SIZES} {declaration}")), [], "{declaration}");
     }
 }
 

@@ -16,6 +16,7 @@ use super::application::{applied_declaration, type_applications};
 use super::generic_needs::WrittenNeeds;
 use super::instantiation::storage_members;
 use crate::compilation::Compilation;
+use crate::compilation::checker::CompilationCheckerContext;
 use crate::fact::{CancellationToken, FactQueryError, GenericUse};
 
 impl Compilation {
@@ -54,6 +55,7 @@ impl Compilation {
         for callable in components.into_iter().rev().flatten() {
             let mut collector = NeedCollector {
                 compilation: self,
+                checker: self.checker_context(cancellation)?,
                 cancellation,
                 values,
                 finished: &finished,
@@ -90,6 +92,7 @@ fn called_callables(values: &SemanticValueStore, needs: &WrittenNeeds) -> impl I
 
 struct NeedCollector<'compilation> {
     compilation: &'compilation Compilation,
+    checker: CompilationCheckerContext<'compilation>,
     cancellation: &'compilation CancellationToken,
     values: &'compilation SemanticValueStore,
     /// What the callables that are done need, with everything behind them.
@@ -108,7 +111,7 @@ impl NeedCollector<'_> {
         match need {
             GenericNeed::FixedSize(ty) if self.values.always_has_value(SemanticReference::Type(ty)) => {
                 // Arguments can also give a type its value, which then fails for all arguments of the callable.
-                if bray_checker::stored_type_problem(self.values, ty).is_some() {
+                if bray_checker::stored_type_problem(&self.checker, ty)?.is_some() {
                     self.keep(need);
                 }
 

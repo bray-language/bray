@@ -6,10 +6,11 @@ use bray_source::SourceSpan;
 use bray_symbols::{
     AvailableCompilerKnownSymbols, DeclaredCopyContract, DeclaredStorageShape, DeclaredStructStorageField,
     DeclaredStructStorageMember, DeclaredTypeRepresentation, DeclaredUnionStorageField, DeclaredUnionStorageMember,
-    DeclaredUnionStorageVariant, GenericTypeParameterSymbolId, NamedTypeSymbolId,
+    DeclaredUnionStorageVariant, GenericTypeParameterSymbolId, NamedTypeSymbolId, SemanticValueStore,
 };
 
 use super::model::{DeclaredStorageMemberIdentity, DeclaredTypeDefinition};
+use super::stored::has_unknown_size;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Copyability {
@@ -204,8 +205,13 @@ pub(super) fn storage_shape(definition: &DeclaredTypeDefinition) -> DeclaredStor
     }
 }
 
-pub(super) fn member_representation(checked: &CheckedRepresentation) -> MemberRepresentation {
+pub(super) fn member_representation(
+    values: &SemanticValueStore,
+    checked: &CheckedRepresentation,
+) -> MemberRepresentation {
     let representation = &checked.representation;
+
+    let problem = has_unknown_size(values, representation).then_some(DiagnosticStoredTypeProblem::UnknownSize);
 
     MemberRepresentation {
         finite: representation.has_finite_size(),
@@ -222,7 +228,7 @@ pub(super) fn member_representation(checked: &CheckedRepresentation) -> MemberRe
         },
         copy_dependencies: representation.copy_dependencies().iter().copied().collect(),
         non_copyable_members: BTreeSet::new(),
-        stored_type_problems: BTreeSet::new(),
+        stored_type_problems: problem.into_iter().collect(),
         recursive_cycles: checked.recursive_cycles.clone(),
         recovered: representation.is_recovered(),
     }

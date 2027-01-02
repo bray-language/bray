@@ -206,6 +206,8 @@ pub enum DiagnosticStoredTypeProblem {
     TraitView,
     /// Contextual `Self` remained unresolved at the storage boundary.
     ContextualSelf,
+    /// A struct without a declared size, or one that ends in a flexible array, was used by value.
+    UnknownSize,
     /// A referenced named type has no finite inline representation.
     ReferencedTypeHasNoFiniteRepresentation,
 }
@@ -219,6 +221,7 @@ impl DiagnosticStoredTypeProblem {
             Self::Slice => "slice",
             Self::TraitView => "trait_view",
             Self::ContextualSelf => "contextual_self",
+            Self::UnknownSize => "unknown_size",
             Self::ReferencedTypeHasNoFiniteRepresentation => "referenced_type_has_no_finite_representation",
         }
     }

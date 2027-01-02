@@ -316,7 +316,7 @@ impl<'compilation> NeedCollector<'compilation> {
             Err(failed) => return Ok(Err(failed)),
         };
 
-        if let Some(problem) = bray_checker::stored_type_problem(self.checker.semantic_values(), ty) {
+        if let Some(problem) = bray_checker::stored_type_problem(&self.checker, ty)? {
             return Ok(Err(FailedUse::Unsized { problem, written_at }));
         }
 
