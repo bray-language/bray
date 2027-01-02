@@ -1,6 +1,6 @@
 use std::io::{self, Write};
 
-use bray_diagnostics::DiagnosticBag;
+use bray_diagnostics::{DiagnosticBag, SeverityKind};
 use bray_messages::{
     DiagnosticRenderer, RenderedDiagnostic, RenderedDiagnosticLabel, RenderedDiagnosticNote,
     RenderedDiagnosticNoteKind, RenderedDiagnosticRelatedLocation, RenderedDiagnosticSuggestion,
@@ -9,7 +9,7 @@ use bray_source::SourceStore;
 
 use super::super::source_map::DiagnosticSourceMap;
 use super::frame::write_source_frame;
-use crate::output::{color_bright_text, color_note_heading, color_severity_label};
+use crate::output::{color_bright_text, color_note_heading, color_severity_label, severity_color};
 
 pub(crate) fn write_text_diagnostics(
     diagnostics: &DiagnosticBag,
@@ -31,6 +31,35 @@ pub(crate) fn write_text_diagnostics(
     }
 
     Ok(())
+}
+
+/// Splits text that [`write_text_diagnostics`] wrote into its diagnostics, without the empty lines between them.
+///
+/// Text before the first diagnostic is a part of its own.
+pub fn text_diagnostics(text: &str) -> Vec<&str> {
+    // Only the heading of a diagnostic starts a line with the color of an error or a warning.
+    let headings = [SeverityKind::Error, SeverityKind::Warning].map(severity_color);
+
+    let mut parts = Vec::new();
+    let mut start = 0;
+    let mut line_start = 0;
+
+    for line in text.split_inclusive('\n') {
+        if line_start > start && headings.iter().any(|heading| line.starts_with(heading)) {
+            parts.push(&text[start..line_start]);
+            start = line_start;
+        }
+
+        line_start += line.len();
+    }
+
+    parts.push(&text[start..]);
+
+    parts
+        .into_iter()
+        .map(|part| part.trim_end_matches('\n'))
+        .filter(|part| !part.is_empty())
+        .collect()
 }
 
 fn write_text_diagnostic(
@@ -171,7 +200,7 @@ mod tests {
     };
     use bray_source::{SourceId, SourceSpan, SourceStore, TextRange, TextSize};
 
-    use super::write_text_diagnostics;
+    use super::{text_diagnostics, write_text_diagnostics};
     use crate::output::diagnostic::test_support::file_source_store;
 
     #[test]
@@ -196,6 +225,46 @@ mod tests {
 
         assert!(output.contains("\x1b[97mhelp\x1b[0m: source inputs must be valid UTF-8"));
         assert!(!output.contains("source_invalid_utf8"));
+    }
+
+    #[test]
+    fn written_diagnostics_split_into_the_same_diagnostics() {
+        let sources = file_source_store("struct Point {}\nstruct Point {}");
+
+        let span = SourceSpan::from_text(SourceId::new(0), TextRange::new(TextSize::new(16), TextSize::new(31)));
+
+        let error = Diagnostic::new(DiagnosticKind::DeclarationDuplicateName, SeverityKind::Error)
+            .with_primary_span(span)
+            .with_arg(DiagnosticArg::declaration_name(bray_testing::diagnostic_name("Point")))
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::DuplicateDeclaration, span))
+            .with_suggestion(DiagnosticSuggestion::manual(DiagnosticSuggestionKind::FormatSource));
+
+        let warning = Diagnostic::new(DiagnosticKind::SourceInvalidUtf8, SeverityKind::Warning)
+            .with_arg(DiagnosticArg::source_input(DiagnosticSourceInput::new(
+                0,
+                bray_source::SourceInputKind::File,
+                DiagnosticSourceInputOrigin::File("main.bray".into()),
+            )))
+            .with_arg(DiagnosticArg::text_offset(TextSize::new(4)))
+            .with_note(DiagnosticNote::new(DiagnosticNoteKind::SourceMustBeUtf8));
+
+        let single = [error, warning]
+            .map(|diagnostic| (render(&DiagnosticBag::single(diagnostic.clone()), Some(&sources)), diagnostic));
+
+        let bag = single.iter().map(|(_, diagnostic)| diagnostic.clone()).collect();
+        let output = format!("profile\n{}", render(&bag, Some(&sources)));
+
+        let mut expected = single.iter().map(|(text, _)| text.trim_end()).collect::<Vec<_>>();
+        let mut parts = text_diagnostics(&output);
+
+        assert_eq!(parts.remove(0), "profile");
+
+        // The writer chooses the order of the diagnostics.
+        parts.sort_unstable();
+        expected.sort_unstable();
+
+        assert_eq!(parts, expected);
+        assert!(text_diagnostics("").is_empty());
     }
 
     #[test]

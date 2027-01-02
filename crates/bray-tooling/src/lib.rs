@@ -55,8 +55,8 @@ pub use optimization::load_llvm_compilation;
 #[cfg(feature = "analysis")]
 pub use output::diagnostic_evaluation_failure_json;
 pub use output::{
-    clap_styles, render_styled_text, test_protocol_limit_json, test_protocol_malformed_json, write_diagnostic_groups,
-    write_diagnostics,
+    clap_styles, render_styled_text, test_protocol_limit_json, test_protocol_malformed_json, text_diagnostics,
+    write_diagnostic_groups, write_diagnostics,
 };
 #[cfg(feature = "compiler")]
 pub use product::{
