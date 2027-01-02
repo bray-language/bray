@@ -175,3 +175,31 @@ trusted internal func invocation(
         bray.runtime.bootstrap.activation.Progress
     >(progress);
 }
+
+// The runtime got this progress from a body that runs, or null from a caller that has none.
+trusted internal predicate lent(progress: DataPointer<bray.runtime.bootstrap.activation.Progress>);
+
+// Returns the storage of the frames that ended in the turn of a running body. Without a body there is no turn.
+trusted internal func kept_storage(
+    pos progress: DataPointer<bray.runtime.bootstrap.activation.Progress>
+) -> (&mut bray.runtime.bootstrap.storage.Kept)?
+    requires(trusted lent(progress = progress))
+    borrows()
+    uses(raw_memory, unchecked_alias)
+{
+    if core.memory.is_null<bray.runtime.bootstrap.activation.Progress>(progress)
+    {
+        return none;
+    }
+
+    let permit = trusted lambda(pos progress: DataPointer<bray.runtime.bootstrap.activation.Progress>)
+        requires(trusted lent(progress = progress))
+        ensures(trusted running(progress = progress))
+        executes(pure, total) {};
+
+    trusted permit(progress);
+
+    let current = trusted invocation(progress);
+
+    return &mut(trusted &mut current.*).kept;
+}

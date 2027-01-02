@@ -634,7 +634,7 @@ macro_rules! runtime_role_catalog {
             }
             TaskResolution {
                 "Resolve one task to its terminal result.", "task_resolution",
-                native: (TASK_RESOLUTION_SYMBOL = "bray_runtime_task_resolution", [U64, Pointer, Pointer] -> U32),
+                native: (TASK_RESOLUTION_SYMBOL = "bray_runtime_task_resolution", [U64, Pointer, Pointer, Pointer] -> U32),
                 service: Execution,
                 call_hook: (),
                 compiler: Bray [] -> Void,

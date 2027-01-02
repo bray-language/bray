@@ -56,7 +56,8 @@ internal struct Domain
 {
     scheduler: bray.runtime.bootstrap.scheduler.Reference;
     identity: u64;
-    arena: bray.runtime.bootstrap.task.ArenaReference;
+    // The cells of its tasks.
+    arena: std.sync.SpinLock<bray.runtime.bootstrap.task.Entries>;
     owners: core.atomic.Atomic<usize>;
     pins: core.atomic.Atomic<usize>;
     // Threads without an execution of their own share this one while a value ends.

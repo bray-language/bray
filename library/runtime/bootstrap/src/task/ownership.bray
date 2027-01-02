@@ -94,12 +94,16 @@ trusted internal func destroy_claim(pos reference: Reference) -> u32
 {
     let (status, remains) = trusted end_claim(&reference);
 
-    trusted release_remains(reference, remains);
+    trusted release_remains(reference, remains, kept = none);
 
     return status;
 }
 
-trusted internal func release_remains(pos reference: Reference, pos remains: Remains)
+trusted internal func release_remains(
+    pos reference: Reference,
+    pos remains: Remains,
+    kept: (&mut bray.runtime.bootstrap.storage.Kept)?
+)
     requires(
         trusted left_over(remains = &remains),
         trusted bray.runtime.bootstrap.host.product.native_host(),
@@ -125,7 +129,7 @@ trusted internal func release_remains(pos reference: Reference, pos remains: Rem
 
     if frame != 0
     {
-        trusted release_frame(frame);
+        trusted release_frame(frame, kept = kept);
     }
 }
 
@@ -201,7 +205,8 @@ trusted internal func release_claim(pos reference: &Reference, pos control: &mut
 {
     control.source_owner = false;
 
-    let frame = core.atomic.exchange<usize, 0>(&(trusted cell(reference)).root, 0);
+    // No turn looks at the frame anymore. The cell forgets it when it becomes free.
+    let frame = core.atomic.load<usize, 0>(&(trusted cell(reference)).root);
 
     let count: usize = if core.memory.replace<bool>(&mut control.registered, false)
     {

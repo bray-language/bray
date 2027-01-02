@@ -13,31 +13,6 @@ using internal bray.runtime.bootstrap.heap;
 using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.host.product;
 
-trusted internal func new_arena_identity() -> u64
-    requires(trusted bray.runtime.bootstrap.host.product.native_host())
-{
-    let lease = bray.runtime.bootstrap.host.host_access();
-
-    if !lease.active
-    {
-        return 0;
-    }
-
-    let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
-    let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
-
-    if host.transitioning || host.next_identity == u64.MAX
-    {
-        return 0;
-    }
-
-    let identity = host.next_identity;
-
-    host.next_identity += 1;
-
-    return identity;
-}
-
 trusted internal func admit(pos execution: &bray.runtime.bootstrap.execution.Reference) -> Reference?
     requires(
         trusted bray.runtime.bootstrap.execution.retained(owner = execution),
@@ -49,6 +24,7 @@ trusted internal func admit(pos execution: &bray.runtime.bootstrap.execution.Ref
         trusted retained_option(owner = &result),
         trusted resolution_owner_option(owner = &result)
     )
+    borrows()
 {
     let mut prepared = nothing_prepared();
 
@@ -56,21 +32,9 @@ trusted internal func admit(pos execution: &bray.runtime.bootstrap.execution.Ref
     {
         let request =
         {
-            let lease = bray.runtime.bootstrap.host.host_access();
+            let mut guard = trusted lock_entries(execution);
 
-            if !lease.active
-            {
-                return none;
-            }
-
-            let mut anchor = trusted arena_anchor(
-                &(trusted bray.runtime.bootstrap.execution.domain(execution)).arena,
-                &lease
-            );
-
-            let entries = trusted arena_entries(&lease, &mut anchor);
-
-            yield match consume trusted admit_locked(entries, prepared = &mut prepared, execution = execution)
+            yield match consume trusted admit_locked(guard.get_mut(), prepared = &mut prepared, execution = execution)
             {
                 case Ok(reference) { return reference; }
                 case Error(request) { yield request; }
@@ -95,11 +59,11 @@ internal func admit_locked(
 ) -> Result<(Reference?), Growth>
     requires(trusted bray.runtime.bootstrap.execution.retained(owner = execution))
     ensures(trusted bray.runtime.bootstrap.execution.retained(owner = execution))
-    borrows(entries.*, prepared.*, execution.pointer.address.*)
+    borrows()
 {
     let kept = entries.reserved;
 
-    match consume grow(entries, prepared = prepared, kept = kept)
+    match consume grow(entries, prepared = prepared, kept = kept, execution = execution)
     {
         case Ok(ready)
         {
@@ -114,54 +78,45 @@ internal func admit_locked(
     return Ok(trusted take_cell(entries, execution = execution));
 }
 
-// Commits the next available cell.
+// Gives the next available cell to a new task.
 trusted internal func take_cell(
     pos entries: &mut Entries,
     execution: &bray.runtime.bootstrap.execution.Reference
 ) -> Reference?
     requires(trusted bray.runtime.bootstrap.execution.retained(owner = execution))
     ensures(trusted bray.runtime.bootstrap.execution.retained(owner = execution))
-    borrows(entries.*, execution.pointer.address.*)
+    borrows()
 {
-    let index = entries.free;
-    let slot = slot_at(entries, index);
-    let next = slot.next;
+    if entries.active == 0
+    {
+        entries.pin = trusted bray.runtime.bootstrap.execution.pin(execution);
+    }
 
-    slot.next = 0;
-    core.atomic.store<usize, 4>(&slot.cancellation, 0);
-
-    slot.execution_owner = internal core.memory.open_slot<bray.runtime.bootstrap.execution.Reference>(
-        trusted bray.runtime.bootstrap.execution.pin(execution)
-    );
-
-    slot.control = internal core.memory.store_without_cleanup<std.sync.SpinLock<Control>>(
-        std.sync.SpinLock<Control>(prepare())
-    );
-
-    entries.free = next;
     entries.active += 1;
     entries.available -= 1;
 
-    let committed = slot_at(entries, index);
+    let index = entries.free;
 
-    let commit = trusted lambda(pos slot: &Slot) -> Reference
-        ensures(
-            trusted retained(owner = &result),
-            trusted owned_reference(owner = &result),
-            trusted resolution_owner(owner = &result)
-        )
-        borrows(slot.*)
+    let (next, reference) =
     {
-        return
-        {
-            acquisition = bray.runtime.bootstrap.task.Marker {},
-            pointer = core.memory.counted_pointer<Slot>(core.memory.address_of<Slot>(slot))
-        };
+        let slot = slot_at(entries, index);
+
+        slot.control = std.sync.SpinLock<Control>(prepare());
+
+        yield (slot.next, reference_to(&slot.*));
     };
 
-    // Initialization commits both the source claim and this storage pin.
-    // Forward their actual canonical reference out of the host acquisition.
-    let reference: Reference? = commit(&committed.*);
+    let claim = trusted lambda(pos reference: &Reference)
+        ensures(
+            trusted retained(owner = reference),
+            trusted owned_reference(owner = reference),
+            trusted resolution_owner(owner = reference)
+        )
+        executes(pure, total) {};
+
+    claim(&reference);
+
+    entries.free = next;
 
     return reference;
 }

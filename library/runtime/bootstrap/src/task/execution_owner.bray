@@ -7,8 +7,7 @@ using core.target;
 using internal core.memory;
 using internal bray.runtime.bootstrap.execution;
 
-// A retained cell prevents recycling and therefore retains this exact owner.
-// The field is immutable between admission and the last storage release.
+// The cell of a task keeps its arena in use, and the arena pins the execution meanwhile.
 trusted internal func execution_reference(pos reference: &Reference) -> &bray.runtime.bootstrap.execution.Reference
     requires(trusted retained(owner = reference))
     ensures(trusted retained(owner = reference), trusted bray.runtime.bootstrap.execution.retained(owner = result))
@@ -21,44 +20,15 @@ trusted internal func execution_reference(pos reference: &Reference) -> &bray.ru
         ensures(trusted resolution_owner(owner = reference))
     }
     writes()
-    uses(raw_memory, unchecked_alias)
 {
-    let slot = trusted cell(reference);
+    let execution = &(trusted cell(reference)).execution;
 
-    let pointer = internal core.memory.open_slot_pointer<bray.runtime.bootstrap.execution.Reference>(
-        &slot.execution_owner
-    );
-
-    let permit = trusted lambda(
-        pos owner: &Reference,
-        pos pointer: DataPointer<bray.runtime.bootstrap.execution.Reference>
-    )
+    let permit = trusted lambda(pos owner: &Reference, pos execution: &bray.runtime.bootstrap.execution.Reference)
         requires(trusted retained(owner = owner))
-        ensures(
-            trusted core.memory.valid_read<bray.runtime.bootstrap.execution.Reference>(pointer = pointer, count = 1),
-            trusted core.memory.initialized_as<bray.runtime.bootstrap.execution.Reference>(pointer = pointer),
-            trusted core.memory.aligned_for<bray.runtime.bootstrap.execution.Reference>(pointer = pointer),
-            trusted core.memory.shared_alias_valid<bray.runtime.bootstrap.execution.Reference>(
-                pointer = pointer,
-                count = 1
-            ),
-            trusted core.memory.epoch_current<bray.runtime.bootstrap.execution.Reference>(pointer = pointer, count = 1),
-            trusted core.memory.synchronized_access<bray.runtime.bootstrap.execution.Reference>(
-                pointer = pointer,
-                count = 1
-            ),
-            trusted core.memory.movement_stable<bray.runtime.bootstrap.execution.Reference>(
-                pointer = pointer,
-                count = 1
-            ),
-            trusted core.memory.finalization_pending<bray.runtime.bootstrap.execution.Reference>(
-                pointer = pointer,
-                count = 1
-            )
-        )
+        ensures(trusted bray.runtime.bootstrap.execution.retained(owner = execution))
         executes(pure, total) {};
 
-    trusted permit(reference, pointer);
+    trusted permit(reference, execution);
 
-    return trusted &pointer.*;
+    return execution;
 }

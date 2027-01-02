@@ -112,21 +112,26 @@ trusted internal func step(
         {
             let status = trusted transfer(&mut cursor, invocation = invocation);
 
-            return if status == 0
+            if status != 0
             {
-                yield continued();
+                return deferred(header.state, status = status);
             }
-            else
-            {
-                yield deferred(header.state, status = status);
-            };
+        }
+        else
+        {
+            let updated = trusted bray.runtime.bootstrap.activation.execution.access(&mut cursor);
+
+            updated.phase = bray.runtime.bootstrap.activation.COMMITTED;
         }
 
-        let updated = trusted bray.runtime.bootstrap.activation.execution.access(&mut cursor);
-
-        updated.phase = bray.runtime.bootstrap.activation.COMMITTED;
-
-        return continued();
+        return if header.parent == 0
+        {
+            yield finished(&header);
+        }
+        else
+        {
+            yield continued();
+        };
     }
 
     if header.phase == bray.runtime.bootstrap.activation.COMMITTED
@@ -138,13 +143,7 @@ trusted internal func step(
             return continued();
         }
 
-        return
-        {
-            outcome = FINISHED,
-            kind = header.kind,
-            state = header.state,
-            payload = 0
-        };
+        return finished(&header);
     }
 
     // A committed child has initialized this continuation's result slot. Its
@@ -191,6 +190,21 @@ internal func continued() -> bray.runtime.bootstrap.activation.Step
         outcome = CONTINUE,
         kind = 5,
         state = 0,
+        payload = 0
+    };
+}
+
+// The root frame has committed its outcome.
+internal func finished(
+    pos header: &bray.runtime.bootstrap.activation.execution.Snapshot
+) -> bray.runtime.bootstrap.activation.Step
+    executes(pure, total)
+{
+    return
+    {
+        outcome = FINISHED,
+        kind = header.kind,
+        state = header.state,
         payload = 0
     };
 }

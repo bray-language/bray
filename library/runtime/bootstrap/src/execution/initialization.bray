@@ -140,28 +140,26 @@ trusted internal func form_domain(pos capabilities: u32, main: u64, shared: bool
         case none { return none; }
     };
 
-    let storage = trusted bray.runtime.bootstrap.task.create_arena();
+    let identity = bray.runtime.bootstrap.host.acquire_execution_domain();
 
-    if storage matches none
+    if identity == 0
     {
         trusted bray.runtime.bootstrap.scheduler.destroy_reference(scheduler);
 
         return none;
     }
-
-    let arena = trusted bray.runtime.bootstrap.task.take_arena(storage);
 
     let memory = bray.runtime.bootstrap.heap.value_memory<Domain>();
 
     if core.memory.is_null<Domain>(memory.address)
     {
-        trusted bray.runtime.bootstrap.task.release_arena(arena);
+        bray.runtime.bootstrap.host.release_execution_domain();
         trusted bray.runtime.bootstrap.scheduler.destroy_reference(scheduler);
 
         return none;
     }
 
-    return trusted initialize_domain(memory, scheduler, arena = arena, services = services, shared = shared);
+    return trusted initialize_domain(memory, scheduler, identity = identity, services = services, shared = shared);
 }
 
 trusted internal func take_owner(pos owner: Owner?) -> Owner

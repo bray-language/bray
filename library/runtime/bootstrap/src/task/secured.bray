@@ -1,7 +1,6 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.task;
 
-using core.target;
 using internal std.sync;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.execution;
@@ -23,26 +22,15 @@ trusted internal func secure_cells(pos execution: &bray.runtime.bootstrap.execut
     {
         let request =
         {
-            let lease = bray.runtime.bootstrap.host.host_access();
-
-            if !lease.active
-            {
-                return false;
-            }
-
-            let mut anchor = trusted arena_anchor(
-                &(trusted bray.runtime.bootstrap.execution.domain(execution)).arena,
-                &lease
-            );
-
-            let entries = trusted arena_entries(&lease, &mut anchor);
+            let mut guard = trusted lock_entries(execution);
+            let entries = guard.get_mut();
 
             if entries.reserved >= count
             {
                 return true;
             }
 
-            yield match consume grow(entries, prepared = &mut prepared, kept = count - 1)
+            yield match consume grow(entries, prepared = &mut prepared, kept = count - 1, execution = execution)
             {
                 case Ok(ready)
                 {
@@ -81,26 +69,14 @@ trusted internal func admit_secured(pos execution: &bray.runtime.bootstrap.execu
         trusted retained_option(owner = &result),
         trusted resolution_owner_option(owner = &result)
     )
-    uses(intrinsic)
 {
     let mut wait: std.sync.ActiveWait = std.sync.ActiveWait {};
 
     loop
     {
         {
-            let lease = bray.runtime.bootstrap.host.host_access();
-
-            if !lease.active
-            {
-                trusted core.target.abort();
-            }
-
-            let mut anchor = trusted arena_anchor(
-                &(trusted bray.runtime.bootstrap.execution.domain(execution)).arena,
-                &lease
-            );
-
-            let entries = trusted arena_entries(&lease, &mut anchor);
+            let mut guard = trusted lock_entries(execution);
+            let entries = guard.get_mut();
 
             if entries.available != 0
             {

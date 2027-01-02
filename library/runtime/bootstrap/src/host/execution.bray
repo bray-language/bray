@@ -167,26 +167,30 @@ trusted internal func execution_context_key(
     return Ok(previous);
 }
 
-trusted internal func acquire_execution_domain() -> bool
+// Keeps the host for a new execution and returns the identity of the execution, or zero when the host takes no more.
+trusted internal func acquire_execution_domain() -> u64
 {
     let lease = host_access();
 
     if !lease.active
     {
-        return false;
+        return 0;
     }
 
     let mut anchor = trusted host_anchor(&lease);
     let host = trusted host_value(&lease, &mut anchor);
 
-    if host.transitioning || host.storage matches none || host.executions == usize.MAX
+    if host.transitioning || host.storage matches none || host.executions == usize.MAX || host.next_identity == u64.MAX
     {
-        return false;
+        return 0;
     }
 
+    let identity = host.next_identity;
+
+    host.next_identity += 1;
     host.executions += 1;
 
-    return true;
+    return identity;
 }
 
 trusted internal func release_execution_domain()

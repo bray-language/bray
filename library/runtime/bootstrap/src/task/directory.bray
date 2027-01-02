@@ -7,6 +7,7 @@ using core.target;
 using std.sync;
 using internal core.memory;
 using internal std.sync.spin_lock;
+using internal bray.runtime.bootstrap.execution;
 using internal bray.runtime.bootstrap.heap;
 using internal bray.runtime.bootstrap.scheduler;
 
@@ -19,12 +20,13 @@ internal struct Slot
     // The registration of the task with the scheduler. The low half is the index of the cell, which is also the index
     // of the task's row there. The high half counts the tasks of the cell, so a registration that outlives its task
     // doesn't reach the next one.
-    identity: u64;
+    mut identity: u64;
     mut next: usize;
-    mut control: Uninit<std.sync.SpinLock<Control>>?;
+    // Every task of the cell starts with a new one.
+    mut control: std.sync.SpinLock<Control>;
     cancellation: core.atomic.Atomic<usize>;
-    // The pin of the execution, which exists while the cell is in use.
-    mut execution_owner: core.memory.Guarded<Uninit<bray.runtime.bootstrap.execution.Reference>>;
+    // The execution of the arena. The arena pins it while a cell is in use.
+    execution: bray.runtime.bootstrap.execution.Reference;
     // The wait for an event. The lock of the event guards it.
     mut registration: WaitRegistration?;
     // The address of the task that this one waits for, the address of the entry of an event with `WAITS_FOR_EVENT`, or
@@ -39,18 +41,20 @@ internal struct Slot
     event: core.atomic.Atomic<usize>;
 }
 
-internal func empty_slot(pos identity: u64, next: usize) -> Slot
-    executes(pure, total)
+internal func vacant_cell(
+    pos identity: u64,
+    next: usize,
+    execution: &bray.runtime.bootstrap.execution.Reference
+) -> Slot
+    borrows()
 {
     return
     {
         identity = identity,
         next = next,
-        control = none,
+        control = std.sync.SpinLock<Control>(vacant()),
         cancellation = core.atomic.initialize<usize>(0),
-        execution_owner = core.memory.guarded<Uninit<bray.runtime.bootstrap.execution.Reference>>(
-            core.memory.uninit<bray.runtime.bootstrap.execution.Reference>()
-        ),
+        execution = bray.runtime.bootstrap.execution.unpinned(execution),
         registration = none,
         waiting = core.atomic.initialize<usize>(0),
         root = core.atomic.initialize<usize>(0),
@@ -74,6 +78,35 @@ internal struct Entries
     mut available: usize;
     // Cells that only a secured cleanup may take. Ordinary admission grows before it uses one of them.
     mut reserved: usize;
+    // Keeps the execution while a cell is in use.
+    mut pin: bray.runtime.bootstrap.execution.Reference?;
+}
+
+internal func no_entries() -> Entries
+{
+    return
+    {
+        slabs = none,
+        free = 0,
+        total = 0,
+        active = 0,
+        available = 0,
+        reserved = 0,
+        pin = none
+    };
+}
+
+// Gives this thread the cells of an execution.
+trusted internal func lock_entries(
+    pos execution: &bray.runtime.bootstrap.execution.Reference
+) -> std.sync.SpinLockGuard<Entries>
+    requires(trusted bray.runtime.bootstrap.execution.retained(owner = execution))
+    ensures(
+        trusted std.sync.spin_lock.acquired(&result.acquisition),
+        trusted bray.runtime.bootstrap.execution.retained(owner = execution)
+    )
+{
+    return (trusted bray.runtime.bootstrap.execution.domain(execution)).arena.lock();
 }
 
 // Binary search is over geometrically admitted slabs, rather than live tasks.
@@ -179,11 +212,16 @@ trusted internal func prepare_growth(
 }
 
 // Leaves more than `kept` cells available, or requests the storage that it still needs.
-trusted internal func grow(pos entries: &mut Entries, prepared: &mut Prepared, kept: usize) -> Result<bool, Growth>
+trusted internal func grow(
+    pos entries: &mut Entries,
+    prepared: &mut Prepared,
+    kept: usize,
+    execution: &bray.runtime.bootstrap.execution.Reference
+) -> Result<bool, Growth>
 {
     while entries.available <= kept
     {
-        match consume add_slab(entries, prepared = prepared)
+        match consume add_slab(entries, prepared = prepared, execution = execution)
         {
             case Ok(added)
             {
@@ -199,7 +237,11 @@ trusted internal func grow(pos entries: &mut Entries, prepared: &mut Prepared, k
     return Ok(true);
 }
 
-trusted internal func add_slab(pos entries: &mut Entries, prepared: &mut Prepared) -> Result<bool, Growth>
+trusted internal func add_slab(
+    pos entries: &mut Entries,
+    prepared: &mut Prepared,
+    execution: &bray.runtime.bootstrap.execution.Reference
+) -> Result<bool, Growth>
     uses(intrinsic)
 {
     let maximum: usize = 0xffffffff;
@@ -261,7 +303,7 @@ trusted internal func add_slab(pos entries: &mut Entries, prepared: &mut Prepare
 
                 internal core.memory.initialize_spare<Slot>(
                     &mut slots,
-                    empty_slot(
+                    vacant_cell(
                         index as u64,
                         next = if index == first
                         {
@@ -270,7 +312,8 @@ trusted internal func add_slab(pos entries: &mut Entries, prepared: &mut Prepare
                         else
                         {
                             yield index - 1;
-                        }
+                        },
+                        execution = execution
                     )
                 );
             }

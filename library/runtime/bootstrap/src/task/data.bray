@@ -37,6 +37,20 @@ internal struct Control
     mut failure: bray.runtime.bootstrap.worker.Failure;
 }
 
+// The state of a cell without a task, which is also how a resolved task leaves its cell.
+internal func vacant() -> Control
+{
+    return
+    {
+        phase = Phase.Resolved,
+        references = 0,
+        source_owner = false,
+        registered = false,
+        waiter = 0,
+        failure = bray.runtime.bootstrap.worker.no_failure()
+    };
+}
+
 internal func prepare() -> Control
 {
     return

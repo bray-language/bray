@@ -22,20 +22,11 @@ trusted internal func retire_execution(pos owner: &bray.runtime.bootstrap.execut
         trusted bray.runtime.bootstrap.execution.retained(owner = owner),
         trusted bray.runtime.bootstrap.execution.services_retiring(owner = &owner.acquisition)
     )
-    uses(intrinsic)
 {
     let limit: usize =
     {
-        let lease = bray.runtime.bootstrap.host.host_access();
-
-        if !lease.active
-        {
-            trusted core.target.abort();
-        }
-
-        let value = trusted bray.runtime.bootstrap.execution.domain(owner);
-        let mut anchor = trusted arena_anchor(&value.arena, &lease);
-        let entries = trusted arena_entries(&lease, &mut anchor);
+        let guard = trusted lock_entries(owner);
+        let entries = guard.get();
 
         yield if entries.active == 0
         {
@@ -66,90 +57,30 @@ trusted internal func retire_runtime_slot(pos owner: &bray.runtime.bootstrap.exe
         trusted bray.runtime.bootstrap.execution.services_retiring(owner = &owner.acquisition)
     )
 {
-    let retired = trusted detach_runtime_slot(owner, index);
-
-    trusted dispose_optional_retired_cell(retired);
-}
-
-trusted internal func detach_runtime_slot(
-    pos owner: &bray.runtime.bootstrap.execution.Reference,
-    pos index: usize
-) -> RetiredCell?
-    requires(
-        trusted bray.runtime.bootstrap.execution.retained(owner = owner),
-        trusted bray.runtime.bootstrap.execution.services_retiring(owner = &owner.acquisition),
-        trusted bray.runtime.bootstrap.entry.native_entry(),
-        trusted bray.runtime.bootstrap.host.product.native_host(),
-        trusted bray.runtime.bootstrap.pool.protocol_access()
-    )
-    ensures(
-        trusted bray.runtime.bootstrap.execution.retained(owner = owner),
-        trusted bray.runtime.bootstrap.execution.services_retiring(owner = &owner.acquisition),
-        trusted optional_retired_cell(owner = &result)
-    )
-    uses(intrinsic)
-{
-    let lease = bray.runtime.bootstrap.host.host_access();
-
-    if !lease.active
+    let reference =
     {
-        trusted core.target.abort();
-    }
+        let mut guard = trusted lock_entries(owner);
 
-    let value = trusted bray.runtime.bootstrap.execution.domain(owner);
-    let mut anchor = trusted arena_anchor(&value.arena, &lease);
-    let entries = trusted arena_entries(&lease, &mut anchor);
-    let slot = slot_at(entries, index);
-
-    if slot.control matches none
-    {
-        return none;
-    }
-
-    // This view stays inside the actual resident acquisition. It borrows the
-    // pinned slot and owns no additional counted reference or source claim.
-    let issue_reference = trusted lambda(
-        pos lease: &bray.runtime.bootstrap.host.HostLease,
-        pos slot: &Slot
-    ) -> Reference
-        requires(lease.active, trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition))
-        ensures(
-            trusted retained(owner = &result),
-            trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition)
-        )
-        borrows(slot.*)
-    {
-        return
-        {
-            acquisition = bray.runtime.bootstrap.task.Marker {},
-            pointer = core.memory.counted_pointer<Slot>(core.memory.address_of<Slot>(slot))
-        };
+        yield reference_to(&slot_at(guard.get_mut(), index).*);
     };
 
-    let reference = trusted issue_reference(&lease, &slot.*);
+    // The execution keeps its cells, and the lock of a cell says whether it has a task.
+    let permit = trusted lambda(pos reference: &Reference)
+        ensures(trusted retained(owner = reference))
+        executes(pure, total) {};
 
-    return if trusted close_runtime_admission(&lease, &reference)
+    permit(&reference);
+
+    if trusted close_runtime_admission(&reference)
     {
-        yield trusted take_released(&lease, reference);
+        trusted recycle(reference);
     }
-    else
-    {
-        yield none;
-    };
 }
 
-trusted internal func close_runtime_admission(
-    pos lease: &bray.runtime.bootstrap.host.HostLease,
-    pos reference: &Reference
-) -> bool
-    requires(
-        trusted retained(owner = reference),
-        trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition)
-    )
-    ensures(
-        !result || trusted released(owner = reference),
-        trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition)
-    )
+// Takes the claim of a task that never started. False means that the cell has no such task.
+trusted internal func close_runtime_admission(pos reference: &Reference) -> bool
+    requires(trusted retained(owner = reference))
+    ensures(!result || trusted released(owner = reference))
     uses(intrinsic)
 {
     let mut guard = trusted lock_cell(reference);

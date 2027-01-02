@@ -14,6 +14,17 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .expect("the first parameter of a frame operation is its progress")
     }
 
+    /// Returns the progress of the frame whose body this code is part of, or null.
+    ///
+    /// A run keeps the storage of the frames that ended in it, and only the body of a frame knows its run.
+    pub(in crate::translation::unit) fn running_progress(&self) -> PointerValue<'context> {
+        if self.frame_context().is_some() && !self.frame_broadcast {
+            self.frame_progress()
+        } else {
+            self.types.context().ptr_type(Default::default()).const_null()
+        }
+    }
+
     /// Tells the runtime how the frame continues.
     ///
     /// The runtime empties the progress before it calls a frame, so only a panic and a cancellation write a report.

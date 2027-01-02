@@ -3,6 +3,7 @@ trusted internal module bray.runtime.bootstrap.execution;
 
 using core.atomic;
 using core.memory;
+using core.target;
 using std.sync;
 using internal std.sync.spin_lock;
 using internal std.sync.once;
@@ -15,6 +16,7 @@ using internal bray.runtime.bootstrap.heap;
 // so they exist before the execution acquires anything that an unwind would leave behind.
 internal struct Services
 {
+    arena: std.sync.SpinLock<bray.runtime.bootstrap.task.Entries>;
     workers: std.sync.Once<bray.runtime.bootstrap.worker.Reference>;
     deadlines: std.sync.Once<bray.runtime.bootstrap.deadline.Reference>;
     failure: std.sync.SpinLock<bray.runtime.bootstrap.worker.Failure>;
@@ -24,6 +26,7 @@ internal func empty_services() -> Services
 {
     return
     {
+        arena = std.sync.SpinLock<bray.runtime.bootstrap.task.Entries>(bray.runtime.bootstrap.task.no_entries()),
         workers = std.sync.Once<bray.runtime.bootstrap.worker.Reference>(),
         deadlines = std.sync.Once<bray.runtime.bootstrap.deadline.Reference>(),
         failure = std.sync.SpinLock<bray.runtime.bootstrap.worker.Failure>(bray.runtime.bootstrap.worker.no_failure())
@@ -33,7 +36,7 @@ internal func empty_services() -> Services
 trusted internal func initialize_domain(
     pos memory: core.memory.OwnedPointer<Domain>,
     pos scheduler: bray.runtime.bootstrap.scheduler.Reference,
-    arena: bray.runtime.bootstrap.task.ArenaReference,
+    identity: u64,
     services: Services,
     shared: bool
 ) -> Owner
@@ -41,8 +44,7 @@ trusted internal func initialize_domain(
         trusted core.memory.valid_write<Domain>(pointer = memory.address, count = 1),
         trusted core.memory.aligned_for<Domain>(pointer = memory.address),
         trusted bray.runtime.bootstrap.scheduler.retained(owner = &scheduler),
-        trusted bray.runtime.bootstrap.scheduler.owned_reference(owner = &scheduler),
-        trusted bray.runtime.bootstrap.task.arena_retained(owner = &arena)
+        trusted bray.runtime.bootstrap.scheduler.owned_reference(owner = &scheduler)
     )
     ensures(
         trusted retained(owner = &result.execution),
@@ -53,19 +55,12 @@ trusted internal func initialize_domain(
 {
     let pointer = memory.address;
 
-    let identity: u64 =
-    {
-        let tasks = trusted bray.runtime.bootstrap.task.arena(&arena);
-
-        yield tasks.identity;
-    };
-
     trusted core.memory.write<Domain>(
         pointer,
         {
             scheduler = scheduler,
             identity = identity,
-            arena = arena,
+            arena = services.arena,
             owners = core.atomic.initialize<usize>(1),
             pins = core.atomic.initialize<usize>(1),
             shared = shared,
@@ -93,7 +88,7 @@ trusted internal func domain(pos owner: &Reference) -> &Domain
     requires(trusted retained(owner = owner))
     ensures(
         trusted retained(owner = owner),
-        trusted bray.runtime.bootstrap.task.arena_retained(owner = &result.arena),
+        trusted std.sync.spin_lock.valid(&result.arena.instance),
         trusted std.sync.once.valid(&result.workers.instance),
         trusted std.sync.once.valid(&result.deadlines.instance),
         trusted std.sync.spin_lock.valid(&result.failure.instance)
@@ -126,6 +121,22 @@ trusted internal func scheduler_reference(pos owner: &Reference) -> &bray.runtim
     executes(pure, total)
 {
     return &(trusted domain(owner)).scheduler;
+}
+
+// Another view of an execution for storage that something else keeps it for. Nothing ties the view to the original.
+trusted internal func unpinned(pos owner: &Reference) -> Reference
+    borrows()
+    uses(intrinsic)
+{
+    let address = trusted core.target.expose_address<Domain>(owner.pointer.address);
+
+    return
+    {
+        acquisition = Acquisition {},
+        pointer = core.memory.counted_pointer<Domain>(
+            trusted core.target.from_exposed_address<Domain>(address = address)
+        )
+    };
 }
 
 trusted internal func pin(

@@ -35,13 +35,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         descriptor: PointerValue<'context>,
         outcome: PointerValue<'context>,
     ) -> Result<(), CodegenFailure> {
-        // A run keeps the storage of the frames that ended in it, and only the body of a frame knows its run.
-        let invocation = if self.frame_context().is_some() && !self.frame_broadcast {
-            self.frame_progress()
-        } else {
-            descriptor.get_type().const_null()
-        };
-
+        let invocation = self.running_progress();
         let claim = self.frame_claim()?;
 
         self.invoke_native_runtime(
