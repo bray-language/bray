@@ -91,7 +91,9 @@ fn arrays_and_slices_are_iteration_sources() {
 fn borrowed_elements_outlive_the_cursor_and_mutable_ones_end_at_the_next_step() {
     let hold = |receiver: &str, element: &str| {
         format!(
-            "func use_two<T>(pos first: T, pos second: T) with(disposable<T>()) {{}}
+            "struct Word {{}}
+
+            func use_two<T>(pos first: T, pos second: T) with(disposable<T>()) {{}}
 
             func hold(pos values: {receiver})
             {{
@@ -105,7 +107,7 @@ fn borrowed_elements_outlive_the_cursor_and_mutable_ones_end_at_the_next_step() 
     };
 
     assert_outcome(&hold("&[i32]", "(&i32)?"), None);
-    assert_outcome(&hold("&[string; 4]", "(&string)?"), None);
+    assert_outcome(&hold("&[Word; 4]", "(&Word)?"), None);
     assert_outcome(&hold("[string; 4]", "string?"), None);
 
     assert_outcome(
