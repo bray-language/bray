@@ -321,6 +321,26 @@ func run() -> i32
 }
 
 #[test]
+fn paths_with_space_between_their_names_count_as_usage() {
+    let source = r#"
+module app;
+
+using api.child;
+using api2;
+
+func run() -> i32
+{
+    return api /* the parent */ . child
+        .read();
+}
+"#;
+
+    let compilation = compilation_from_sources([API, source]);
+
+    assert_eq!(unused_imports(&compilation).len(), 1);
+}
+
+#[test]
 fn using_targets_do_not_count_as_dependency_usage() {
     let consumer = compilation_from_sources([API, USING_API_AND_ITEM]);
 
