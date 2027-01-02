@@ -55,8 +55,8 @@ mod writes;
 
 pub use accesses::{AccessRejection, BodyOwnership, RejectedAccess, RejectionOrigin, rejected_accesses};
 pub use callees::{
-    CalledBody, ConstantCallee, KnownCallees, SelectedResult, ViewedTypes, called_constants, condition_callees,
-    declared_facts, evaluates_trusted, selection_facts, trusted_predicates, value_facts,
+    CalledBody, ConstantCallee, DecodedBody, KnownCallees, SelectedResult, ViewedTypes, called_constants,
+    condition_callees, declared_facts, evaluates_trusted, selection_facts, trusted_predicates, value_facts,
 };
 pub use cleanup::{CleanupReceiver, PathCleanup, ValueEnd, cleanup_order};
 pub use completion::changed_inputs;

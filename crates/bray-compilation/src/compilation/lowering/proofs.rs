@@ -1,6 +1,6 @@
 //! What the check of a body can prove, prepared only when something in the body needs a proof.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::BoundUnitKey;
 use bray_checker::flow::{
@@ -224,10 +224,12 @@ impl Compilation {
             ContainedParts::new()
         };
 
+        let mut decoded = BTreeMap::new();
+
         // What a type requires can speak of values of other types, which require something too.
         let (types, callees) = loop {
             let clauses = own_clauses.as_body_clauses(compile_time);
-            let callees = self.known_callees(analysis, &clauses, named, cancellation)?;
+            let callees = self.known_callees(analysis, &clauses, named, &mut decoded, cancellation)?;
             let context = self.checker_context_for(analysis.context.key(), cancellation)?;
 
             let types = BodyTypes::new(

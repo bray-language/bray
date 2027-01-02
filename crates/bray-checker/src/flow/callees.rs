@@ -1,6 +1,7 @@
 use hashbrown::HashSet;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use bray_ir::{MirOperationId, MirOperationKind, MirStorageId, MirUnit};
 use bray_symbols::{
@@ -120,14 +121,13 @@ fn referent(values: &SemanticValueStore, ty: TypeId) -> TypeId {
 #[derive(Debug)]
 struct KnownCallee {
     body: ReadBody,
-    facts: CallFacts,
-    /// What the facts say, with a name for each input.
-    conditions: Vec<ExecutionCondition>,
+    decoded: Arc<DecodedBody>,
     /// The functions that it calls and that call it again. Nothing about their bodies is available in this one.
     recursive: BTreeSet<ConstantCallee>,
 }
 
 /// A `const` function or a constant that a proof speaks of.
+#[derive(Debug)]
 pub struct CalledBody {
     /// The declaration that has the body or the value.
     pub body: AnySymbolId,
@@ -137,6 +137,26 @@ pub struct CalledBody {
     pub facts: CallFacts,
     /// Whether the facts only say that the call is one to the function of an implementation, which has the body.
     pub is_selection: bool,
+}
+
+/// A `const` function or a constant with what its facts say.
+#[derive(Debug)]
+pub struct DecodedBody {
+    called: CalledBody,
+    /// What the facts say, with a name for each input.
+    conditions: Vec<ExecutionCondition>,
+    /// The `const` functions and the constants that the facts name.
+    callees: BTreeSet<ConstantCallee>,
+}
+
+impl CalledBody {
+    /// Decodes what the facts say. This takes much longer than finding them, so a proof does it once for each callee.
+    pub fn decode(self, values: &SemanticValueStore) -> Result<DecodedBody, SemanticValueStoreError> {
+        let conditions = over_inputs(&self.facts, values)?;
+        let callees = called_by(&conditions, values);
+
+        Ok(DecodedBody { called: self, conditions, callees })
+    }
 }
 
 /// The bodies from a proof to a call that it reads. Each one calls the next.
@@ -346,7 +366,7 @@ impl KnownCallees {
         statics: BTreeMap<MirStorageId, CallFacts>,
         viewed: ViewedTypes,
         own: Option<AnySymbolId>,
-        mut find: impl FnMut(&ConstantCallee) -> Result<Option<CalledBody>, E>,
+        mut find: impl FnMut(&ConstantCallee) -> Result<Option<Arc<DecodedBody>>, E>,
     ) -> Result<Self, E> {
         let mut conditions = Vec::new();
 
@@ -372,8 +392,10 @@ impl KnownCallees {
 
             let body = if let Some(known) = found.get(&callee) {
                 known.as_ref().map(|known| known.body)
-            } else if let Some(CalledBody { body, constant_type, facts, is_selection }) = find(&callee)? {
-                if let (ConstantCallee::Constant(constant), Some(ty)) = (callee, constant_type) {
+            } else if let Some(decoded) = find(&callee)? {
+                let called = &decoded.called;
+
+                if let (ConstantCallee::Constant(constant), Some(ty)) = (callee, called.constant_type) {
                     constants.insert(ValueName::constant(values, constant), ty);
                 }
 
@@ -382,28 +404,25 @@ impl KnownCallees {
                     _ => None,
                 };
 
-                let body = ReadBody { declaration: body, predicate };
+                let body = ReadBody { declaration: called.body, predicate };
 
                 if !chain.as_deref().is_some_and(|chain| chain.leads_to(body, values)) {
-                    let conditions = over_inputs(&facts, values)?;
-                    let callees = called_by(&conditions, values);
-
-                    let chain = if is_selection {
+                    let chain = if called.is_selection {
                         chain.clone()
                     } else {
                         Some(Rc::new(Chain { body, from: chain.clone() }))
                     };
 
-                    pending.extend(callees.iter().map(|callee| (*callee, chain.clone())));
+                    pending.extend(decoded.callees.iter().map(|callee| (*callee, chain.clone())));
 
                     // Naming the function of the implementation doesn't read its body.
-                    let recursive = if is_selection {
+                    let recursive = if called.is_selection {
                         BTreeSet::new()
                     } else {
-                        callees
+                        decoded.callees.clone()
                     };
 
-                    found.insert(callee, Some(KnownCallee { body, facts, conditions, recursive }));
+                    found.insert(callee, Some(KnownCallee { body, decoded, recursive }));
                 }
 
                 Some(body)
@@ -453,7 +472,7 @@ impl KnownCallees {
 
     /// Returns what is known about a function.
     pub(super) fn facts(&self, callee: &ConstantCallee) -> Option<&CallFacts> {
-        self.callees.get(callee).map(|known| &known.facts)
+        self.callees.get(callee).map(|known| &known.decoded.called.facts)
     }
 
     /// Returns the call to the function that a call through a trait view selects, where the body made the view from a
@@ -514,13 +533,16 @@ impl KnownCallees {
 
     /// Returns everything that is known, with a name for each input.
     pub(super) fn conditions(&self) -> impl Iterator<Item = &ExecutionCondition> {
-        self.callees.values().flat_map(|known| &known.conditions).chain(&self.values)
+        self.callees
+            .values()
+            .flat_map(|known| &known.decoded.conditions)
+            .chain(&self.values)
     }
 
     pub(super) fn all_facts(&self) -> impl Iterator<Item = &CallFacts> {
         self.callees
             .values()
-            .map(|known| &known.facts)
+            .map(|known| &known.decoded.called.facts)
             .chain(self.defaults.values())
             .chain(self.statics.values())
     }
