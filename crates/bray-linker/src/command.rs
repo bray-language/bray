@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
-use bray_target::{NativeTarget, RelocationModel, TargetArchitecture};
+use bray_target::{LLVM_UNROLLING_OPTION, NativeTarget, RelocationModel, TargetArchitecture};
 
 use crate::LldFlavor;
 use crate::SystemLinkerFamily;
@@ -76,7 +76,7 @@ fn gnu_linker_arguments(
     push_determinism_arguments(&mut arguments, flavor);
     push_output_arguments(&mut arguments, plan, flavor, current_directory);
     push_policy_arguments(&mut arguments, plan.policy(), flavor);
-    push_loop_alignment(&mut arguments, plan, flavor);
+    push_loop_options(&mut arguments, plan, flavor);
     push_symbol_arguments(&mut arguments, plan, flavor);
     push_inputs(&mut arguments, plan, flavor, current_directory);
 
@@ -292,7 +292,7 @@ fn arguments_for_with_directory(plan: &LinkPlan, flavor: LldFlavor, current_dire
     push_target_arguments(&mut arguments, plan, flavor);
     push_output_arguments(&mut arguments, plan, flavor, current_directory);
     push_policy_arguments(&mut arguments, plan.policy(), flavor);
-    push_loop_alignment(&mut arguments, plan, flavor);
+    push_loop_options(&mut arguments, plan, flavor);
     push_symbol_arguments(&mut arguments, plan, flavor);
     push_search_paths(&mut arguments, plan.search_paths(), flavor, current_directory);
     push_inputs(&mut arguments, plan, flavor, current_directory);
@@ -532,20 +532,20 @@ fn push_policy_arguments(arguments: &mut Vec<OsString>, policy: LinkPolicy, flav
     }
 }
 
-/// Aligns the loops of the code that the linker optimizes as the compiler aligns those that it optimizes itself.
-fn push_loop_alignment(arguments: &mut Vec<OsString>, plan: &LinkPlan, flavor: LldFlavor) {
+/// Lets the linker unroll and align loops as the compiler does in the code that it optimizes itself.
+fn push_loop_options(arguments: &mut Vec<OsString>, plan: &LinkPlan, flavor: LldFlavor) {
     if matches!(plan.policy().optimization(), LinkTimeOptimizationPolicy::None) {
         return;
     }
 
-    let Some(option) = plan.target().architecture().llvm_loop_alignment_option() else {
-        return;
-    };
+    let alignment = plan.target().architecture().llvm_loop_alignment_option();
 
-    match flavor {
-        LldFlavor::Elf => arguments.push(format!("--mllvm={option}").into()),
-        LldFlavor::Coff => arguments.push(format!("/mllvm:{option}").into()),
-        LldFlavor::MachO => arguments.extend(["-mllvm".into(), option.into()]),
+    for option in [LLVM_UNROLLING_OPTION].into_iter().chain(alignment) {
+        match flavor {
+            LldFlavor::Elf => arguments.push(format!("--mllvm={option}").into()),
+            LldFlavor::Coff => arguments.push(format!("/mllvm:{option}").into()),
+            LldFlavor::MachO => arguments.extend(["-mllvm".into(), option.into()]),
+        }
     }
 }
 
@@ -1599,43 +1599,29 @@ mod tests {
     }
 
     #[test]
-    fn the_linker_aligns_the_loops_that_it_optimizes() {
+    fn the_linker_unrolls_and_aligns_the_loops_that_it_optimizes() {
         let jobs = NonZeroUsize::MIN;
-        let option = "-x86-experimental-pref-innermost-loop-alignment=5";
+        let thin = LinkTimeOptimizationPolicy::ThinLto { jobs, report: false };
+        let unrolling = "-unroll-threshold-default=275";
+        let alignment = "-x86-experimental-pref-innermost-loop-alignment=5";
 
-        let cases = [
-            (
-                ObjectFormat::Elf,
-                SystemLinkerFamily::GnuCompiler,
-                vec![format!("--mllvm={option}")],
-            ),
-            (
-                ObjectFormat::Coff,
-                SystemLinkerFamily::MicrosoftCompiler,
-                vec!["-Xlinker".to_owned(), format!("/mllvm:{option}")],
-            ),
-            (
-                ObjectFormat::MachO,
-                SystemLinkerFamily::AppleCompiler,
-                vec!["-Wl,-mllvm".to_owned(), format!("-Wl,{option}")],
-            ),
+        let families: [(_, _, fn(&str) -> Vec<OsString>); 3] = [
+            (ObjectFormat::Elf, SystemLinkerFamily::GnuCompiler, |option| {
+                vec![format!("--mllvm={option}").into()]
+            }),
+            (ObjectFormat::Coff, SystemLinkerFamily::MicrosoftCompiler, |option| {
+                vec!["-Xlinker".into(), format!("/mllvm:{option}").into()]
+            }),
+            (ObjectFormat::MachO, SystemLinkerFamily::AppleCompiler, |option| {
+                vec!["-Wl,-mllvm".into(), format!("-Wl,{option}").into()]
+            }),
         ];
 
-        for (format, family, expected) in cases {
-            let expected = expected.into_iter().map(OsString::from).collect::<Vec<_>>();
-
-            for (architecture, optimization, aligns) in [
-                (
-                    TargetArchitecture::X86_64,
-                    LinkTimeOptimizationPolicy::ThinLto { jobs, report: false },
-                    true,
-                ),
-                (
-                    TargetArchitecture::Aarch64,
-                    LinkTimeOptimizationPolicy::ThinLto { jobs, report: false },
-                    false,
-                ),
-                (TargetArchitecture::X86_64, LinkTimeOptimizationPolicy::None, false),
+        for (format, family, spelled) in families {
+            for (architecture, optimization, expected) in [
+                (TargetArchitecture::X86_64, thin, vec![unrolling, alignment]),
+                (TargetArchitecture::Aarch64, thin, vec![unrolling]),
+                (TargetArchitecture::X86_64, LinkTimeOptimizationPolicy::None, vec![]),
             ] {
                 let plan = executable_plan_with_startup(
                     architecture,
@@ -1650,11 +1636,16 @@ mod tests {
                 let arguments = system_arguments_for(&plan, family, None)
                     .unwrap_or_else(|error| panic!("the compiler plan must be valid: {error:?}"));
 
-                assert_eq!(
-                    arguments.windows(expected.len()).any(|arguments| arguments == expected),
-                    aligns,
-                    "{family:?} {architecture:?} {optimization:?}: {arguments:?}"
-                );
+                let options = [unrolling, alignment]
+                    .into_iter()
+                    .filter(|option| {
+                        let spelled = spelled(option);
+
+                        arguments.windows(spelled.len()).any(|arguments| arguments == spelled)
+                    })
+                    .collect::<Vec<_>>();
+
+                assert_eq!(options, expected, "{family:?} {architecture:?} {optimization:?}: {arguments:?}");
             }
         }
     }

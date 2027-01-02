@@ -5,9 +5,10 @@ use bray_ir::{
     MirBinaryOperator, MirCall, MirCallTarget, MirEdge, MirOperand, MirOperationKind, MirPredicateReference,
     MirStorageKind, MirTerminatorKind, MirUnaryOperator, MirUnit, MirUnitKind,
 };
-use bray_symbols::{AnySymbolId, SemanticReference, TypeData, TypeId};
+use bray_symbols::{AnySymbolId, BorrowKind, SemanticReference, TypeData, TypeId};
 
 use super::expansion::Inliner;
+use super::sites::has_loop;
 use crate::realization::InliningContext;
 
 /// The concrete types of an inlining candidate's body and how the body receives its arguments.
@@ -16,6 +17,12 @@ pub(super) enum InlineBody {
     Scalar(BTreeMap<TypeId, TypeId>),
     /// Arguments are stored into parameter storage, and callable references need concrete replacements.
     Stored(BTreeMap<TypeId, TypeId>),
+}
+
+/// A borrow that a function receives.
+struct ReceivedBorrow {
+    kind: BorrowKind,
+    is_slice: bool,
 }
 
 /// Whether a call in a body needs the implementation that the body runs for, which another body doesn't know. That is
@@ -74,7 +81,27 @@ impl<C: InliningContext> Inliner<'_, C> {
     /// Whether a function borrows a value with a known size. The caller keeps such a value in memory for a call, which
     /// costs more than the larger code.
     pub(super) fn borrows_sized_value(&self, instance: &C::Instance, body: &MirUnit) -> Result<bool, C::Error> {
+        let borrows = self.received_borrows(instance, body)?;
+
+        Ok(borrows.iter().any(|borrow| !borrow.is_slice))
+    }
+
+    /// Whether a function with a loop changes something while it uses several slices.
+    ///
+    /// Only the parameters of a function say that its borrows lead to different values. The backend needs that to
+    /// calculate several elements at once, and it can take the function in with what the parameters say.
+    pub(super) fn loops_over_separate_slices(&self, instance: &C::Instance, body: &MirUnit) -> Result<bool, C::Error> {
+        let borrows = self.received_borrows(instance, body)?;
+
+        Ok(borrows.iter().filter(|borrow| borrow.is_slice).count() > 1
+            && borrows.iter().any(|borrow| borrow.kind == BorrowKind::Mutable)
+            && has_loop(body))
+    }
+
+    /// Returns the borrows that a function receives.
+    fn received_borrows(&self, instance: &C::Instance, body: &MirUnit) -> Result<Vec<ReceivedBorrow>, C::Error> {
         let values = self.context.semantic_values();
+        let mut borrows = Vec::new();
 
         for storage in body.storages() {
             if !matches!(storage.kind(), MirStorageKind::Parameter(_)) {
@@ -83,14 +110,14 @@ impl<C: InliningContext> Inliner<'_, C> {
 
             let ty = self.context.substituted_type(instance, storage.ty())?;
 
-            if matches!(values.type_data(ty), TypeData::Borrow { target, .. }
-                if !matches!(values.type_data(*target), TypeData::Slice(_)))
-            {
-                return Ok(true);
+            if let TypeData::Borrow { kind, target } = *values.type_data(ty) {
+                let is_slice = matches!(values.type_data(target), TypeData::Slice(_));
+
+                borrows.push(ReceivedBorrow { kind, is_slice });
             }
         }
 
-        Ok(false)
+        Ok(borrows)
     }
 
     fn borrows_input(&self, body: &MirUnit) -> bool {
