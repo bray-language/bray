@@ -882,6 +882,21 @@ impl DiagnosticKind {
                     },
                 ],
             ),
+            Self::BindingUnnecessaryParentheses => Self::quality_source(
+                &[],
+                &[
+                    DiagnosticComponentContract::PrimaryMessage { args: &[] },
+                    DiagnosticComponentContract::Note {
+                        kinds: &[DiagnosticNoteKind::RemoveUnnecessaryParentheses],
+                        args: &[],
+                    },
+                    DiagnosticComponentContract::Suggestion {
+                        kind: DiagnosticSuggestionKind::RemoveParentheses,
+                        applicability: DiagnosticSuggestionApplicability::MachineApplicable,
+                        args: &[],
+                    },
+                ],
+            ),
             Self::BindingSelfOutsideType => Self::quality_source(
                 &[TokenText],
                 note_components!(&[TokenText], DiagnosticNoteKind::SelfRequiresEnclosingType),

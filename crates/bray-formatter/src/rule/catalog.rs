@@ -204,4 +204,14 @@ rules! {
         "Syntax-local simplification of nested conditional expressions.", false, 28,
         [ConditionalRewrite], [],
         [], [];
+
+    RemoveUnnecessaryParentheses, "remove-unnecessary-parentheses",
+        "Removal of parentheses around a whole expression or a single value, as in `return (value);`.", true, 30,
+        [ParenthesesRemoval], [],
+        [], [RemoveReadabilityParentheses];
+
+    RemoveReadabilityParentheses, "remove-readability-parentheses",
+        "Removal of parentheses that only show which operator applies first, as in `(a && b) || c`.", false, 31,
+        [ParenthesesRemoval], [],
+        [], [];
 }

@@ -170,10 +170,10 @@ impl Compilation {
             self.unused_using_diagnostics(cancellation)?
         };
 
-        let unread = self.check_sources(SourceCheckPart::UnreadVariables, cancellation)?;
+        let unneeded = self.check_sources(SourceCheckPart::UnneededCode, cancellation)?;
 
         bags.push(&unused_usings);
-        bags.extend(unread.iter().map(|(_, diagnostics)| diagnostics));
+        bags.extend(unneeded.iter().map(|(_, diagnostics)| diagnostics));
 
         let collections = ordered_diagnostic_collections(bags);
         let diagnostics = publish_diagnostics(self.state.fact_runtime.profile(), collections);

@@ -1,4 +1,4 @@
-//! Variables and parameters whose value nothing reads.
+//! Code that a source means the same without.
 
 use std::collections::BTreeSet;
 
@@ -10,21 +10,45 @@ use bray_bound_tree::{
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
-    DiagnosticNote, DiagnosticNoteKind, SeverityKind,
+    DiagnosticNote, DiagnosticNoteKind, DiagnosticSourceEdit, DiagnosticSuggestion, DiagnosticSuggestionApplicability,
+    DiagnosticSuggestionKind, SeverityKind,
 };
-use bray_source::SourceId;
+use bray_parser::{ParenthesesUse, UnnecessaryParentheses, unnecessary_parentheses};
+use bray_source::{SourceId, SourceSnapshot};
 use bray_symbols::{
     AnyLocalSymbolId, AnySymbolId, CallableSignatureQuery, CallableSymbolId, SymbolName, SymbolQueryRequest, TypeData,
     TypeExpressionTemplate,
 };
+use bray_syntax::SourceSyntaxNode;
 
 use crate::compilation::Compilation;
 use crate::compilation::binder::binding_query_error;
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
-    /// Warns about each variable and parameter of a source whose value nothing reads.
-    pub(in crate::compilation) fn unread_variable_diagnostics(
+    /// Warns about each variable and parameter of a source whose value nothing reads, and about parentheses that
+    /// neither the source nor its reader needs.
+    pub(in crate::compilation) fn unneeded_code_diagnostics(
+        &self,
+        source: SourceId,
+        cancellation: &CancellationToken,
+    ) -> Result<DiagnosticBag, FactQueryError> {
+        let mut diagnostics = self.unread_variable_diagnostics(source, cancellation)?;
+
+        if let Some(syntax) = self.source_unit_syntax(source) {
+            let syntax = syntax.source_unit();
+
+            for parentheses in unnecessary_parentheses(syntax) {
+                if parentheses.use_of() == ParenthesesUse::Nothing {
+                    diagnostics.add(needless_parentheses(syntax.source(), &parentheses));
+                }
+            }
+        }
+
+        Ok(diagnostics)
+    }
+
+    fn unread_variable_diagnostics(
         &self,
         source: SourceId,
         cancellation: &CancellationToken,
@@ -263,6 +287,27 @@ impl Compilation {
 
         Ok(())
     }
+}
+
+fn needless_parentheses(source: &SourceSnapshot, parentheses: &UnnecessaryParentheses) -> Diagnostic {
+    let span = source.span(parentheses.range());
+
+    let edits = parentheses
+        .edits(source.text())
+        .map(|(range, replacement)| DiagnosticSourceEdit::new(source.span(range), replacement));
+
+    let removal = DiagnosticSuggestion::try_edits(
+        DiagnosticSuggestionKind::RemoveParentheses,
+        DiagnosticSuggestionApplicability::MachineApplicable,
+        edits,
+    )
+    .expect("an opening parenthesis stands before its closing one");
+
+    Diagnostic::new(DiagnosticKind::BindingUnnecessaryParentheses, SeverityKind::Warning)
+        .with_primary_span(span)
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnnecessaryParentheses, span))
+        .with_note(DiagnosticNote::new(DiagnosticNoteKind::RemoveUnnecessaryParentheses))
+        .with_suggestion(removal)
 }
 
 fn unread_variable(name: &SymbolName, anchor: SyntaxAnchor) -> Diagnostic {

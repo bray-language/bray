@@ -87,6 +87,8 @@ define_diagnostic_categories! {
     RemoveUnusedUsing,
     /// Remove an unread variable or state that the program does not need it.
     DiscardUnreadVariable,
+    /// Remove parentheses that change nothing.
+    RemoveUnnecessaryParentheses,
     /// Remove a store whose value nothing reads.
     RemoveUnreadStore,
     /// Supply type syntax to a generic type parameter.

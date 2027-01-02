@@ -13,11 +13,25 @@ enum OperatorAssociativity {
     None,
 }
 
+/// How strongly a binary operator holds on to the values beside it.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct InfixOperator {
+pub(crate) struct BindingStrength {
     left_binding_power: u8,
     right_binding_power: u8,
     associativity: OperatorAssociativity,
+}
+
+impl BindingStrength {
+    /// Whether `a operator b` is read before `outer` when `outer` follows it.
+    pub(crate) fn stays_together_before(self, outer: Self) -> bool {
+        self.left_binding_power > outer.left_binding_power
+            || self == outer && self.associativity == OperatorAssociativity::Left
+    }
+
+    /// Whether `a operator b` is read before `outer` when it follows `outer`.
+    pub(crate) const fn stays_together_after(self, outer: Self) -> bool {
+        self.left_binding_power >= outer.right_binding_power
+    }
 }
 
 impl Parser {
@@ -49,7 +63,7 @@ impl Parser {
     ) -> ExpressionSyntax {
         let left = self.parse_non_assignment_expression_until(at_boundary);
 
-        if at_boundary(self) || !at_assignment_operator(self.peek().kind()) {
+        if at_boundary(self) || !is_assignment_operator(self.peek().kind()) {
             return left;
         }
 
@@ -80,7 +94,7 @@ impl Parser {
                 break;
             }
 
-            let Some(operator) = infix_operator(self.peek().kind()) else {
+            let Some(operator) = binding_strength(self.peek().kind()) else {
                 break;
             };
 
@@ -155,18 +169,18 @@ impl Parser {
 }
 
 pub(in crate::parser) fn at_infix_operator(kind: SyntaxKind) -> bool {
-    infix_operator(kind).is_some()
+    binding_strength(kind).is_some()
 }
 
 /// Whether a token after a complete expression can only continue it. A `.` can also start the name of a variant, but
 /// such a name does nothing as a statement.
 pub(in crate::parser) fn only_continues_expression(kind: SyntaxKind) -> bool {
-    let continues = postfix_operation_start(kind).is_some() || at_infix_operator(kind) || at_assignment_operator(kind);
+    let continues = postfix_operation_start(kind).is_some() || at_infix_operator(kind) || is_assignment_operator(kind);
 
     continues && (kind == SyntaxKind::DotToken || !EXPRESSION_START_KINDS.contains(&kind))
 }
 
-fn at_assignment_operator(kind: SyntaxKind) -> bool {
+pub(crate) fn is_assignment_operator(kind: SyntaxKind) -> bool {
     matches!(
         kind,
         SyntaxKind::EqualsToken
@@ -185,7 +199,8 @@ fn at_assignment_operator(kind: SyntaxKind) -> bool {
     )
 }
 
-fn infix_operator(kind: SyntaxKind) -> Option<InfixOperator> {
+/// Returns the strength of a binary operator, or nothing for another token.
+pub(crate) fn binding_strength(kind: SyntaxKind) -> Option<BindingStrength> {
     let (left_binding_power, right_binding_power, associativity) = match kind {
         SyntaxKind::DotDotToken => (0, 1, OperatorAssociativity::None),
         SyntaxKind::PipePipeToken => (1, 2, OperatorAssociativity::Left),
@@ -209,7 +224,7 @@ fn infix_operator(kind: SyntaxKind) -> Option<InfixOperator> {
         _ => return None,
     };
 
-    Some(InfixOperator {
+    Some(BindingStrength {
         left_binding_power,
         right_binding_power,
         associativity,

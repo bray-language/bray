@@ -95,7 +95,7 @@ pub(in crate::parser::expression) const SLICE_END_TERMINATORS: [SyntaxKind; 4] =
 ];
 
 /// The tokens after whose `>` a `<` in an expression starts a generic argument list instead of comparing.
-pub(in crate::parser::expression) const GENERIC_ARGUMENT_LIST_FOLLOWERS: [SyntaxKind; 20] = [
+pub(crate) const GENERIC_ARGUMENT_LIST_FOLLOWERS: [SyntaxKind; 20] = [
     SyntaxKind::OpenParenToken,
     SyntaxKind::DotToken,
     SyntaxKind::OpenBracketToken,

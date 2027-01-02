@@ -202,6 +202,7 @@ mod uncallable_callees;
 mod unfinished_programs;
 mod unfinished_values;
 mod unfitting_borrows;
+mod unnecessary_parentheses;
 mod unread_variables;
 mod unsized_values;
 mod viewed_arguments;

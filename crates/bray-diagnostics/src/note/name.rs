@@ -49,6 +49,7 @@ impl DiagnosticNoteKind {
             Self::ModuleDependencyRequiresUsing => "module_dependency_requires_using",
             Self::RemoveUnusedUsing => "remove_unused_using",
             Self::DiscardUnreadVariable => "discard_unread_variable",
+            Self::RemoveUnnecessaryParentheses => "remove_unnecessary_parentheses",
             Self::RemoveUnreadStore => "remove_unread_store",
             Self::GenericArgumentRequiresType => "generic_argument_requires_type",
             Self::GenericArgumentRequiresConstant => "generic_argument_requires_constant",

@@ -179,6 +179,8 @@ define_diagnostic_categories! {
     LimitUnaryOperator,
     /// Put parentheses around the whole operation that a unary operator applies to.
     GroupCoveredOperation,
+    /// Remove parentheses that change nothing.
+    RemoveParentheses,
 }
 
 impl DiagnosticSuggestionKind {
@@ -192,6 +194,7 @@ impl DiagnosticSuggestionKind {
             Self::ExplicitlyDiscardResult => "explicitly_discard_result",
             Self::LimitUnaryOperator => "limit_unary_operator",
             Self::GroupCoveredOperation => "group_covered_operation",
+            Self::RemoveParentheses => "remove_parentheses",
         }
     }
 }
