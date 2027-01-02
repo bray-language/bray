@@ -368,12 +368,14 @@ declares. The command ignores the errors that come from what is still missing. A
 
 Mark each line that Bray must reject with the comment `// rejected`. A reason can follow, as in
 `// rejected: nothing determines N`. The command fails when Bray accepts a marked line, and when it rejects a line without
-the mark. An unknown name on a marked line doesn't count, because it says nothing about the rule that the example shows.
-Three dots on a line of their own stand for lines that the example leaves out. Use a `text` block for a form
-that isn't Bray code, such as `for <pattern> in <source>`.
+the mark. An unknown name on a marked line counts only when the reason names it, as in `// rejected: T is not a
+parameter`. Otherwise it says nothing about the rule that the example shows, so declare the name. Three dots on a line of
+their own stand for lines that the example leaves out. Use a `text` block for a form that isn't Bray code, such as
+`for <pattern> in <source>`.
 
 `PLANNED` in `xtask/compiler/src/examples/check.rs` lists features that the specification describes before Bray has them,
-each with the error that Bray gives until then and the issue. The command fails when such an example passes, so that the entry doesn't outlive the issue.
+each with the error that Bray gives until then and the issue. The command fails when such an example passes, so that the
+entry doesn't outlive the issue.
 
 ## Native composition tests
 
