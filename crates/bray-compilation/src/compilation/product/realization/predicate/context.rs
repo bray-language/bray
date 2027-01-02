@@ -261,7 +261,7 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
             )
         });
 
-        let requirement = implementation.and_then(bray_symbols::CallImplementation::required);
+        let requirement = self.dispatched_requirement(callable, implementation)?;
 
         // The emitted call retains the declaration's checked immutable phase behavior.
         let mut call = MirCall::selected(
