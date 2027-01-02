@@ -142,12 +142,8 @@ pub enum SelectionCallableArgumentRejection {
         expected: TypeId,
         actual: TypeId,
     },
-    /// A required parameter was not supplied.
-    Missing {
-        name: bray_diagnostics::DiagnosticName,
-        ordinal: u64,
-        expected: TypeId,
-    },
+    /// Required parameters were not supplied.
+    Missing(Arc<[SelectionMissingInput]>),
 }
 
 /// Exact mismatch between source construction inputs and one candidate surface.
@@ -187,15 +183,17 @@ pub enum SelectionConstructionInputRejection {
         /// Source expression type.
         actual: TypeId,
     },
-    /// A required candidate input was not supplied.
-    Missing {
-        /// Missing candidate input name.
-        name: bray_diagnostics::DiagnosticName,
-        /// Zero-based candidate input ordinal.
-        ordinal: u64,
-        /// Required input type.
-        expected: TypeId,
-    },
+    /// Required candidate inputs were not supplied.
+    Missing(Arc<[SelectionMissingInput]>),
+}
+
+/// A parameter or field that needs a value and has none.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SelectionMissingInput {
+    pub(crate) name: bray_diagnostics::DiagnosticName,
+    /// Zero-based position among the parameters or fields of the candidate.
+    pub(crate) ordinal: u64,
+    pub(crate) expected: TypeId,
 }
 
 /// One deterministic rejected candidate and its exact mismatch with the request.

@@ -100,7 +100,7 @@ func local_times_can_repeat_or_be_skipped()
     assert(eastern.resolve(summer.local()) == std.time.LocalTimeResolution.Unique(summer));
 
     assert(
-        summer.add(std.time.CalendarPeriod(months = 6)) == std.time.LocalTimeResolution.Unique(
+        summer.checked_add(std.time.CalendarPeriod(months = 6)) == std.time.LocalTimeResolution.Unique(
             at(eastern, "2025-01-01T13:00:00Z")
         )
     );

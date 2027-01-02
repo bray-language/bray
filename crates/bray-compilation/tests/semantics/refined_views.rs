@@ -1,4 +1,4 @@
-use bray_diagnostics::{DiagnosticKind, DiagnosticNoteKind};
+use bray_diagnostics::{DiagnosticArgName, DiagnosticKind, DiagnosticNoteKind};
 use bray_testing::assert_goal_state_diagnostic_kind;
 
 use crate::test_support::{compilation, lowered_mir, source_function_body_key};
@@ -220,6 +220,40 @@ fn a_generic_caller_that_requires_only_the_refined_trait_does_not_meet_the_refin
     assert_function(
         &format!("{count} func caller(pos shape: &view Shape) -> usize {{ return count(shape); }}"),
         Some(DiagnosticKind::CheckingTypeLacksTrait),
+    );
+}
+
+#[test]
+fn a_call_with_another_associated_type_names_both_types_although_a_refinement_holds() {
+    let source = format!(
+        "{SHAPES} \
+         trait Source {{ type Item; }} \
+         impl Line(Source) {{ type Item = i32; }} \
+         func first<S>(pos source: &S) with(S: SmallShape, S: Source, S(Source).Item == u8) {{}} \
+         func caller(pos line: &Line) {{ first(line); }}"
+    );
+
+    let compilation = compilation(&source);
+    let diagnostics = compilation.check_diagnostics();
+
+    assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingNoApplicableCandidate);
+
+    let notes = diagnostics.errors().flat_map(|error| error.notes()).collect::<Vec<_>>();
+
+    let [note] = notes[..] else {
+        panic!("the call has one note: {notes:?}");
+    };
+
+    assert_eq!(note.kind(), DiagnosticNoteKind::GiveRequiredType);
+
+    let types = note.args().iter().map(|arg| arg.name()).collect::<Vec<_>>();
+
+    assert_eq!(
+        types,
+        [
+            DiagnosticArgName::ActualType,
+            DiagnosticArgName::ExpectedType
+        ]
     );
 }
 

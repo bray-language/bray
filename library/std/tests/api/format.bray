@@ -293,7 +293,7 @@ trusted func fixed_formatting_uses_borrowed_storage()
     std.testing.assert_ok<unit, core.format.FixedSinkError>(sink.write_value(&value, options = options));
 
     let expected: bytes = b"   +00FF";
-    let length: usize = sink.finish();
+    let length: usize = sink.length();
 
     std.testing.assert_equal(&length, &8);
     assert(&storage[..] == &expected[..]);
@@ -307,7 +307,7 @@ trusted func fixed_formatting_accepts_zero_length_output()
 
     std.testing.assert_ok<unit, core.format.FixedSinkError>(sink.write_value(&""));
 
-    let length: usize = sink.finish();
+    let length: usize = sink.length();
 
     std.testing.assert_equal(&length, &0);
 }
@@ -326,7 +326,7 @@ trusted func fixed_formatting_reports_capacity_without_partial_digit_output()
             core.format.FixedSinkError.CapacityExceeded
     );
 
-    let length: usize = sink.finish();
+    let length: usize = sink.length();
 
     std.testing.assert_equal(&length, &0);
     std.testing.assert_equal(&storage[0], &0);
@@ -358,7 +358,7 @@ trusted func fixed_formatting_handles_maximum_width_without_arithmetic_overflow(
             core.format.FixedSinkError.CapacityExceeded
     );
 
-    let length: usize = sink.finish();
+    let length: usize = sink.length();
 
     std.testing.assert_equal(&length, &0);
 }
@@ -419,7 +419,7 @@ func decimal_digits_name_every_number_below_a_thousand()
 
         std.testing.assert_ok<unit, core.format.FixedSinkError>(sink.write_value(&number));
 
-        let length: usize = sink.finish();
+        let length: usize = sink.length();
         let mut named: u32 = 0;
 
         for index in 0..length
@@ -539,7 +539,7 @@ trusted func fixed_formatting_handles_maximum_precision_and_sign_without_arithme
             core.format.FixedSinkError.CapacityExceeded
     );
 
-    let length: usize = sink.finish();
+    let length: usize = sink.length();
 
     std.testing.assert_equal(&length, &0);
 }

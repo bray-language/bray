@@ -6,8 +6,8 @@ use std::sync::Arc;
 use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
 use bray_checker::flow::{
-    BodyClauses, BodyTypes, CalledBody, ConstantCallee, ContainedParts, KnownCallees, Obligations, Postcondition,
-    SelectedResult, TypeRequirements, ViewedTypes, called_constants, declared_facts, default_result,
+    BodyClauses, BodyTypes, CalledBody, ConstantCallee, ContainedParts, DecodedBody, KnownCallees, Obligations,
+    Postcondition, SelectedResult, TypeRequirements, ViewedTypes, called_constants, declared_facts, default_result,
     gets_trusted_evidence, selection_facts, value_facts,
 };
 use bray_checker::{CheckerRequestContext, ConstantCallTarget, TypeNormalizer};
@@ -183,7 +183,7 @@ impl Compilation {
 
                 let statics = BTreeMap::new();
 
-                let callees = KnownCallees::collect(
+                let callees = KnownCallees::collect::<FactQueryError>(
                     constants,
                     named,
                     defaults.clone(),
@@ -194,7 +194,11 @@ impl Compilation {
                         ConstantCallee::Function(..) | ConstantCallee::Default(..) | ConstantCallee::Predicate(_) => {
                             Ok(None)
                         }
-                        ConstantCallee::Constant(constant) => self.declared_constant(*constant, cancellation).map(Some),
+                        ConstantCallee::Constant(constant) => {
+                            let called = self.declared_constant(*constant, cancellation)?;
+
+                            Ok(Some(Arc::new(called.decode(constants)?)))
+                        }
                     },
                 )?;
 
@@ -256,12 +260,14 @@ impl Compilation {
     }
 
     /// Returns what is known about the `const` functions, the default values and the statics that the proofs of a body
-    /// speak of. The proofs also speak of the functions in `named`.
+    /// speak of. The proofs also speak of the functions in `named`. `decoded` keeps what this finds about each callee for
+    /// the next time that it asks for the same body.
     pub(super) fn known_callees(
         &self,
         analysis: &BodyAnalysis<'_>,
         clauses: &BodyClauses<'_>,
         named: &[ConstantCallee],
+        decoded: &mut BTreeMap<ConstantCallee, Option<Arc<DecodedBody>>>,
         cancellation: &CancellationToken,
     ) -> Result<KnownCallees, FactQueryError> {
         let constants = self.semantic_value_store()?;
@@ -292,9 +298,32 @@ impl Compilation {
 
         let viewed = ViewedTypes::of(constants, analysis.mir);
 
-        KnownCallees::collect(constants, called, defaults, statics, viewed, own, |callee| match callee {
+        KnownCallees::collect(constants, called, defaults, statics, viewed, own, |callee| {
+            if let Some(known) = decoded.get(callee) {
+                return Ok(known.clone());
+            }
+
+            let known = match self.called_body(callee, &constraints, cancellation)? {
+                Some(called) => Some(Arc::new(called.decode(constants)?)),
+                None => None,
+            };
+
+            decoded.insert(*callee, known.clone());
+
+            Ok(known)
+        })
+    }
+
+    /// Returns what is known about a `const` function or a constant.
+    fn called_body(
+        &self,
+        callee: &ConstantCallee,
+        constraints: &[CheckedConstraintKind],
+        cancellation: &CancellationToken,
+    ) -> Result<Option<CalledBody>, FactQueryError> {
+        match callee {
             ConstantCallee::Function(callable, implementation) => {
-                self.called_constant(*callable, *implementation, &constraints, cancellation)
+                self.called_constant(*callable, *implementation, constraints, cancellation)
             }
             ConstantCallee::Default(provider, substitution, implementation) => {
                 let target = ConstantCallTarget::Default(*provider, *substitution);
@@ -310,9 +339,9 @@ impl Compilation {
                         is_selection: false,
                     }))
             }
-            ConstantCallee::Constant(constant) => self.named_constant(*constant, &constraints, cancellation).map(Some),
-            ConstantCallee::Predicate(predicate) => self.named_predicate(*predicate, &constraints, cancellation),
-        })
+            ConstantCallee::Constant(constant) => self.named_constant(*constant, constraints, cancellation).map(Some),
+            ConstantCallee::Predicate(predicate) => self.named_predicate(*predicate, constraints, cancellation),
+        }
     }
 
     /// Returns what holds because conditions outside of a body name traits' predicates, constants and functions on

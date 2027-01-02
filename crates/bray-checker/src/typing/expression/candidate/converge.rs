@@ -310,11 +310,7 @@ where
                 for diagnostic in selection_diagnostics {
                     let is_rejected = diagnostic.kind() == DiagnosticKind::CheckingNoApplicableCandidate;
 
-                    let is_mismatch = is_rejected
-                        || matches!(
-                            diagnostic.kind(),
-                            DiagnosticKind::CheckingIncompatibleCandidate | DiagnosticKind::CheckingUnnamedArgument
-                        );
+                    let is_mismatch = diagnostic.kind().rejects_every_candidate();
 
                     if (takes_unsized || can_take_reported) && is_mismatch {
                         continue;
@@ -550,6 +546,14 @@ where
                 .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnsatisfiedTypeCondition, span))
                 .with_note(DiagnosticNote::new(DiagnosticNoteKind::CallNeedsTypeCondition))
         }
+        CandidateRejection::UnequalTypes { actual, expected } => diagnostic.with_note(
+            DiagnosticNote::new(DiagnosticNoteKind::GiveRequiredType)
+                .with_arg(DiagnosticArg::actual_type(crate::diagnostic_type(request.context(), actual)?))
+                .with_arg(DiagnosticArg::expected_type(crate::diagnostic_type(
+                    request.context(),
+                    expected,
+                )?)),
+        ),
         CandidateRejection::GenericArguments(InferenceFailure::UntypedArgument) => diagnostic,
         CandidateRejection::GenericArguments(InferenceFailure::Undecided(parameter)) => {
             let span = diagnostic.primary_span().expect("a call without candidates has a span");

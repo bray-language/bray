@@ -3,7 +3,7 @@ module core.ffi.c;
 
 using core.convert;
 
-@parts(Copyable)
+@parts(Copyable, Equatable, TotalOrder)
 @layout(transparent)
 /// A value of C `unsigned short`.
 struct UnsignedShort

@@ -190,6 +190,7 @@ pub(crate) fn format_value(value: &DiagnosticArgValue) -> String {
         DiagnosticArgValue::ConvertedNumber { value, target } => {
             format!("`{value} as {}`", format_english_type(target))
         }
+        DiagnosticArgValue::InputNames(names) => format_english_name_list(names),
         DiagnosticArgValue::NamedArgument { name, value } => format!("`{name} = {value}`"),
         DiagnosticArgValue::BorrowExpression(expression) => {
             let borrow = match expression.borrow {
@@ -283,4 +284,15 @@ pub(super) fn format_hex_bytes(bytes: &[u8]) -> String {
     }
 
     text
+}
+
+/// Returns quoted names as in `'a', 'b' and 'c'`.
+fn format_english_name_list(names: &[bray_diagnostics::DiagnosticName]) -> String {
+    let quoted = names.iter().map(|name| format!("'{name}'")).collect::<Vec<_>>();
+
+    match quoted.as_slice() {
+        [] => String::new(),
+        [name] => name.clone(),
+        [first @ .., last] => format!("{} and {last}", first.join(", ")),
+    }
 }

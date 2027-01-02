@@ -11,7 +11,9 @@ use crate::{CheckerRequestContext, CheckerUnitView};
 
 use super::super::call::unused_name;
 use super::super::input::{InputMatch, match_input};
-use super::super::{ConstructionInputSurface, OperationCandidate, SelectionConstructionInputRejection};
+use super::super::{
+    ConstructionInputSurface, OperationCandidate, SelectionConstructionInputRejection, SelectionMissingInput,
+};
 
 pub(super) struct MappedConstructionInputs {
     pub(super) values: Vec<SelectedConstructionInput>,
@@ -155,19 +157,21 @@ where
         });
     }
 
+    let mut missing = Vec::new();
+
     for (index, surface) in surfaces.into_iter().enumerate() {
         if supplied[index] {
             continue;
         }
 
         let Some(provider) = surface.default() else {
-            let ordinal = super::super::capacity::selection_ordinal_u64(index);
-
-            return ConstructionInputMapping::Rejected(SelectionConstructionInputRejection::Missing {
+            missing.push(SelectionMissingInput {
                 name: bray_diagnostics::DiagnosticName::of(surface.name()),
-                ordinal,
+                ordinal: super::super::capacity::selection_ordinal_u64(index),
                 expected: surface.ty(),
             });
+
+            continue;
         };
 
         values.push(SelectedConstructionInput::Default {
@@ -176,6 +180,10 @@ where
             ty: surface.ty(),
             ordinal: surface.ordinal(),
         });
+    }
+
+    if !missing.is_empty() {
+        return ConstructionInputMapping::Rejected(SelectionConstructionInputRejection::Missing(missing.into()));
     }
 
     ConstructionInputMapping::Mapped(MappedConstructionInputs { values, recovered })

@@ -350,10 +350,7 @@ fn a_wrong_box_has_one_error() {
     for (body, expected) in [
         ("holder.small = box(\"x\");", DiagnosticKind::CheckingIncompatibleExpressionType),
         ("holder.other = box(3);", DiagnosticKind::CheckingMissingViewImplementation),
-        (
-            "let empty: box view Counter = box();",
-            DiagnosticKind::CheckingIncompatibleCandidate,
-        ),
+        ("let empty: box view Counter = box();", DiagnosticKind::CheckingMissingInput),
         ("let unknown: box Missing = box(3);", DiagnosticKind::BindingUnresolvedName),
         ("let unknown: box view Missing = box(3);", DiagnosticKind::BindingUnresolvedName),
         (

@@ -108,14 +108,14 @@ impl DiagnosticKind {
             ExpectedProductIdentity, ExpectedRevision, ExpectedRuntimeAbi, ExpectedSyntaxKind, ExpectedTargetIdentity,
             ExpectedTargetPredicateValueKind, ExpectedTargetTriple, ExpectedTargetValue, ExpectedType,
             ExpressionCategory, ExternalToolExit, ExternalToolFailureKind, ExternalToolOperation, FilePath,
-            FirstValueType, ImplementationOverloadProblem, InputIndex, InterfaceLimit, InterfaceRecordIndex,
-            InterfaceSemanticProblem, InterfaceSymbolGraphProblem, InterfaceSymbolIdentity, InterfaceValidationFailure,
-            IoErrorKind, LayoutProblem, LinkOptimizationReportProblem, LinkRequirement, LinkerDriverIdentity,
-            MaximumAlignment, MaximumCount, MemoryOperation, NativeLinkDirectiveProblem, NativeProductFailureKind,
-            NativeSymbolDirectiveProblem, PatternCoverage, PatternUnreachability, PlatformServiceSignatureProblem,
-            ProjectCommandFailure, ProjectDependencyCycleMember, ProjectManifestField, ProjectPath,
-            ProjectSelectionProblem, PropagationProblem, ReferencedName, RequiredAlignment, RuntimeArtifactProblem,
-            SelectionCandidates, SelectionKind, SelectionRejections, SourceCount, SourceInput,
+            FirstValueType, ImplementationOverloadProblem, InputIndex, InputNames, InterfaceLimit,
+            InterfaceRecordIndex, InterfaceSemanticProblem, InterfaceSymbolGraphProblem, InterfaceSymbolIdentity,
+            InterfaceValidationFailure, IoErrorKind, LayoutProblem, LinkOptimizationReportProblem, LinkRequirement,
+            LinkerDriverIdentity, MaximumAlignment, MaximumCount, MemoryOperation, NativeLinkDirectiveProblem,
+            NativeProductFailureKind, NativeSymbolDirectiveProblem, PatternCoverage, PatternUnreachability,
+            PlatformServiceSignatureProblem, ProjectCommandFailure, ProjectDependencyCycleMember, ProjectManifestField,
+            ProjectPath, ProjectSelectionProblem, PropagationProblem, ReferencedName, RequiredAlignment,
+            RuntimeArtifactProblem, SelectionCandidates, SelectionKind, SelectionRejections, SourceCount, SourceInput,
             StandardLibraryManifestProblem, StorageAccess, StoredTypeProblem, TargetControlProblem,
             TargetControlRequirement, TargetDependency, TargetRepresentation, TargetTriple, TextOffset, TokenText,
             TraitFulfillmentMismatch, TraitMemberName, UnavailableCpu, UnionTagProblem, UnsupportedEmissionReason,
@@ -993,6 +993,19 @@ impl DiagnosticKind {
                     },
                 ],
             ),
+            Self::CheckingMissingInput => Self::quality_source(
+                &[InputNames],
+                &[
+                    DiagnosticComponentContract::PrimaryMessage { args: &[InputNames] },
+                    DiagnosticComponentContract::Note {
+                        kinds: &[DiagnosticNoteKind::SupplyInput],
+                        args: &[ReferencedName, ExpectedType],
+                    },
+                ],
+            ),
+            Self::CheckingUnknownInput => {
+                Self::quality_source(&[ReferencedName], primary_components!(&[ReferencedName]))
+            }
             Self::CheckingAmbiguousCandidate => Self::quality_source(
                 &[SelectionKind, SelectionCandidates],
                 note_components!(

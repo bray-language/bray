@@ -99,8 +99,9 @@ async func change(pos shared: &Shared, pos seed: u64, rounds: u64) -> u64
             guard.keep();
         }
 
-        with _ = shared.permits.acquire()
         {
+            let place = shared.permits.acquire();
+
             assert(shared.inside.fetch_add(1, order = std.atomic.ReadModifyWriteOrder.AcquireRelease) < 2);
             computed ^= compute(seed);
 

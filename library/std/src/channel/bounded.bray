@@ -3,14 +3,15 @@ trusted module std.channel;
 using core.atomic;
 using core.format;
 using core.memory;
-using internal core.memory;
 using std.channel.owner;
+using std.clone;
 using std.collection;
 using std.hash;
 using std.sync;
+using internal core.memory;
 
 /// The reason why a message was not sent. It returns the message.
-@parts(Equatable, std.hash.Hashable)
+@parts(std.clone.Cloneable, Equatable, std.hash.Hashable)
 union SendError<T>
 {
     /// Nobody can receive the message anymore.
@@ -34,7 +35,7 @@ impl SendErrorFormat = SendError<T>(core.format.Format<Destination>)
 }
 
 /// The reason why a message was not sent without waiting. It returns the message.
-@parts(Equatable, std.hash.Hashable)
+@parts(std.clone.Cloneable, Equatable, std.hash.Hashable)
 union SendNowError<T>
 {
     /// The channel has no room for the message right now.

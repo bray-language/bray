@@ -36,7 +36,7 @@ pub(in crate::flow) struct CalleeBodies<'body> {
 pub fn named_facts<E: From<SemanticValueStoreError>>(
     constants: &SemanticValueStore,
     conditions: &[ExecutionCondition],
-    find: impl FnMut(&ConstantCallee) -> Result<Option<CalledBody>, E>,
+    mut find: impl FnMut(&ConstantCallee) -> Result<Option<CalledBody>, E>,
 ) -> Result<Vec<ExecutionCondition>, E> {
     let mut called = BTreeSet::new();
 
@@ -57,14 +57,17 @@ pub fn named_facts<E: From<SemanticValueStoreError>>(
         return Ok(Vec::new());
     }
 
-    let callees = KnownCallees::collect(
+    let callees = KnownCallees::collect::<E>(
         constants,
         called,
         BTreeMap::new(),
         BTreeMap::new(),
         ViewedTypes::default(),
         None,
-        find,
+        |callee| match find(callee)? {
+            Some(called) => Ok(Some(Arc::new(called.decode(constants)?))),
+            None => Ok(None),
+        },
     )?;
 
     let bodies = CalleeBodies::new(constants, &callees, Arc::default());

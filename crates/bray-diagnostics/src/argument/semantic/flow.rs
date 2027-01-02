@@ -70,6 +70,11 @@ impl DiagnosticArg {
         )
     }
 
+    /// Creates the names of parameters or fields.
+    pub const fn input_names(names: Box<[crate::DiagnosticName]>) -> Self {
+        Self::new(DiagnosticArgName::InputNames, DiagnosticArgValue::InputNames(names))
+    }
+
     /// Creates a number with the conversion that its place needs.
     pub const fn converted_number(value: crate::DiagnosticSnippet, target: crate::DiagnosticType) -> Self {
         Self::new(

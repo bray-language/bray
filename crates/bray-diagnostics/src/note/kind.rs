@@ -143,6 +143,10 @@ define_diagnostic_categories! {
     NameTraitArguments,
     /// Write the name of the parameter or field in front of the argument.
     NameArgument,
+    /// Give a value to a parameter or a field.
+    SupplyInput,
+    /// Lists the names of the parameters or fields.
+    UseInputName,
     /// The place takes another number type, and a conversion of the number fits it.
     ConvertNumber,
     /// A local is a number of another type only because nothing says which one it is.
@@ -339,6 +343,8 @@ define_diagnostic_categories! {
     CompareWhatViewOrCallableGives,
     /// Give a type the promises that a trait refinement asks of its implementation of the refined trait.
     MeetTraitRefinement,
+    /// Give a call the type that a constraint of the called function needs to be equal to another one.
+    GiveRequiredType,
     /// Require a trait refinement that promises a present result of a trait member, or handle the absent one.
     RequirePresentTraitResult,
     /// Compare the operands of an integer operation with a bound first, or use an explicit arithmetic policy.
@@ -355,6 +361,10 @@ define_diagnostic_categories! {
     BraySpelling,
     /// Names the type of a value that has no member with the written name.
     TypeWithoutMember,
+    /// Only what a `with(...)` clause says about a type parameter can be used.
+    TypeParameterWithoutMember,
+    /// Names a trait with the missing member, which a `with(...)` clause can ask for.
+    AskForTraitWithMember,
     /// Take the value out of a nullable before using a member of it.
     TakePresentValue,
     /// A member is a value and not a function, so it needs no parentheses.

@@ -1,7 +1,10 @@
 use std::collections::BTreeMap;
 
 use bray_binder::{BindingQueryContext, qualified_union_variant};
-use bray_bound_tree::{BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, BoundUnit, BoundUnitKey};
+use bray_bound_tree::{
+    BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, BoundUnit, BoundUnitKey,
+    CheckedExpressionSemantics, ExpressionTypeResult,
+};
 use bray_checker::semantic_unit_context;
 use bray_checker::{
     CandidateSelection, CheckerUnitView, DefaultSemanticSelector, ExpressionTypeEvidence, ExpressionTypeExpectation,
@@ -11,6 +14,7 @@ use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, SeverityKind,
 };
 use bray_symbols::{AnySymbolId, TypeData, TypeId};
+use hashbrown::HashMap;
 
 use super::super::Compilation;
 use super::super::binder::{CompilationBindingContext, binding_query_error};
@@ -23,6 +27,40 @@ use crate::fact::{CancellationToken, FactQueryError};
 use super::model::OperationSite;
 use super::model::{OperationSubject, SemanticResolution};
 
+/// The members that the checks of a unit have looked up. What a member is depends only on its receiver, so another check
+/// that gives the receiver the same type needs no other lookup.
+#[derive(Default)]
+pub(in crate::compilation) struct FoundMembers(HashMap<BoundExpressionId, FoundMember>);
+
+struct FoundMember {
+    receiver: MemberReceiver,
+    resolution: Option<SemanticResolution>,
+    diagnostics: DiagnosticBag,
+}
+
+/// What the lookup of a member uses of its receiver.
+#[derive(Clone, Copy, Eq, PartialEq)]
+struct MemberReceiver {
+    ty: Option<ExpressionTypeResult>,
+    is_type: bool,
+}
+
+impl MemberReceiver {
+    /// Returns the receiver of an expression that is written like a member.
+    fn of(unit: &BoundUnit, semantics: &CheckedExpressionSemantics, expression: BoundExpressionId) -> Option<Self> {
+        let receiver = match unit.view().expression(expression)? {
+            BoundExpression::MemberAccess(member) => member.receiver(),
+            BoundExpression::TraitQualifiedMember(member) => member.receiver(),
+            _ => return None,
+        };
+
+        Some(Self {
+            ty: semantics.types().expression(receiver),
+            is_type: unit.view().is_compile_time_qualifier(receiver, Some(semantics.selections())),
+        })
+    }
+}
+
 impl Compilation {
     pub(in crate::compilation) fn semantic_selection_inputs(
         &self,
@@ -31,7 +69,7 @@ impl Compilation {
         semantics: &bray_bound_tree::CheckedExpressionSemantics,
         expressions: impl IntoIterator<Item = BoundExpressionId>,
         existing: &BTreeMap<BoundExpressionId, SemanticResolution>,
-        cancellation: &CancellationToken,
+        members: &mut FoundMembers,
     ) -> Result<(BTreeMap<BoundExpressionId, SemanticResolution>, DiagnosticBag), FactQueryError> {
         let key = bound.key();
         let mut resolutions = BTreeMap::new();
@@ -53,6 +91,17 @@ impl Compilation {
                 continue;
             }
 
+            let receiver = MemberReceiver::of(bound, semantics, expression);
+
+            if let Some(member) = members.0.get(&expression)
+                && Some(member.receiver) == receiver
+            {
+                resolutions.extend(member.resolution.clone().map(|resolution| (expression, resolution)));
+                diagnostics.add_range(member.diagnostics.clone());
+
+                continue;
+            }
+
             // An operation reports its own error although another one has an error too.
             let mut operation_diagnostics = DiagnosticBag::new();
 
@@ -61,7 +110,7 @@ impl Compilation {
                 binding_context,
                 bound,
                 semantics,
-                cancellation,
+                binding_context.cancellation(),
                 &mut operation_diagnostics,
             )?;
 
@@ -78,6 +127,19 @@ impl Compilation {
                 && !matches!(bound.view().expression(expression), Some(BoundExpression::Conversion(_)))
             {
                 resolution = Some(recovered(binding_context, expression)?);
+            }
+
+            // A variant can be written like a member, but depends on the type that is expected of it.
+            if let Some(receiver) = receiver
+                && !is_variant(binding_context, bound, expression)?
+            {
+                let member = FoundMember {
+                    receiver,
+                    resolution: resolution.clone(),
+                    diagnostics: operation_diagnostics.clone(),
+                };
+
+                members.0.insert(expression, member);
             }
 
             resolutions.extend(resolution.map(|resolution| (expression, resolution)));
@@ -341,15 +403,24 @@ pub(in crate::compilation) fn is_operation(
         && !is_variant_construction_callee(binding_context, request.unit(), id, expression)?)
 }
 
+/// Whether an expression names a variant of a union.
+fn is_variant(
+    binding_context: &CompilationBindingContext<'_>,
+    unit: &BoundUnit,
+    expression: BoundExpressionId,
+) -> Result<bool, FactQueryError> {
+    let variant = qualified_union_variant(binding_context, unit, expression).map_err(binding_query_error)?;
+
+    Ok(variant.is_some())
+}
+
 fn selection_kind_for(
     binding_context: &CompilationBindingContext<'_>,
     unit: &BoundUnit,
     expression_id: BoundExpressionId,
     expression: &BoundExpression,
 ) -> Result<bray_bound_tree::SelectionKind, FactQueryError> {
-    let variant = qualified_union_variant(binding_context, unit, expression_id).map_err(binding_query_error)?;
-
-    if variant.is_some() {
+    if is_variant(binding_context, unit, expression_id)? {
         return Ok(bray_bound_tree::SelectionKind::Construction);
     }
 

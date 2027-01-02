@@ -591,12 +591,12 @@ internal struct Rest
 }
 
 /// Walks over the elements of a list and gives each of them away.
-struct MoveCursor<T>
+struct ListMoveCursor<T>
 {
     internal mut elements: core.memory.SlotBuffer<T, Rest>;
 }
 
-impl MoveCursorIterator = MoveCursor<T>(Iterator)
+impl ListMoveCursorIterator = ListMoveCursor<T>(Iterator)
 {
     type Element = T;
 
@@ -612,7 +612,7 @@ impl MoveCursorIterator = MoveCursor<T>(Iterator)
     }
 }
 
-impl MoveCursorFinite = MoveCursor<T>(FiniteIterator)
+impl ListMoveCursorFinite = ListMoveCursor<T>(FiniteIterator)
 {
     const func remaining() -> usize
     {
@@ -623,9 +623,9 @@ impl MoveCursorFinite = MoveCursor<T>(FiniteIterator)
 impl ListMoveIterable = List<T>(Iterable)
 {
     type Element = T;
-    type Cursor = MoveCursor<T>;
+    type Cursor = ListMoveCursor<T>;
 
-    consume func iterate() -> MoveCursor<T>
+    consume func iterate() -> ListMoveCursor<T>
         ensures(result.remaining() == old.self.length())
     {
         return

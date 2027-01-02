@@ -41,14 +41,14 @@ func periods_move_months_before_days()
     let month: std.time.CalendarPeriod = std.time.CalendarPeriod(months = 1);
     let clamp: std.time.DateAdjustment = std.time.DateAdjustment.Clamp;
 
-    assert(january.add(month) matches none);
-    assert(january.add(month, adjustment = clamp) == date(2024, 2, 29));
-    assert(january.add(std.time.CalendarPeriod(months = 1, days = 1), adjustment = clamp) == date(2024, 3, 1));
-    assert(january.add(std.time.CalendarPeriod(months = -11), adjustment = clamp) == date(2023, 2, 28));
-    assert(january.add(std.time.CalendarPeriod(years = -2024, days = -31)) == date(-1, 12, 31));
-    assert(date(32767, 12, 31).add(std.time.CalendarPeriod(days = 1)) matches none);
-    assert(date(-32767, 1, 1).add(std.time.CalendarPeriod(days = -1)) matches none);
-    assert(january.add(std.time.CalendarPeriod(years = i32.MAX, months = i32.MAX)) matches none);
+    assert(january.checked_add(month) matches none);
+    assert(january.checked_add(month, adjustment = clamp) == date(2024, 2, 29));
+    assert(january.checked_add(std.time.CalendarPeriod(months = 1, days = 1), adjustment = clamp) == date(2024, 3, 1));
+    assert(january.checked_add(std.time.CalendarPeriod(months = -11), adjustment = clamp) == date(2023, 2, 28));
+    assert(january.checked_add(std.time.CalendarPeriod(years = -2024, days = -31)) == date(-1, 12, 31));
+    assert(date(32767, 12, 31).checked_add(std.time.CalendarPeriod(days = 1)) matches none);
+    assert(date(-32767, 1, 1).checked_add(std.time.CalendarPeriod(days = -1)) matches none);
+    assert(january.checked_add(std.time.CalendarPeriod(years = i32.MAX, months = i32.MAX)) matches none);
 }
 
 @test

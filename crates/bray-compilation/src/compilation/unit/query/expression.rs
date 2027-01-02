@@ -9,14 +9,16 @@ use bray_checker::{
     CheckerUnitView, DefaultExpressionSemanticChecker, ExpressionCheckInput, ExpressionSemanticChecker, KnownTypes,
     PatternSubjectType, TypeOrder, TypeSource,
 };
-use bray_diagnostics::{DiagnosticBag, DiagnosticKind, DiagnosticResult};
+use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{ConstantTermId, TypeId};
 
 use super::super::reference::is_member_callable_value;
 use crate::compilation::Compilation;
 use crate::compilation::binder::CompilationBindingContext;
 use crate::compilation::checker::{CompilationCheckerContext, checker_result};
-use crate::compilation::operation::{SemanticResolution, is_operation, selection_type_input, trait_view_borrows};
+use crate::compilation::operation::{
+    FoundMembers, SemanticResolution, is_operation, selection_type_input, trait_view_borrows,
+};
 use crate::fact::{CancellationToken, FactQueryError, IterationSourceQueryKey};
 
 /// Checks the types and the operations of one unit. Types and operations depend on each other, so a check is repeated
@@ -67,11 +69,12 @@ impl ExpressionCheck<'_, '_> {
     pub(in crate::compilation) fn run(&self) -> Result<DiagnosticResult<CheckedExpressionSemantics>, FactQueryError> {
         let mut order = TypeOrder::new(self.request, self.input);
         let mut finished = Vec::new();
+        let mut found = FoundMembers::default();
 
         while let Some(source) = order.next_source() {
             let part = self.request.with_part(source.expression());
 
-            let (result, mut selected) = self.settle(part, order.types(), false)?;
+            let (result, mut selected) = self.settle(part, order.types(), false, &mut found)?;
 
             let (semantics, diagnostics) = result.into_parts();
 
@@ -90,7 +93,7 @@ impl ExpressionCheck<'_, '_> {
             }
 
             if !source.patterns().is_empty() {
-                selected.extend(self.source_operations(&source, &semantics)?);
+                selected.extend(self.source_operations(&source, &semantics, &mut found)?);
 
                 let patterns = DefaultExpressionSemanticChecker
                     .check_variables(
@@ -110,7 +113,7 @@ impl ExpressionCheck<'_, '_> {
             }
         }
 
-        let (semantics, diagnostics) = self.settle(self.request, order.types(), true)?.0.into_parts();
+        let (semantics, diagnostics) = self.settle(self.request, order.types(), true, &mut found)?.0.into_parts();
 
         let (semantics, whole_diagnostics) = DefaultExpressionSemanticChecker
             .finish_unit(self.request, self.input, semantics.with_parts(self.request.unit(), &finished))
@@ -125,6 +128,7 @@ impl ExpressionCheck<'_, '_> {
         &self,
         source: &TypeSource,
         semantics: &CheckedExpressionSemantics,
+        found: &mut FoundMembers,
     ) -> Result<SelectedOperations, FactQueryError> {
         let (iterations, operations) = source
             .patterns()
@@ -138,7 +142,7 @@ impl ExpressionCheck<'_, '_> {
             });
 
         Ok(SelectedOperations {
-            resolutions: self.resolutions(operations, semantics, &BTreeMap::new())?.0,
+            resolutions: self.resolutions(operations, semantics, &BTreeMap::new(), found)?.0,
             iteration_sources: self.iteration_sources(&iterations, semantics)?.0,
             repeated_lengths: BTreeMap::new(),
         })
@@ -151,13 +155,14 @@ impl ExpressionCheck<'_, '_> {
         request: CheckerUnitView<'_, CompilationCheckerContext<'_>>,
         types: &KnownTypes,
         is_reported: bool,
+        found: &mut FoundMembers,
     ) -> Result<(DiagnosticResult<CheckedExpressionSemantics>, SelectedOperations), FactQueryError> {
         let request = request.with_known_types(types);
         let sites = self.sites(request)?;
         let mut selected = SelectedOperations::default();
         let mut members = sites.members(self.request);
 
-        self.select_members_of_known_values(types, &mut members, &mut selected)?;
+        self.select_members_of_known_values(types, &mut members, &mut selected, found)?;
 
         // Resolve contextual element types before concrete extents make provisional literal defaults look like fixed
         // argument types.
@@ -189,7 +194,7 @@ impl ExpressionCheck<'_, '_> {
             ));
 
             let (resolutions, operation_diagnostics) =
-                self.resolutions(operations, &semantics, &selected.resolutions)?;
+                self.resolutions(operations, &semantics, &selected.resolutions, found)?;
 
             let (iteration_sources, iteration_diagnostics) = self.iteration_sources(&sites.iterations, &semantics)?;
 
@@ -206,12 +211,7 @@ impl ExpressionCheck<'_, '_> {
                 next.resolutions == selected.resolutions && next.iteration_sources == selected.iteration_sources;
 
             if applies_lengths && next == selected {
-                let lacks_candidate = [
-                    DiagnosticKind::CheckingNoApplicableCandidate,
-                    DiagnosticKind::CheckingIncompatibleCandidate,
-                ]
-                .into_iter()
-                .any(|kind| diagnostics.by_kind(kind).next().is_some());
+                let lacks_candidate = diagnostics.iter().any(|diagnostic| diagnostic.kind().rejects_every_candidate());
 
                 let diagnostics = if is_reported && lacks_candidate {
                     self.check(request, &input.with_unimported_names())?.into_parts().1
@@ -252,7 +252,7 @@ impl ExpressionCheck<'_, '_> {
 
             // The value of a new member can have members too.
             if !is_context_complete {
-                self.select_members_of_known_values(types, &mut members, &mut next)?;
+                self.select_members_of_known_values(types, &mut members, &mut next, found)?;
             }
 
             applies_lengths |= is_context_complete;
@@ -261,7 +261,8 @@ impl ExpressionCheck<'_, '_> {
     }
 
     /// Selects the members of values whose type is known, such as the fields of a parameter or of a receiver that was
-    /// checked before. The next check then knows what these members give, and confirms the selection as every other one.
+    /// checked before. The next check then knows what these members give, and looks them up again only when it finds
+    /// other receivers.
     ///
     /// `members` holds the members that this has not selected before, with their receivers. Each one is selected here at
     /// most once, so a check that takes a selection back has the last word.
@@ -270,6 +271,7 @@ impl ExpressionCheck<'_, '_> {
         known: &KnownTypes,
         members: &mut Vec<(BoundExpressionId, BoundExpressionId)>,
         selected: &mut SelectedOperations,
+        found: &mut FoundMembers,
     ) -> Result<(), FactQueryError> {
         let unit = self.request.unit();
         let view = self.request.view();
@@ -324,7 +326,7 @@ impl ExpressionCheck<'_, '_> {
             let semantics = CheckedExpressionSemantics::new(types, selections, literals);
 
             // The first check reports the errors, and has to see each expression with an error by itself.
-            let (mut resolutions, _) = self.resolutions(selectable, &semantics, &BTreeMap::new())?;
+            let (mut resolutions, _) = self.resolutions(selectable, &semantics, &BTreeMap::new(), found)?;
 
             resolutions.retain(|_, member| {
                 member
@@ -420,6 +422,7 @@ impl ExpressionCheck<'_, '_> {
         operations: impl IntoIterator<Item = BoundExpressionId>,
         semantics: &CheckedExpressionSemantics,
         existing: &BTreeMap<BoundExpressionId, SemanticResolution>,
+        found: &mut FoundMembers,
     ) -> Result<(BTreeMap<BoundExpressionId, SemanticResolution>, DiagnosticBag), FactQueryError> {
         self.compilation.semantic_selection_inputs(
             self.binding_context,
@@ -427,7 +430,7 @@ impl ExpressionCheck<'_, '_> {
             semantics,
             operations,
             existing,
-            self.cancellation,
+            found,
         )
     }
 

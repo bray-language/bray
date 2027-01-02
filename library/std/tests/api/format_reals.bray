@@ -28,7 +28,7 @@ trusted func assert_real_format_parts<Value>(
 
     std.testing.assert_ok<unit, core.format.FixedSinkError>(sink.write_value(value, options = options));
 
-    let length: usize = sink.finish();
+    let length: usize = sink.length();
 
     let mut offset: usize = 0;
 
@@ -288,7 +288,7 @@ trusted func fixed_real_capacity_failure_preserves_existing_output()
             core.format.FixedSinkError.CapacityExceeded
     );
 
-    std.testing.assert_equal(&sink.finish(), &0);
+    std.testing.assert_equal(&sink.length(), &0);
     assert(storage[0] == 170 && storage[1] == 170 && storage[2] == 170);
 }
 
@@ -486,7 +486,7 @@ trusted func real_precision_reaches_the_last_digit_of_the_extreme_values()
         sink.write_value(&minimum, options = core.format.Options(precision = 1074))
     );
 
-    std.testing.assert_equal(&sink.finish(), &1076);
+    std.testing.assert_equal(&sink.length(), &1076);
     assert(&storage[..3] == "0.0".as_bytes());
     assert(&storage[323..345] == "0049406564584124654417".as_bytes());
     assert(&storage[1056..] == "19718265533447265625".as_bytes());

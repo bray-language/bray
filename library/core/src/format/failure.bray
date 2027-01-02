@@ -60,5 +60,5 @@ internal func render_failure(
         try sink.write_value(&f" (error {number})");
     }
 
-    return Ok(sink.finish());
+    return Ok(sink.length());
 }
