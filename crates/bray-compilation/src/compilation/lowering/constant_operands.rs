@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundStructuredExpressionKind, BoundUnit,
+    AnyBoundNodeId, BoundBlockItem, BoundExpression, BoundExpressionId, BoundPattern, BoundPatternKind, BoundReferenceTarget, BoundStructuredExpressionKind, BoundUnit,
     CheckedExpressionSemantics, CheckedExpressionTypes, CheckedSemanticSelections, ConstructionTarget,
     SelectedConstructionInput, SelectedOperation, SemanticSelection, StorageAccessPurpose, StorageIdentity,
     StorageIdentityId, StoragePlan,
@@ -101,8 +101,8 @@ impl Compilation {
         Ok((operands, diagnostics))
     }
 
-    /// Returns the address of the value in each temporary storage that lives as long as the program. A shared borrow
-    /// reaches such a storage, and its value is a constant.
+    /// Returns the address of the value in each storage that lives as long as the program. Its value is a constant, and
+    /// either a shared borrow reaches it as a temporary, or a local holds it and nothing changes it or takes it away.
     pub(super) fn lasting_constants(
         &self,
         unit: &BoundUnit,
@@ -114,7 +114,9 @@ impl Compilation {
         let values = self.semantic_value_store()?;
         let mut constants = Vec::new();
 
-        for (identity, expression) in borrowed_temporaries(unit, storage) {
+        let locals = constant_locals(unit, semantics.types(), storage);
+
+        for (identity, expression) in borrowed_temporaries(unit, storage).into_iter().chain(locals) {
             cancellation.check()?;
 
             if !is_constant_form(unit, semantics.selections(), references, expression) {
@@ -257,6 +259,69 @@ fn borrowed_temporaries(unit: &BoundUnit, storage: &StoragePlan) -> BTreeMap<Sto
         return temporaries;
     }
 
+    retain_unchanged(storage, &mut temporaries);
+
+    temporaries
+}
+
+/// Returns the storage of each local that holds an array of listed elements and never changes, with the expression that
+/// gives the array.
+///
+/// An array that repeats one value stays a local, because it would take more space in the program than the code that
+/// fills it. A single value stays one because reading it from memory would only cost more.
+fn constant_locals(
+    unit: &BoundUnit,
+    types: &CheckedExpressionTypes,
+    storage: &StoragePlan,
+) -> BTreeMap<StorageIdentityId, BoundExpressionId> {
+    let values = unit
+        .tree()
+        .blocks()
+        .flat_map(|(_, block)| block.items())
+        .filter_map(|item| match item {
+            BoundBlockItem::LocalBinding(binding) => Some((binding.pattern(), binding.initializer())),
+            _ => None,
+        })
+        .filter(|(_, value)| {
+            matches!(
+                unit.view().expression(*value),
+                Some(BoundExpression::Structured(structured))
+                    if structured.kind() == BoundStructuredExpressionKind::Array
+            )
+        })
+        .collect::<BTreeMap<_, _>>();
+
+    if values.is_empty() {
+        return BTreeMap::new();
+    }
+
+    let mut locals = storage
+        .identity_entries()
+        .filter_map(|(identity, model)| {
+            let StorageIdentity::LocalOwned(AnyBoundNodeId::Pattern(pattern)) = model else {
+                return None;
+            };
+
+            let value = *values.get(&pattern)?;
+
+            let is_plain = matches!(
+                unit.view().pattern(pattern).map(BoundPattern::kind),
+                Some(BoundPatternKind::Binding)
+            );
+
+            (is_plain && storage.identity_type(identity) == Some(expression_type(types, value)))
+                .then_some((identity, value))
+        })
+        .collect();
+
+    retain_unchanged(storage, &mut locals);
+
+    locals
+}
+
+/// Removes each storage whose value something changes or takes away. What takes the value of a whole expression
+/// evaluates it again, so the expression that gives the value doesn't count.
+fn retain_unchanged(storage: &StoragePlan, values: &mut BTreeMap<StorageIdentityId, BoundExpressionId>) {
     for plan in storage.access_plans() {
         let keeps_value = matches!(
             storage.effective_purpose(*plan),
@@ -269,16 +334,13 @@ fn borrowed_temporaries(unit: &BoundUnit, storage: &StoragePlan) -> BTreeMap<Sto
                 | StorageAccessPurpose::Borrow(BorrowKind::Shared)
         );
 
-        // What takes the value of the whole expression evaluates it again.
         if !keeps_value
             && let Some(identity) = storage.root_identity(plan.access())
-            && temporaries.get(&identity).is_some_and(|owner| *owner != plan.expression())
+            && values.get(&identity).is_some_and(|value| *value != plan.expression())
         {
-            temporaries.remove(&identity);
+            values.remove(&identity);
         }
     }
-
-    temporaries
 }
 
 /// Whether an expression consists only of literals, names of constants and the operations that build a value of them.

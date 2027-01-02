@@ -1,6 +1,6 @@
 use bray_bound_tree::{
     BoundBlockExpression, BoundBlockId, BoundBlockItem, BoundExpressionId, BoundLocalBinding, BoundPatternKind,
-    BoundUnitRoot,
+    BoundUnitRoot, StorageBinding, StorageBindingTarget,
 };
 use bray_ir::{MirBlockId, MirEdge, MirOperand, MirOperationKind, MirSourceAnchor};
 use bray_symbols::{BorrowKind, TypeData, TypeId};
@@ -237,6 +237,12 @@ impl Lowerer<'_> {
             );
         }
 
+        if self.holds_lasting_constant(binding.pattern()) {
+            let source = self.source(binding.origin());
+
+            return Ok(LoweredExpression::continuing(current, None, source));
+        }
+
         let initializer = self.lower_expression(binding.initializer(), current)?;
 
         let Some(current) = initializer.block else {
@@ -289,5 +295,15 @@ impl Lowerer<'_> {
         let current = self.lower_pattern_bindings(binding.pattern(), value, current)?;
 
         Ok(LoweredExpression::continuing(current, None, source))
+    }
+
+    /// Whether the value of a pattern is stored once in the program, so that the local needs no storage of its own.
+    fn holds_lasting_constant(&self, pattern: bray_bound_tree::BoundPatternId) -> bool {
+        self.pattern(pattern).bindings().iter().any(|binding| {
+            matches!(
+                self.input.storage_plan().binding(StorageBindingTarget::Local(*binding)),
+                Some(StorageBinding::Identity(identity)) if self.input.lasting_constant(identity).is_some()
+            )
+        })
     }
 }
