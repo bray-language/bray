@@ -506,7 +506,7 @@ fn numeric_truncation_queries_keep_their_static_domains() {
             } else {
                 bray_testing::assert_goal_state_diagnostic_kind(
                     compilation.check_diagnostics(),
-                    DiagnosticKind::CheckingStaticConstraintUnsatisfied,
+                    DiagnosticKind::CheckingNoApplicableCandidate,
                 );
             }
         }
