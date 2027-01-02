@@ -28,6 +28,14 @@ fn operators() {
 }
 
 #[test]
+fn operators_between_calls() {
+    // At first only the result of the function says what the operators give, and it reaches them from the outside.
+    assert_grows_with_the_program(100, |size| {
+        chain("func id(pos n: u32) -> u32 { return n; }", "id(n)", "^ id(1)", "", size)
+    });
+}
+
+#[test]
 fn conditions() {
     assert_grows_with_the_program(250, |size| {
         chain("", "if n == 0", "|| n == 1", "\n    { yield 1; } else { yield 2; }", size)

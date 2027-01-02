@@ -84,6 +84,11 @@ impl PreparedBuiltInOperator {
     }
 }
 
+/// Lets each operation say what its operands tell about its type, and what it expects of them.
+///
+/// The operations are in the order of their expressions, so an operand comes before the operation around it. A type goes
+/// from the operands outwards in one pass in this order, and an expectation goes from the outside to the operands in one
+/// pass in the opposite order. A chain of operations therefore doesn't need a round for each of its links.
 pub(super) fn apply_evidence<C>(
     request: CheckerUnitView<'_, C>,
     prepared: &[PreparedBuiltInOperator],
@@ -92,63 +97,85 @@ pub(super) fn apply_evidence<C>(
     C: CheckerRequestContext + ?Sized,
 {
     let boolean = representation_type(request, RepresentationRole::ScalarBool);
+    let revision = session.revision();
 
     for operation in prepared {
-        if operation.kind == PreparedBuiltInOperatorKind::ComplexLiteral
-            || is_literal_operation(request, operation.expression)
+        apply_operation_evidence(request, operation, boolean, session);
+    }
+
+    if session.revision() == revision {
+        return;
+    }
+
+    for operation in prepared.iter().rev() {
+        // An operation with a type already said in the first pass what it expects.
+        if session.expression_type(operation.expression).is_none() {
+            apply_operation_evidence(request, operation, boolean, session);
+        }
+    }
+}
+
+fn apply_operation_evidence<C>(
+    request: CheckerUnitView<'_, C>,
+    operation: &PreparedBuiltInOperator,
+    boolean: TypeId,
+    session: &mut ExpressionTypeSession<'_, C>,
+) where
+    C: CheckerRequestContext + ?Sized,
+{
+    if operation.kind == PreparedBuiltInOperatorKind::ComplexLiteral
+        || is_literal_operation(request, operation.expression)
+    {
+        return;
+    }
+
+    let Some(expression) = request.view().expression(operation.expression) else {
+        panic!(
+            "Semantic-selection inputs do not describe the requested bound unit or operation category. in apply_operation_evidence"
+        );
+    };
+
+    if operation.kind == PreparedBuiltInOperatorKind::CompoundAssignment {
+        if let Some(ty) = numeric_operation_type(request, operation.expression, expression, operation.operator, session)
         {
-            continue;
-        }
-
-        let Some(expression) = request.view().expression(operation.expression) else {
-            panic!(
-                "Semantic-selection inputs do not describe the requested bound unit or operation category. in apply_evidence"
-            );
-        };
-
-        if operation.kind == PreparedBuiltInOperatorKind::CompoundAssignment {
-            if let Some(ty) =
-                numeric_operation_type(request, operation.expression, expression, operation.operator, session)
-            {
-                for operand in expression.child_expressions() {
-                    session.add_expectation(operand, ty);
-                }
-            }
-
-            continue;
-        }
-
-        // Nothing says which operation it is when no operand returns. It can have the type of its place from before that was
-        // known.
-        if !operation.operator.is_logical() && operands_never_return(request, expression, session) {
-            session.forget_evidence(operation.expression);
-
-            continue;
-        }
-
-        if is_boolean_result_operator(operation.operator) {
-            session.add_evidence(operation.expression, boolean);
-        } else if expression.child_expressions().any(|operand| session.has_only_error(operand)) {
-            session.mark_recovered(operation.expression);
-        } else if expression.child_expressions().any(|operand| session.lacks_call_type(operand)) {
-            // The other operands don't say what the type is. The error is about the call.
-            continue;
-        } else if let Some(ty) =
-            numeric_operation_type(request, operation.expression, expression, operation.operator, session)
-        {
-            if !has_only_literal_types(request, expression, session) {
-                session.add_evidence(operation.expression, ty);
-            }
-
             for operand in expression.child_expressions() {
                 session.add_expectation(operand, ty);
             }
         }
 
-        if operation.operator.is_logical() {
-            for operand in expression.child_expressions() {
-                session.add_expectation(operand, boolean);
-            }
+        return;
+    }
+
+    // Nothing says which operation it is when no operand returns. It can have the type of its place from before that was
+    // known.
+    if !operation.operator.is_logical() && operands_never_return(request, expression, session) {
+        session.forget_evidence(operation.expression);
+
+        return;
+    }
+
+    if is_boolean_result_operator(operation.operator) {
+        session.add_evidence(operation.expression, boolean);
+    } else if expression.child_expressions().any(|operand| session.has_only_error(operand)) {
+        session.mark_recovered(operation.expression);
+    } else if expression.child_expressions().any(|operand| session.lacks_call_type(operand)) {
+        // The other operands don't say what the type is. The error is about the call.
+        return;
+    } else if let Some(ty) =
+        numeric_operation_type(request, operation.expression, expression, operation.operator, session)
+    {
+        if !has_only_literal_types(request, expression, session) {
+            session.add_evidence(operation.expression, ty);
+        }
+
+        for operand in expression.child_expressions() {
+            session.add_expectation(operand, ty);
+        }
+    }
+
+    if operation.operator.is_logical() {
+        for operand in expression.child_expressions() {
+            session.add_expectation(operand, boolean);
         }
     }
 }
