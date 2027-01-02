@@ -54,21 +54,19 @@ impl Compilation {
 
         self.receiver_type_members(binding_context, receiver_type, &mut candidates)?;
 
-        if let TypeData::TypeParameter(_) = binding_context.semantic_values().type_data(receiver_type) {
-            for constraint in unit_generic_constraints(binding_context, unit.key(), &mut discarded)? {
-                if let CheckedConstraintKind::TraitSatisfaction { subject, application } = constraint.kind()
-                    && subject == receiver_type
-                {
-                    let definition = binding_context
-                        .semantic_values()
-                        .trait_application_data(application)
-                        .definition();
+        for constraint in unit_generic_constraints(binding_context, unit.key(), &mut discarded)? {
+            if let CheckedConstraintKind::TraitSatisfaction { subject, application } = constraint.kind()
+                && subjects.contains(&subject)
+            {
+                let definition = binding_context
+                    .semantic_values()
+                    .trait_application_data(application)
+                    .definition();
 
-                    add_members(
-                        &mut candidates,
-                        binding_context.members(definition.into()).map_err(binding_query_error)?,
-                    );
-                }
+                add_members(
+                    &mut candidates,
+                    binding_context.members(definition.into()).map_err(binding_query_error)?,
+                );
             }
         }
 

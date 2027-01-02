@@ -74,12 +74,26 @@ The receiver mode requires the following authority:
 | Consuming | Ownership, with or without mutation authority. |
 | Consuming mutable | Mutable ownership. |
 
+A consuming method also accepts a copyable value that the call may only observe, because it receives a copy of that
+value. So a call through a borrow can copy the whole value behind it:
+
+```bray
+func first_of(pos numbers: &[i32; 100]) -> i32?
+{
+    let mut copied = numbers.iterate();      // copies the array, and gives `i32`
+    let mut lent = (&numbers[..]).iterate(); // lends its elements, and gives `&i32`
+
+    ...
+}
+```
+
 These checks use the receiver's access capability. They do not prove that its storage is currently initialized, free of
 conflicting borrows, or otherwise usable. After selection, the call checks those requirements under
 [storage and access paths](../ownership-and-borrowing/storage-and-access-paths.md) and
 [borrow rules](../ownership-and-borrowing/borrow-rules.md).
 
-A consuming receiver method makes the receiver's old access path unavailable after the call unless reinitialized.
+A call of a consuming method copies a copyable receiver, and the old value stays usable. Any other receiver moves, and
+its old access path is unavailable until reinitialized.
 
 ## Method selection and call checking
 
@@ -91,8 +105,8 @@ Trait implementation participation for type-form subjects follows
 
 ```bray
 values.iterate()        // checks implementations for Vec<T>
-(&values).iterate()     // checks implementations for &Vec<T>
-(&mut values).iterate() // checks implementations for &mut Vec<T>
+(&values).iterate()     // also checks implementations for &Vec<T>
+(&mut values).iterate() // also checks implementations for &mut Vec<T>
 ```
 
 A method call selects exactly one method through [receiver matching](#receiver-matching), argument mapping,

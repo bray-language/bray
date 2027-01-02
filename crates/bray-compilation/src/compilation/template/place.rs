@@ -409,6 +409,22 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         Ok(self.read(location))
     }
 
+    /// Returns the value of type `ty` that the borrows and boxes around it lead to.
+    pub(super) fn owned_value(
+        &mut self,
+        value: CheckedTemplateNodeId,
+        ty: TypeId,
+    ) -> Result<CheckedTemplateNodeId, FactQueryError> {
+        let depth = self.borrow_depth(ty);
+        let mut location = self.owned_location(Location::Value(value), Some(ty));
+
+        while self.borrow_depth(self.location_type(&location)) > depth {
+            location = self.dereferenced(location)?;
+        }
+
+        Ok(self.read(location))
+    }
+
     /// Returns the value of an operand of a built-in operation, which looks through every mutable borrow.
     pub(super) fn operand(&mut self, expression: BoundExpressionId) -> Result<CheckedTemplateNodeId, FactQueryError> {
         let value = self.expression(expression)?;

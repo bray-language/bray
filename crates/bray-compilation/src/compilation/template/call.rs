@@ -64,7 +64,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
             // An iterator is its own cursor, also when it is a borrow.
             let value = if hook == bray_compiler_known::ImplementationHook::IteratorIterate {
-                self.expression(receiver.expression())?
+                self.receiver_input(receiver)?
             } else {
                 self.operand(receiver.expression())?
             };
@@ -197,7 +197,11 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         let kind = match receiver.mode() {
             ReceiverMode::Shared => BorrowKind::Shared,
             ReceiverMode::Mutable => BorrowKind::Mutable,
-            ReceiverMode::Consuming | ReceiverMode::ConsumingMutable => return self.expression(receiver.expression()),
+            ReceiverMode::Consuming | ReceiverMode::ConsumingMutable => {
+                let value = self.expression(receiver.expression())?;
+
+                return self.owned_value(value, receiver.target_type());
+            }
         };
 
         let ty = receiver.input_type(self.context.semantic_values())?;

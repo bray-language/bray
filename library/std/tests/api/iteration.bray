@@ -165,7 +165,7 @@ func a_skipped_iterator_waits_until_an_element_is_wanted()
 func slices_pass_elements_up_to_their_end()
 {
     let values: [i32; 5] = [1, 2, 3, 4, 5];
-    let mut cursor = (&values).iterate();
+    let mut cursor = (&values[..]).iterate();
 
     assert(cursor.advance(count = 2) == 2);
     assert(cursor.next() == &3);
@@ -255,24 +255,24 @@ func adapters_pass_elements_of_their_source()
 {
     let values: [usize; 6] = [0, 1, 2, 3, 4, 5];
 
-    let mut taken = (&values).iterate().take(count = 4);
+    let mut taken = (&values[..]).iterate().take(count = 4);
 
     assert(taken.advance(count = 3) == 3);
     assert(taken.next() == &3);
     assert(taken.advance(count = 1) == 0);
     assert(taken.next().is_absent());
 
-    let mut skipped = (&values).iterate().skip(count = 2);
+    let mut skipped = (&values[..]).iterate().skip(count = 2);
 
     assert(skipped.advance(count = 1) == 1);
     assert(skipped.next() == &3);
     assert(skipped.advance(count = 5) == 2);
 
-    let mut beyond = (&values).iterate().skip(count = 7);
+    let mut beyond = (&values[..]).iterate().skip(count = 7);
 
     assert(beyond.advance(count = 1) == 0);
 
-    let mut counted = (&values).iterate().enumerate();
+    let mut counted = (&values[..]).iterate().enumerate();
 
     assert(counted.advance(count = 2) == 2);
 

@@ -161,7 +161,7 @@ fn a_constant_body_changes_storage_through_a_borrow_that_it_holds() {
 #[test]
 fn a_constant_body_advances_a_cursor_that_it_owns() {
     for (source, product) in [
-        ("(&values).iterate()", "left.* % 10 * (right.* % 10)"),
+        ("(&values[..]).iterate()", "left.* % 10 * (right.* % 10)"),
         ("values.iterate()", "left % 10 * (right % 10)"),
         ("(counter.value..4).iterate()", "left % 10 * (right % 10)"),
     ] {
