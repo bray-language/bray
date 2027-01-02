@@ -48,10 +48,7 @@ impl<'context> UnitTranslator<'context, '_, '_, '_> {
         crate::mapping::constant::physical_aggregate(self.types, size, constants).map(Some)
     }
 
-    fn constant_operand(
-        &mut self,
-        operand: &MirOperand,
-    ) -> Result<Option<BasicValueEnum<'context>>, CodegenFailure> {
+    fn constant_operand(&mut self, operand: &MirOperand) -> Result<Option<BasicValueEnum<'context>>, CodegenFailure> {
         match operand {
             MirOperand::Constant { value, ty } => self.constant_value(*value, *ty),
             MirOperand::ConstantTerm { term, .. } => {
@@ -132,22 +129,24 @@ impl<'context> UnitTranslator<'context, '_, '_, '_> {
             MirOperationKind::Aggregate(tuple) if tuple.kind() == MirAggregateKind::Tuple => {
                 fields.iter().zip(tuple.operands()).collect::<Vec<_>>()
             }
-            MirOperationKind::Construct(product) if matches!(product.target(), ConstructionTarget::Struct(_)) => product
-                .inputs()
-                .iter()
-                .map(|input| {
-                    let ConstructionInputId::StructField(name) = input.input() else {
-                        panic!("a struct is built from its fields, not from {:?}", input.input());
-                    };
+            MirOperationKind::Construct(product) if matches!(product.target(), ConstructionTarget::Struct(_)) => {
+                product
+                    .inputs()
+                    .iter()
+                    .map(|input| {
+                        let ConstructionInputId::StructField(name) = input.input() else {
+                            panic!("a struct is built from its fields, not from {:?}", input.input());
+                        };
 
-                    let field = fields
-                        .iter()
-                        .find(|field| field.reference() == Some(MirFieldReference::Struct(name)))
-                        .expect("the layout of a struct has every field");
+                        let field = fields
+                            .iter()
+                            .find(|field| field.reference() == Some(MirFieldReference::Struct(name)))
+                            .expect("the layout of a struct has every field");
 
-                    (field, input.value())
-                })
-                .collect(),
+                        (field, input.value())
+                    })
+                    .collect()
+            }
             _ => return Ok(None),
         };
 

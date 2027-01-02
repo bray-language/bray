@@ -641,9 +641,9 @@ mod tests {
         DebugInformationMode, TargetAddressSpaceKind,
     };
     use bray_ir::{
-        MirAggregate, MirAggregateKind, MirBlockKind, MirImmediateValue, MirNullableQuery, MirNullableQueryKind, MirOperand, MirOperationKind,
-        MirPlace, MirSourceAnchor, MirStorageKind, MirStoreKind, MirTargetContract, MirTerminatorKind, MirUnitBuilder,
-        MirUnitKind, reconstruct_reachable,
+        MirAggregate, MirAggregateKind, MirBlockKind, MirImmediateValue, MirNullableQuery, MirNullableQueryKind,
+        MirOperand, MirOperationKind, MirPlace, MirSourceAnchor, MirStorageKind, MirStoreKind, MirTargetContract,
+        MirTerminatorKind, MirUnitBuilder, MirUnitKind, reconstruct_reachable,
     };
     use bray_runtime_interface::{BinarySymbolName, RuntimeAbiVersion};
     use bray_symbols::testing::intern_type;
@@ -983,10 +983,8 @@ mod tests {
         let source = MirSourceAnchor::from(bound.key().source());
 
         let constants = [3, 5, 8].map(|number| {
-            let data = ConstantValueData::new(
-                types.byte,
-                ConstantValueKind::Integer(IntegerConstant::from_u64(number)),
-            );
+            let data =
+                ConstantValueData::new(types.byte, ConstantValueKind::Integer(IntegerConstant::from_u64(number)));
 
             let value = store.intern_constant_value(data.clone()).expect("a byte must intern");
 
