@@ -1,7 +1,7 @@
 use bray_bound_tree::{BoundControlTransferExpression, BoundControlTransferKind, BoundExpressionId};
 use bray_ir::{
-    MirBinaryOperator, MirBlockId, MirOperand, MirOperationKind, MirPlace, MirProjection, MirProjectionKind,
-    MirRequiredProof, MirSourceAnchor, MirStoreKind,
+    MirBinaryOperator, MirBlockId, MirBlockKind, MirEdge, MirOperand, MirOperationKind, MirPlace, MirProjection,
+    MirProjectionKind, MirRequiredProof, MirSourceAnchor, MirStoreKind, MirTerminatorKind,
 };
 
 use super::super::super::LoweringError;
@@ -203,16 +203,32 @@ impl Lowerer<'_> {
 
                 Ok(LoweredExpression::continuing(current, Some(result), source))
             }
-            YieldTarget::Parts { part, builder, yields, .. } => {
+            YieldTarget::Parts { whole, part, builder, yields, .. } => {
                 let value = self.adapt_control_transfer_value(expression, current, &source, value, part)?;
                 let built = MirOperand::Move(Self::retained_place(&builder));
 
                 self.fill_parts_builder(current, &source, builder, [built, value])?;
+
+                let first = MirRequiredProof::OneYield { yields: yields.storage(), whole };
+
                 self.increment(id, current, &source, yields)?;
+
+                // Another value for the same part would take the place of the first one, also on a path that leaves.
+                let following = self
+                    .builder
+                    .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+
+                self.builder.set_terminator(
+                    current,
+                    Self::retained_source(&source),
+                    MirTerminatorKind::Goto(MirEdge::new(following, [])),
+                );
+
+                self.builder.require_proof(current, first);
 
                 let result = self.unit_operand(self.expression_type(id));
 
-                Ok(LoweredExpression::continuing(current, Some(result), source))
+                Ok(LoweredExpression::continuing(following, Some(result), source))
             }
         }
     }

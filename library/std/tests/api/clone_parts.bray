@@ -63,7 +63,8 @@ func tracked(pos log: &Log, pos number: u32) -> Tracked
     };
 }
 
-/// Makes copies in ways that can end early. A part with the number 9 can't be copied.
+/// Makes copies in ways that can end early. A part with the number 9 can't be copied. One with the number 8 never
+/// finishes when something waits for it.
 trait Duplicable
 {
     func try_duplicate() -> Result<Self, u32>;
@@ -103,6 +104,16 @@ impl TrackedDuplicable = Tracked(Duplicable)
         requires(same_thread_execution())
     {
         await std.task.yield_now();
+
+        if self.number == 9
+        {
+            panic("this part can't be copied");
+        }
+
+        while self.number == 8
+        {
+            await std.task.yield_now();
+        }
 
         return tracked(self.log, self.number);
     }
@@ -348,4 +359,45 @@ async func a_construction_can_wait_for_its_parts()
 
     assert(copy matches .Nested(three = { first = { number = 1, .. }, .. }, last = { number = 4, .. }));
     assert(living(&log) == 8);
+}
+
+/// Copies parts with these numbers and ends the copy, unless something stops it before.
+async func copy_later(pos log: &Log, pos numbers: [u32; 3])
+    requires(same_thread_execution())
+{
+    let original = three(log, numbers);
+
+    _ = await original.duplicate_later();
+}
+
+@test
+async func a_cancelled_construction_destroys_the_parts_it_has()
+    requires(same_thread_execution())
+{
+    let log = empty_log();
+    let copying = copy_later(&log, [1, 2, 8]).start();
+
+    // Two of the three parts have a copy while the last one waits.
+    while living(&log) != 5
+    {
+        await std.task.yield_now();
+    }
+
+    std.testing.assert_cancelled<unit>(await copying.cancel());
+
+    assert(take_ended(&log) == 21_821);
+    assert(living(&log) == 0);
+}
+
+@test
+async func a_panic_while_a_construction_waits_destroys_the_parts_it_has()
+    requires(same_thread_execution())
+{
+    let log = empty_log();
+    let copying = copy_later(&log, [1, 2, 9]).start();
+
+    _ = std.testing.assert_panicked<unit>(await copying.join());
+
+    assert(take_ended(&log) == 21_921);
+    assert(living(&log) == 0);
 }

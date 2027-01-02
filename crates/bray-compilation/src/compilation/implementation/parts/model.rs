@@ -268,6 +268,22 @@ impl Compilation {
         }
     }
 
+    /// Returns the parameters of a marked implementation for the whole type and for a part of it.
+    pub(in crate::compilation) fn whole_and_part(
+        &self,
+        owner: AnySymbolId,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<(TypeId, TypeId)>, FactQueryError> {
+        let parts = match ImplementationSymbolId::try_from_any(owner) {
+            Some(implementation) => self.as_parts_implementation(implementation, cancellation)?,
+            None => None,
+        };
+
+        let values = self.semantic_value_store()?;
+
+        Ok(parts.map(|parts| (parts.whole_type(values, parts.identity), parts.part_type(values))))
+    }
+
     /// Returns what an implementation for types that get its trait from their parts says, or nothing for another one.
     pub(in crate::compilation::implementation) fn as_parts_implementation(
         &self,

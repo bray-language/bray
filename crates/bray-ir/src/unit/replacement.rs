@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{
-    MirBlockId, MirCapacityError, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirPlace, MirStorageId,
-    MirStorageKind, MirStoreKind, MirTerminator, MirTerminatorKind, MirUnitBuilder, MirValue, MirValueId,
+    MirBlockId, MirCapacityError, MirEdge, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirPlace,
+    MirStorageId, MirStorageKind, MirStoreKind, MirTerminator, MirTerminatorKind, MirUnitBuilder, MirValue, MirValueId,
     MirValueOrigin,
 };
 
@@ -24,6 +24,26 @@ impl MirUnitBuilder {
                 *terminal = MirTerminator::new(terminal.source().clone(), kind);
             }
         }
+    }
+
+    /// Moves what a closed block does from a position on to a new block, and lets the block lead there.
+    pub(super) fn divide_block(&mut self, block: MirBlockId, position: usize) -> Result<(), MirCapacityError> {
+        let index = self.block_index(block);
+
+        let (source, kind) = (self.blocks[index].source.clone(), self.blocks[index].kind);
+
+        let next = self.push_block(source.clone(), kind)?;
+        let rest = self.blocks[index].operations.split_off(position);
+        let terminator = self.take_terminator(block);
+
+        self.set_terminator(block, source, MirTerminatorKind::Goto(MirEdge::new(next, [])));
+        self.set_block_operations(next, rest);
+
+        let next = self.block_index(next);
+
+        self.blocks[next].terminator = Some(terminator);
+
+        Ok(())
     }
 
     /// Takes an operation out of a closed block, so that the caller can put other code in its place.

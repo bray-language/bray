@@ -93,6 +93,15 @@ impl Compilation {
             conditions.extend(self.condition_stated_by(constraint)?);
         }
 
+        // A whole value ends its parts, so they can end wherever it can.
+        for owner in symbol_ancestry(symbols, own) {
+            if let Some((whole, part)) = self.whole_and_part(owner, cancellation)?
+                && conditions.contains(&(TypeCondition::Disposable, whole))
+            {
+                conditions.push((TypeCondition::Disposable, part));
+            }
+        }
+
         // Equal types satisfy the same conditions, through any chain of stated equalities.
         let mut next = 0;
 

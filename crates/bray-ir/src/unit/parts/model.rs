@@ -1,17 +1,11 @@
 //! What a loop over the parts of a type runs for.
 
 use bray_symbols::{
-    CallableDefinitionId, GenericSubstitutionId, SemanticValueStore, SemanticValueStoreError, StructFieldSymbolId,
-    TypeData, TypeId, UnionVariantSymbolId,
+    CallableDefinitionId, GenericSubstitutionId, SemanticValueStoreError, StructFieldSymbolId, TypeId,
+    UnionVariantSymbolId,
 };
 
 use crate::{MirCapacityError, MirProjectionKind};
-
-/// Returns the type of a [`PartsBuilder`](crate::MirAggregateKind::PartsBuilder). The type only says that a value for a
-/// part ends with the builder, and not how many of them it has.
-pub fn parts_builder_type(values: &SemanticValueStore, part: TypeId) -> Result<TypeId, SemanticValueStoreError> {
-    values.intern_type(TypeData::Tuple([part].into()))
-}
 
 /// One part of a type.
 #[derive(Clone, Debug)]

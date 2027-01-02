@@ -130,8 +130,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             .and_then(|iteration| view.iterated_part(iteration))
             .unwrap_or_else(|| panic!("a construction from parts goes over parts: {id:?}"));
 
-        let ty = bray_ir::parts_builder_type(self.context.semantic_values(), part)?;
-        let empty = self.push_node(CheckedTemplateOperation::PartsBuilder([].into()), ty);
+        let empty = self.push_node(CheckedTemplateOperation::PartsBuilder([].into()), part);
         let root = self.generator_loop(id, expression, empty, GeneratorTarget::Parts)?;
         let builder = self.current_state(root).expect("a completed construction retains its parts");
 
@@ -245,11 +244,8 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         let builder = self.current_state(root).expect("yield belongs to its construction");
         let ty = self.nodes[usize::try_from(builder.raw()).expect("builder node fits host")].ty();
 
-        let TypeData::Tuple(parts) = self.context.semantic_values().type_data(ty) else {
-            unreachable!("the type of a builder names the type of a part");
-        };
-
-        let value = self.converted(value, parts[0])?;
+        // A builder has the type of a part.
+        let value = self.converted(value, ty)?;
         let value = self.materialize(value);
 
         let added = self.push_node(CheckedTemplateOperation::PartsBuilder([builder, value].into()), ty);

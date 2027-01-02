@@ -136,6 +136,8 @@ Threads can also share a value of a transferable type.
 - `Future<T>` and `Task<T>` are not disposable, because someone has to finish them.
 - A `box` of a trait view is disposable. Forming one requires the type of the stored value to be disposable.
 - Every other type is disposable when everything it ends is. Borrows and raw pointers end nothing.
+- In a [marked implementation](../declarations/directives.md#marked-implementations) that states `disposable<T>()` for the
+  type that it is for, each part of that type is disposable too.
 
 ### Atomic types
 

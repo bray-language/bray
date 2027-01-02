@@ -198,10 +198,13 @@ their values too. It is valid wherever the implementation is, because its code b
 
 Every reachable path from the start of an iteration body to its end, or to a `continue` that targets the iteration, must
 pass exactly one `yield` to the construction. A reachable `break` that targets the iteration is rejected. A path that
-leaves the construction, such as `return`, `try` or a panic, can pass any number of them.
+leaves the construction, such as `return`, `try` or a panic, can pass one or none. A second `yield` is rejected there too,
+because no part is left for its value.
 
 The new value exists when the last iteration is complete. If control leaves the construction earlier, the values that
-were already yielded are destroyed, the last one first.
+were already yielded are destroyed, the last one first. As for other values, a successful exit needs their types to be
+[disposable](../lifecycle/finalization.md). They are when the implementation states `with(disposable<T>())` for its type
+`T`.
 
 A tuple has no construction with a type name. So an implementation with such a construction in any of its members is for
 structs and unions only, and tuples don't get the trait from it.

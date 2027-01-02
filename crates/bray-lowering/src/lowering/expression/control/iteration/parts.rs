@@ -12,7 +12,7 @@ use super::super::super::super::lowerer::{Lowerer, YieldTarget};
 impl Lowerer<'_> {
     /// Lowers the construction of a value from one value for each of its parts.
     ///
-    /// The builder stands for the values so far. Its type only says how they end, because the parts aren't known yet.
+    /// The builder stands for the values so far. It has the type of a part, which says how each of them ends.
     pub(in super::super) fn lower_parts_construction(
         &mut self,
         id: BoundExpressionId,
@@ -35,7 +35,6 @@ impl Lowerer<'_> {
             .unwrap_or_else(|| panic!("a construction from parts goes over parts: {id:?}"));
 
         let integer = self.representation_type(RepresentationRole::ScalarUsize)?;
-        let builder = bray_ir::parts_builder_type(self.input.semantic_values(), part)?;
 
         let mut storage = |ty| {
             self.builder
@@ -43,7 +42,7 @@ impl Lowerer<'_> {
                 .map(|storage| MirPlace::new(storage, [], ty))
         };
 
-        let builder = storage(builder)?;
+        let builder = storage(part)?;
         let yields = storage(integer)?;
         let retained = self.input_temporaries.len();
 

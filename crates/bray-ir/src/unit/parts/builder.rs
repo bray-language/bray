@@ -1,16 +1,19 @@
 //! The value that a unit builds from one value for each of its parts.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Range;
 
+use bray_mir_construction::MirConstructionCapability;
 use hashbrown::HashMap;
 
 use super::copies::Copies;
 use super::identities::Position;
 use super::model::MirPartsError;
+use super::steps::operations;
 use crate::unit::local_id_remap::MirLocalIdMapping;
 use crate::{
     MirAggregate, MirAggregateKind, MirBlockId, MirEdge, MirImmediateValue, MirOperand, MirOperation, MirOperationKind,
-    MirPlace, MirSourceAnchor, MirStorageId, MirStorageKind, MirStoreKind, MirTerminatorKind, MirUnit,
+    MirPlace, MirSourceAnchor, MirStorageId, MirStorageKind, MirStoreKind, MirTerminatorKind, MirUnit, MirUnitBuilder,
 };
 
 /// The storages that hold what a construction has so far, and where the copies keep the values for the parts instead.
@@ -21,7 +24,7 @@ pub(super) struct Builders {
     kept: BTreeMap<(MirStorageId, usize), MirPlace>,
     /// Whether the current round has given its value.
     given: Option<MirPlace>,
-    /// The blocks that end a kept value, and where they lead. Exits share them.
+    /// The blocks that end the value for a part and those before it, by where they lead in the end.
     ending: HashMap<(MirOperationKind, MirBlockId), MirBlockId>,
 }
 
@@ -56,6 +59,49 @@ impl Builders {
         });
 
         Self { storages: storages.collect(), ..Self::default() }
+    }
+
+    /// Returns the unit with what follows the end of a builder in a block of its own, which says nothing about the part
+    /// in most cases. The copies share such a block. There is none when no block has to be divided.
+    pub(super) fn with_separate_ends(
+        &self,
+        capability: MirConstructionCapability,
+        unit: &MirUnit,
+    ) -> Result<Option<MirUnit>, MirPartsError> {
+        let ends = unit.blocks_with_ids().flat_map(|(id, block)| {
+            let goes_on = matches!(
+                block.terminator().kind(),
+                MirTerminatorKind::Goto(edge) if edge.arguments().is_empty()
+            );
+
+            let last = block.operations().len().checked_sub(1).filter(|_| goes_on);
+
+            operations(unit, block)
+                .enumerate()
+                .filter(move |(position, operation)| {
+                    Some(*position) != last && matches!(self.step(operation), Some(BuilderStep::End(_)))
+                })
+                .map(move |(position, _)| (id, position))
+        });
+
+        let ends = ends.collect::<Vec<_>>();
+
+        if ends.is_empty() {
+            return Ok(None);
+        }
+
+        let mut builder = MirUnitBuilder::for_expansion(capability, unit);
+
+        // The last end of a block comes first, so that the positions before it stay the same.
+        for (block, position) in ends.into_iter().rev() {
+            builder.divide_block(block, position + 1)?;
+        }
+
+        if let Some(descriptor) = unit.frame_descriptor() {
+            builder.set_frame_descriptor(descriptor.clone());
+        }
+
+        Ok(Some(builder.finish(unit.entry())))
     }
 
     /// Whether a unit builds no value from its parts.
@@ -97,20 +143,19 @@ fn moved_builder(operand: &MirOperand) -> MirStorageId {
 }
 
 impl Copies<'_> {
-    /// Adds what a step of a construction does at a position, and returns the block that goes on, as
-    /// [`copy_operation`](Self::copy_operation) does.
+    /// Adds what a step of a construction does at a position.
     pub(super) fn copy_builder_step(
         &mut self,
         copy: MirBlockId,
         operation: &MirOperation,
         step: BuilderStep<'_>,
         position: Position,
-        last: Option<&MirTerminatorKind>,
-    ) -> Result<Option<MirBlockId>, MirPartsError> {
+    ) -> Result<(), MirPartsError> {
         let source = operation.source();
 
         match step {
-            BuilderStep::Nothing => {}
+            // The values end where the block does.
+            BuilderStep::Nothing | BuilderStep::End(_) => {}
             BuilderStep::Keep(builder, value) => {
                 let Position::Part(part) = position else {
                     panic!("only a round gives the value for a part, not {position:?}");
@@ -150,10 +195,9 @@ impl Copies<'_> {
 
                 self.push_result(copy, operation, value, ty, position)?;
             }
-            BuilderStep::End(builder) => return self.end_kept(copy, operation, builder, position, last),
         }
 
-        Ok(Some(copy))
+        Ok(())
     }
 
     /// Notes that a round has no value for its part yet.
@@ -215,7 +259,7 @@ impl Copies<'_> {
             return Ok(kept.clone());
         }
 
-        let kept = self.temporary(source, self.flat[part].ty)?;
+        let kept = self.temporary(source, self.flat[part].1.ty)?;
 
         self.builders.kept.insert((builder, part), kept.clone());
 
@@ -228,90 +272,99 @@ impl Copies<'_> {
         Ok(MirPlace::new(storage, [], ty))
     }
 
-    /// Ends the values that a construction has so far, the last one first.
-    fn end_kept(
+    /// Ends the values that a construction has so far, the last one first, and goes on with `following`.
+    pub(super) fn end_kept(
         &mut self,
         copy: MirBlockId,
         operation: &MirOperation,
         builder: MirStorageId,
         position: Position,
-        last: Option<&MirTerminatorKind>,
-    ) -> Result<Option<MirBlockId>, MirPartsError> {
+        following: &MirTerminatorKind,
+    ) -> Result<(), MirPartsError> {
         let source = operation.source();
-        let kind = self.copied_kind(operation, position)?;
-        let block_kind = self.builder.block_kind(copy);
 
-        // Most exits only go on from here, so that they can share what ends the values.
-        let following = match last {
-            Some(MirTerminatorKind::Goto(edge)) if edge.arguments().is_empty() => {
-                Some(self.reach(edge.target(), position)?)
-            }
-            _ => None,
+        let MirTerminatorKind::Goto(following) = following else {
+            panic!("the end of the values for parts has a block of its own, not one that goes on with {following:?}");
         };
 
-        let (target, rest) = match following {
-            Some(target) => (target, None),
-            None => {
-                let rest = self.builder.push_block(source.clone(), block_kind)?;
+        let following = following.target();
+        let cleanup = self.copied_kind(operation, position)?;
 
-                (rest, Some(rest))
-            }
-        };
+        let terminator = match position {
+            Position::Start | Position::Exhausted(None) => goto(following),
+            Position::Part(part) => {
+                let parts = self.case_parts(self.case_of(part)).start..part;
+                let others = self.kept_end(copy, source, &cleanup, builder, parts.clone(), following)?;
+                let all = self.kept_end(copy, source, &cleanup, builder, parts.start..part + 1, following)?;
 
-        let parts = match position {
-            Position::Start | Position::Exhausted(None) => 0..0,
-            Position::Part(part) => self.case_of(part).1.start..part + 1,
-            Position::Exhausted(Some(case)) => self.case_parts(case),
-        };
-
-        let mut entry = target;
-        let mut before = target;
-
-        for part in parts {
-            let place = self.kept(builder, part, source)?;
-
-            let MirOperationKind::Cleanup { phase, collection, .. } = &kind else {
-                panic!("only a cleanup ends the values for parts, not {kind:?}");
-            };
-
-            // Each value has a collection of its own, whose parts are small or shared.
-            let end = MirOperationKind::Cleanup {
-                phase: *phase,
-                place,
-                collection: collection.clone(),
-            };
-
-            before = entry;
-
-            entry = match self.builders.ending.get(&(end.clone(), before)) {
-                Some(ending) => *ending,
-                None => {
-                    let ending = self.builder.push_block(source.clone(), block_kind)?;
-
-                    self.builder.push_operation(ending, source.clone(), end.clone(), None)?;
-
-                    self.builder.set_terminator(ending, source.clone(), goto(before));
-
-                    self.builders.ending.insert((end, before), ending);
-
-                    ending
+                MirTerminatorKind::Branch {
+                    condition: MirOperand::Copy(self.given(source)?),
+                    then_edge: MirEdge::new(all, []),
+                    else_edge: MirEdge::new(others, []),
                 }
-            };
-        }
-
-        let terminator = if matches!(position, Position::Part(_)) {
-            MirTerminatorKind::Branch {
-                condition: MirOperand::Copy(self.given(source)?),
-                then_edge: MirEdge::new(entry, []),
-                else_edge: MirEdge::new(before, []),
             }
-        } else {
-            goto(entry)
+            Position::Exhausted(Some(case)) => {
+                let parts = self.case_parts(case);
+
+                goto(self.kept_end(copy, source, &cleanup, builder, parts, following)?)
+            }
         };
 
         self.builder.set_terminator(copy, source.clone(), terminator);
 
-        Ok(rest)
+        Ok(())
+    }
+
+    /// Returns the block that ends the values for some parts as `cleanup` says and goes on with `following`. Exits that
+    /// go on at the same place share it, and so does the end of more parts.
+    fn kept_end(
+        &mut self,
+        copy: MirBlockId,
+        source: &MirSourceAnchor,
+        cleanup: &MirOperationKind,
+        builder: MirStorageId,
+        parts: Range<usize>,
+        following: MirBlockId,
+    ) -> Result<MirBlockId, MirPartsError> {
+        let MirOperationKind::Cleanup { phase, collection, .. } = cleanup else {
+            panic!("only a cleanup ends the values for parts, not {cleanup:?}");
+        };
+
+        let mut missing = Vec::new();
+        let mut entry = following;
+
+        for part in parts.rev() {
+            // Each value has a collection of its own, whose parts are small or shared.
+            let end = MirOperationKind::Cleanup {
+                phase: *phase,
+                place: self.kept(builder, part, source)?,
+                collection: collection.clone(),
+            };
+
+            let key = (end, following);
+
+            if let Some(ending) = self.builders.ending.get(&key) {
+                entry = *ending;
+
+                break;
+            }
+
+            missing.push(key);
+        }
+
+        let block_kind = self.builder.block_kind(copy);
+
+        for key in missing.into_iter().rev() {
+            let ending = self.builder.push_block(source.clone(), block_kind)?;
+
+            self.builder.push_operation(ending, source.clone(), key.0.clone(), None)?;
+            self.builder.set_terminator(ending, source.clone(), goto(entry));
+            self.builders.ending.insert(key, ending);
+
+            entry = ending;
+        }
+
+        Ok(entry)
     }
 }
 

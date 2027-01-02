@@ -8,5 +8,5 @@ mod semantics;
 mod steps;
 
 pub use copies::repeat_for_parts;
-pub use model::{MirPart, MirParts, MirPartsCase, MirPartsError, parts_builder_type};
+pub use model::{MirPart, MirParts, MirPartsCase, MirPartsError};
 pub(crate) use semantics::PartSemantics;

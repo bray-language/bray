@@ -181,15 +181,14 @@ pub(super) fn validate_operation_type(
                 Some(InterfaceType::Array { element, .. }) if *element == ty),
             Rule::ProjectedValueType,
         ),
-        InterfaceCheckedTemplateOperation::PartsBuilder(operands) => {
-            validate_parts_builder(semantics, template, ty, operands)
-        }
-        InterfaceCheckedTemplateOperation::FromParts { builder } => ensure(
-            node_type(template, *builder)
-                .and_then(|ty| tuple_elements(semantics, ty))
-                .is_some(),
+        // A builder has the type of a part, and so does each value in it.
+        InterfaceCheckedTemplateOperation::PartsBuilder(operands) => ensure(
+            matches!(operands.len(), 0 | 2) && operands.iter().all(|operand| node_type(template, *operand) == Some(ty)),
             Rule::ElementType,
         ),
+        InterfaceCheckedTemplateOperation::FromParts { builder } => {
+            ensure(node_type(template, *builder).is_some(), Rule::ElementType)
+        }
         InterfaceCheckedTemplateOperation::ArrayTransform { subject, element, value } => {
             validate_array_transform(semantics, template, ty, *subject, *element, *value)
         }
@@ -250,29 +249,6 @@ pub(super) fn validate_operation_type(
             Rule::ProjectedValueType,
         ),
     }
-}
-
-/// Checks a builder, which is empty or has one value more than another one.
-fn validate_parts_builder(
-    semantics: &InterfaceSemantics,
-    template: &InterfaceCheckedTemplate,
-    ty: crate::InterfaceTypeId,
-    operands: &[CheckedTemplateNodeId],
-) -> Result<(), InterfaceValidationError> {
-    let Some(parts) = tuple_elements(semantics, ty) else {
-        return Err(broken_template_rule(Rule::TupleTypeShape, Some(Subject::Type(ty.raw()))));
-    };
-
-    ensure(
-        match *operands {
-            [] => true,
-            [builder, value] => {
-                node_type(template, builder) == Some(ty) && node_type(template, value) == parts.first().copied()
-            }
-            _ => false,
-        },
-        Rule::ElementType,
-    )
 }
 
 /// Returns the type that a mutable borrow leads to.

@@ -6,7 +6,7 @@ use std::ops::Range;
 use bray_mir_construction::MirConstructionCapability;
 use bray_symbols::{BorrowKind, CallableDefinitionId, SemanticValueStore, TypeData, TypeId};
 
-use super::builder::Builders;
+use super::builder::{BuilderStep, Builders};
 use super::identities::{CopyIds, Position, replace_operation, replace_terminator};
 use super::model::{MirPart, MirParts, MirPartsCase, MirPartsError};
 use super::semantics::PartSemantics;
@@ -30,13 +30,15 @@ pub fn repeat_for_parts(
     unit: &MirUnit,
     parts: &MirParts,
 ) -> Result<MirUnit, MirPartsError> {
-    let steps = steps(unit, parts.next);
-
-    if steps.is_empty() {
+    if steps(unit, parts.next).is_empty() {
         // A shared unit is cheap to clone.
         return Ok(unit.clone());
     }
 
+    let builders = Builders::find(unit);
+    let split = builders.with_separate_ends(capability, unit)?;
+    let unit = split.as_ref().unwrap_or(unit);
+    let steps = steps(unit, parts.next);
     let cursor = steps.values().next().expect("a unit with loops has a step").cursor.ty();
 
     let borrowed = [BorrowKind::Shared, BorrowKind::Mutable]
@@ -51,8 +53,6 @@ pub fn repeat_for_parts(
 
     probe.finish()?;
 
-    let builders = Builders::find(unit);
-
     // A loop has nothing to do for a case without parts, but there is a value to build for it.
     let cases = parts
         .cases
@@ -60,7 +60,15 @@ pub fn repeat_for_parts(
         .filter(|case| !builders.is_empty() || !case.parts.is_empty())
         .collect::<Vec<_>>();
 
-    let flat = cases.iter().flat_map(|case| &case.parts).collect::<Vec<_>>();
+    let mut flat = Vec::new();
+    let mut case_parts = Vec::with_capacity(cases.len());
+
+    for (index, case) in cases.iter().enumerate() {
+        let start = flat.len();
+
+        flat.extend(case.parts.iter().map(|part| (index, part)));
+        case_parts.push(start..flat.len());
+    }
 
     let mut semantics = BTreeMap::from([(Position::Start, PartSemantics::new(values, None, &kept))]);
 
@@ -70,7 +78,7 @@ pub fn repeat_for_parts(
         semantics.insert(Position::Exhausted(case), PartSemantics::new(values, None, &kept));
     }
 
-    for (index, part) in flat.iter().enumerate() {
+    for (index, (_, part)) in flat.iter().enumerate() {
         semantics.insert(
             Position::Part(index),
             PartSemantics::new(values, Some(part.substitution), &kept),
@@ -82,6 +90,7 @@ pub fn repeat_for_parts(
         values,
         parts,
         cases,
+        case_parts,
         flat,
         builders,
         steps,
@@ -125,8 +134,10 @@ pub(super) struct Copies<'a> {
     pub(super) values: &'a SemanticValueStore,
     pub(super) parts: &'a MirParts,
     pub(super) cases: Vec<&'a MirPartsCase>,
-    /// The parts of all cases.
-    pub(super) flat: Vec<&'a MirPart>,
+    /// The positions of the parts of each case among those of all cases.
+    pub(super) case_parts: Vec<Range<usize>>,
+    /// The parts of all cases, each with the case that it belongs to.
+    pub(super) flat: Vec<(usize, &'a MirPart)>,
     pub(super) builders: Builders,
     pub(super) steps: BTreeMap<MirBlockId, Step>,
     pub(super) changing: Changing,
@@ -244,8 +255,6 @@ impl Copies<'_> {
         let copy = self.blocks[&(block, position)];
         let changes = self.changing.blocks.contains(&block);
 
-        let mut copy = copy;
-
         for (index, operation) in operations(unit, original).enumerate() {
             if changes && self.steps.get(&block).is_some_and(|step| step.position == index) {
                 return self.take_step(block, copy, position);
@@ -256,20 +265,27 @@ impl Copies<'_> {
             }
 
             if changes {
-                let is_last = index + 1 == original.operations().len();
-
-                match self.copy_operation(copy, operation, position, is_last.then(|| original.terminator().kind()))? {
-                    Some(following) => copy = following,
-                    None => return Ok(()),
-                }
+                self.copy_operation(copy, operation, position)?;
             }
         }
-
-        let kind = self.copied_terminator(original, position)?;
 
         // A block that doesn't change can still lead to one that does.
         if !changes {
             self.builder.take_terminator(copy);
+        }
+
+        self.end_copy(copy, original, position)
+    }
+
+    /// Ends the copy of a block with what follows it at a position.
+    fn end_copy(&mut self, copy: MirBlockId, original: &MirBlock, position: Position) -> Result<(), MirPartsError> {
+        let kind = self.copied_terminator(original, position)?;
+        let last = operations(self.unit, original).last();
+
+        if let Some(operation) = last
+            && let Some(BuilderStep::End(builder)) = self.builders.step(operation)
+        {
+            return self.end_kept(copy, operation, builder, position, &kind);
         }
 
         self.builder.set_terminator(copy, original.terminator().source().clone(), kind);
@@ -277,25 +293,21 @@ impl Copies<'_> {
         Ok(())
     }
 
-    /// Adds the copy of an operation to a block and returns the block that goes on after it. There is none when the
-    /// operation took over what follows, which is `last` if nothing else is left in the block.
+    /// Adds the copy of an operation to a block.
     fn copy_operation(
         &mut self,
         copy: MirBlockId,
         operation: &MirOperation,
         position: Position,
-        last: Option<&MirTerminatorKind>,
-    ) -> Result<Option<MirBlockId>, MirPartsError> {
+    ) -> Result<(), MirPartsError> {
         if let Some(step) = self.builders.step(operation) {
-            return self.copy_builder_step(copy, operation, step, position, last);
+            return self.copy_builder_step(copy, operation, step, position);
         }
 
         let kind = self.copied_kind(operation, position)?;
         let ty = result_type(self.unit, operation).map(|ty| self.semantics[&position].ty(ty));
 
-        self.push_result(copy, operation, kind, ty, position)?;
-
-        Ok(Some(copy))
+        self.push_result(copy, operation, kind, ty, position)
     }
 
     /// Returns what an operation does at a position.
@@ -488,9 +500,9 @@ impl Copies<'_> {
         let next = match position {
             Position::Start => return self.choose_case(block, copy, &source),
             Position::Part(index) => {
-                let (case, range) = self.case_of(index);
+                let case = self.case_of(index);
 
-                if index + 1 < range.end {
+                if index + 1 < self.case_parts(case).end {
                     Position::Part(index + 1)
                 } else {
                     self.exhausted(case)
@@ -515,18 +527,15 @@ impl Copies<'_> {
         source: &MirSourceAnchor,
     ) -> Result<(), MirPartsError> {
         let mut current = copy;
-        let mut first = 0;
 
         for (index, case) in self.cases.clone().into_iter().enumerate() {
             let position = if case.parts.is_empty() {
                 self.exhausted(index)
             } else {
-                Position::Part(first)
+                Position::Part(self.case_parts(index).start)
             };
 
             let target = self.part_entry(block, position)?;
-
-            first += case.parts.len();
 
             // A unit that builds a value has all cases, so that no test is left for the last one.
             let is_certain = !self.builders.is_empty() && index + 1 == self.cases.len();
@@ -571,19 +580,15 @@ impl Copies<'_> {
         Ok(())
     }
 
-    /// Returns the case that a part belongs to, and the positions of its parts.
-    pub(super) fn case_of(&self, part: usize) -> (usize, Range<usize>) {
-        (0..self.cases.len())
-            .map(|case| (case, self.case_parts(case)))
-            .find(|(_, range)| range.contains(&part))
-            .expect("a part belongs to a case")
+    /// Returns the case that a part belongs to.
+    pub(super) fn case_of(&self, part: usize) -> usize {
+        self.flat[part].0
     }
 
     /// Returns the positions of the parts of a case among those of all cases.
     pub(super) fn case_parts(&self, case: usize) -> Range<usize> {
-        let start = self.cases[..case].iter().map(|case| case.parts.len()).sum::<usize>();
-
-        start..start + self.cases[case].parts.len()
+        // A range is two numbers.
+        self.case_parts[case].clone()
     }
 
     /// Returns the position after the last part of a case.
@@ -639,7 +644,7 @@ impl Copies<'_> {
         self.entries.insert((block, position), entry);
 
         let value = if let Position::Part(index) = position {
-            let part = self.flat[index];
+            let (_, part) = self.flat[index];
 
             let borrow = self
                 .values
@@ -678,16 +683,12 @@ impl Copies<'_> {
 
         self.results.insert((result, position), value);
 
-        let mut current = entry;
-
         if matches!(position, Position::Part(_)) {
-            self.start_round(current, source)?;
+            self.start_round(entry, source)?;
         }
 
         for operation in operations(unit, original).skip(self.steps[&block].position + 1) {
-            current = self
-                .copy_operation(current, operation, position, None)?
-                .expect("only the last operation takes over what follows");
+            self.copy_operation(entry, operation, position)?;
         }
 
         let mut kind = original.terminator().kind().clone();
@@ -701,13 +702,11 @@ impl Copies<'_> {
             original.source().clone(),
             original.kind(),
             Vec::new(),
-            Vec::new(),
+            original.operations().to_vec(),
             crate::MirTerminator::new(source.clone(), kind),
         );
 
-        let kind = self.copied_terminator(&continuation, position)?;
-
-        self.builder.set_terminator(current, source.clone(), kind);
+        self.end_copy(entry, &continuation, position)?;
 
         Ok(entry)
     }

@@ -918,6 +918,7 @@ fn every_part_gets_one_value() {
     for invalid in [
         "if true {}",
         "yield part.twin(); yield part.twin();",
+        "yield part.twin(); yield part.twin(); return .Error(Problem {});",
         "if true { continue; } yield part.twin();",
         "continue; ",
         "yield part.twin(); break;",
@@ -925,6 +926,103 @@ fn every_part_gets_one_value() {
         assert_goal_state_diagnostic_kind(
             compilation(&source(invalid)).check_diagnostics(),
             DiagnosticKind::CheckingPartValueNotProvable,
+        );
+    }
+}
+
+#[test]
+fn a_construction_can_end_early_where_its_parts_can_end() {
+    let source = |condition: &str| {
+        format!(
+            "
+            module app;
+
+            trait Twin {{ func twin() -> Self?; }}
+
+            @parts
+            impl TwinParts = T(Twin) {condition}
+            {{
+                func twin() -> T? {{ return T {{ each part in parts self {{ yield part.twin()?; }} }}; }}
+            }}
+            "
+        )
+    };
+
+    let compilation = compilation(&source(""));
+    let errors = compilation.check_diagnostics();
+
+    assert_goal_state_diagnostic_kind(errors, DiagnosticKind::CheckingUnresolvedFinalization);
+
+    for error in errors.by_kind(DiagnosticKind::CheckingUnresolvedFinalization) {
+        let ty = format!("{:?}", error.args());
+
+        // The values so far have no type of their own.
+        assert!(!ty.contains("Tuple"), "{ty}");
+    }
+
+    // A value ends its parts, so they can end where it can.
+    assert_eq!(source_errors(&source("with(disposable<T>())")), []);
+    assert_eq!(source_errors(&source("with(T: Copyable)")), []);
+}
+
+#[test]
+fn a_trait_has_one_marked_implementation_that_constructs_a_value() {
+    let construction = "{ return T { each part in parts self { yield part.twin(); } }; }";
+    let other = "{ return T { each part in parts self { let twin = part.twin(); yield twin; } }; }";
+    let plain = "{ for part in parts self { _ = part.twin(); } return self.twin(); }";
+
+    for [first, second] in [
+        [construction, other],
+        [construction, plain],
+        [plain, construction],
+    ] {
+        let source = format!(
+            "
+            module app;
+
+            trait Twin {{ func twin() -> Self; }}
+
+            @parts impl First = T(Twin) {{ func twin() -> T {first} }}
+            @parts impl Second = T(Twin) {{ func twin() -> T {second} }}
+            "
+        );
+
+        assert!(
+            source_errors(&source)
+                .iter()
+                .any(|(kind, _)| *kind == DiagnosticKind::CheckingOverlappingImplementation),
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn a_type_cannot_ask_for_a_trait_that_it_has_for_some_arguments() {
+    let source = |arguments: &str| {
+        format!(
+            "
+            module app;
+
+            trait Turned<X> {{ func turned() -> Self; }}
+
+            impl CopyTurned = T(Turned<{arguments}>) with(T: Copyable) {{ func turned() -> T {{ return self; }} }}
+
+            @parts
+            impl TurnedParts = T(Turned<X>)
+            {{
+                func turned() -> T {{ return T {{ each part in parts self {{ yield part.turned(); }} }}; }}
+            }}
+
+            @parts(Copyable, Turned) struct Empty {{}}
+            "
+        )
+    };
+
+    for arguments in ["u32", "Y"] {
+        assert_eq!(
+            source_errors(&source(arguments)),
+            [(DiagnosticKind::CheckingOverlappingImplementation, "Turned".to_owned())],
+            "{arguments}"
         );
     }
 }

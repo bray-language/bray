@@ -8,13 +8,14 @@ use bray_symbols::{ImplementationSelectionCandidate, NamedTypeSymbolId, TraitSym
 
 use crate::compilation::Compilation;
 use crate::compilation::implementation::ImplementationHeader;
+use crate::compilation::overlap::implementation_headers_overlap;
 use crate::compilation::substitution::open_named_type;
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
     /// Whether two implementations of a trait can only be for the same type where its declaration asks for the trait. One
-    /// that constructs a value is for structs and unions only, so it never is for a tuple. Whether another one for any
-    /// type covers a struct or a union is up to the check of the declaration.
+    /// that constructs a value is for structs and unions only, so it never is for a tuple. Whether an unmarked one for
+    /// any type covers a struct or a union is up to the check of the declaration.
     pub(in crate::compilation::implementation) fn meet_only_at_declarations(
         &self,
         left: &ImplementationHeader,
@@ -25,6 +26,7 @@ impl Compilation {
 
         for (header, other) in [(left, right), (right, left)] {
             if header.is_for_parts()
+                && !other.is_for_parts()
                 && let TypeData::TypeParameter(_) | TypeData::Tuple(_) = values.type_data(other.subject())
                 && let Some(parts) = self.as_parts_implementation(header.implementation(), cancellation)?
                 && !parts.is_for_tuples
@@ -78,12 +80,20 @@ impl Compilation {
         let application = parts.requirement(values, open)?.trait_application();
         let implemented = values.trait_application_data(application).definition();
 
+        let marked = self
+            .participating_implementation_header(parts.symbol, cancellation)?
+            .expect("a marked implementation participates")
+            .with_application(open, application);
+
         for header in &self.compatible_implementation_headers(implemented, open, cancellation)? {
             if header.is_for_parts() || !matches!(values.type_data(header.subject()), TypeData::TypeParameter(_)) {
                 continue;
             }
 
-            let Some(substitution) = self.match_implementation_header(header, open, application, cancellation)? else {
+            let header = self.evaluated_implementation_header(header, cancellation)?;
+
+            // The marked implementation can have more parameters, and only some of their arguments overlap.
+            let Some([substitution, _]) = implementation_headers_overlap(&header, &marked, values)? else {
                 continue;
             };
 
