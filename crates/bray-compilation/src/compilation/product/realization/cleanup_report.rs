@@ -16,6 +16,9 @@ use crate::compilation::checker::CompilationCheckerContext;
 use crate::compilation::{CodegenPreparationError, Compilation};
 use crate::fact::{CancellationToken, FactQueryError};
 
+// The program contains the code that formats the report, so its length would grow with the type of the error. A person
+// reads the report, and these parts are enough to recognize the value.
+
 /// Array elements that a report shows.
 const ELEMENT_LIMIT: u64 = 16;
 

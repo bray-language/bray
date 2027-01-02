@@ -35,7 +35,11 @@ use crate::{
 
 pub(super) const GENERATION_MANIFEST: &str = "manifest.json";
 pub(super) const PUBLISHED_REFERENCE: &str = "published-generation.json";
+
+/// How many names a generation can choose from when different generations have the same short identity. Two are already
+/// very unlikely, so this only ends the search when something else keeps every name taken.
 const LOCATOR_ATTEMPTS: u32 = 256;
+
 pub(super) const MANIFEST_REVISION: u32 = 1;
 
 pub(in crate::publication) struct ManagedGenerationPublication {

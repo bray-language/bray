@@ -11,8 +11,18 @@ use bray_source::{DocumentPosition, LineColumn};
 use crate::TestErrorTypeIdentity;
 
 pub(super) const PROTOCOL_VERSION: u32 = 1;
+
+// A test decides how much its host reports, and a broken host can name any length, so without these bounds one test
+// could fill the memory of the runner. A catalog has no bound in bytes, because only the number of tests decides its
+// length.
+
+/// The longest message between the runner and a test host. The output that a host keeps has lower limits by default.
 pub(super) const MAX_FRAME_BYTES: usize = 16 * 1024 * 1024;
+
+/// The most tests of a product, and the most further failures of one test.
 pub(super) const MAX_COLLECTION_ITEMS: usize = 1_000_000;
+
+/// The longest name, path or failure message. A test host cuts a longer failure message.
 pub(super) const MAX_STRING_BYTES: usize = 1024 * 1024;
 
 /// Returns the wire revision shared by test catalogs and runner messages.
@@ -90,17 +100,8 @@ impl Encoder {
         self.bounded_length(Limit::Items(field), value, MAX_COLLECTION_ITEMS)
     }
 
-    pub(super) fn finish(self) -> Result<Vec<u8>, TestProtocolError> {
-        if self.bytes.len() > MAX_FRAME_BYTES {
-            return Err(TestProtocolError::limit(
-                Context::Record,
-                Limit::RecordBytes,
-                self.bytes.len(),
-                MAX_FRAME_BYTES,
-            ));
-        }
-
-        Ok(self.bytes)
+    pub(super) fn finish(self) -> Vec<u8> {
+        self.bytes
     }
 
     fn bounded_length(&mut self, limit: Limit, value: usize, maximum: usize) -> Result<(), TestProtocolError> {
@@ -123,15 +124,6 @@ pub(super) struct Decoder<'bytes> {
 
 impl<'bytes> Decoder<'bytes> {
     pub(super) fn new(bytes: &'bytes [u8], magic: &[u8; 8]) -> Result<Self, TestProtocolError> {
-        if bytes.len() > MAX_FRAME_BYTES {
-            return Err(TestProtocolError::limit(
-                Context::Record,
-                Limit::RecordBytes,
-                bytes.len(),
-                MAX_FRAME_BYTES,
-            ));
-        }
-
         let mut decoder = Self { bytes, position: 0, context: Context::Record };
         let actual: [u8; 8] = decoder.array(Field::Magic, Part::Value)?;
 
@@ -318,7 +310,9 @@ pub(super) fn decode_source(decoder: &mut Decoder<'_>) -> Result<DocumentPositio
 }
 
 pub(super) fn write_frame(writer: &mut impl Write, payload: &[u8]) -> Result<(), TestProtocolError> {
-    let length = u32::try_from(payload.len()).expect("Encoder::finish bounds every payload by the frame limit");
+    check_frame_length(payload.len())?;
+
+    let length = u32::try_from(payload.len()).expect("the longest frame fits a 32-bit length");
 
     writer
         .write_all(&length.to_le_bytes())
@@ -335,6 +329,18 @@ pub(super) fn read_frame(reader: &mut impl Read) -> Result<Vec<u8>, TestProtocol
 
     let length = usize::try_from(u32::from_le_bytes(length)).expect("supported hosts address 32-bit lengths");
 
+    check_frame_length(length)?;
+
+    let mut payload = vec![0; length];
+
+    reader
+        .read_exact(&mut payload)
+        .map_err(|error| TestProtocolError::Io(error.kind()))?;
+
+    Ok(payload)
+}
+
+fn check_frame_length(length: usize) -> Result<(), TestProtocolError> {
     if length > MAX_FRAME_BYTES {
         return Err(TestProtocolError::limit(
             Context::Record,
@@ -344,13 +350,7 @@ pub(super) fn read_frame(reader: &mut impl Read) -> Result<Vec<u8>, TestProtocol
         ));
     }
 
-    let mut payload = vec![0; length];
-
-    reader
-        .read_exact(&mut payload)
-        .map_err(|error| TestProtocolError::Io(error.kind()))?;
-
-    Ok(payload)
+    Ok(())
 }
 
 #[cfg(test)]

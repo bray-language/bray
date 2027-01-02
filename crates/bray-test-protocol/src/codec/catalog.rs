@@ -62,7 +62,7 @@ pub fn encode_test_catalog(catalog: &TestCatalog) -> Result<(Vec<u8>, TestCatalo
         encode_entry(&mut encoder, entry, index)?;
     }
 
-    let bytes = encoder.finish()?;
+    let bytes = encoder.finish();
     let mut digest = StableDigestHasher::new();
 
     digest.write(&bytes);
@@ -235,7 +235,7 @@ mod tests {
     fn catalogs_round_trip_with_a_stable_digest() {
         let product = product();
 
-        let catalog = TestCatalog::try_new(product.clone(), [entry(product)])
+        let catalog = TestCatalog::try_new(product.clone(), [entry(product, "runs", "tests/2.bray")])
             .unwrap_or_else(|error| panic!("test catalog must be valid: {error:?}"));
 
         let (bytes, digest) =
@@ -248,15 +248,29 @@ mod tests {
         assert_eq!(decoded_digest, digest);
     }
 
-    fn entry(product: ProductIdentity) -> TestEntryMetadata {
+    #[test]
+    fn catalogs_can_be_longer_than_a_message_of_a_test_host() {
+        let product = product();
+        let path = "p".repeat(1024 * 1024);
+
+        let entries = (0..17).map(|index| entry(product.clone(), &format!("runs_{index}"), &path));
+        let catalog = TestCatalog::try_new(product.clone(), entries).expect("the catalog must be valid");
+
+        let (bytes, _) = super::encode_test_catalog(&catalog).expect("the catalog must encode");
+
+        assert!(bytes.len() > 16 * 1024 * 1024);
+        assert_eq!(super::decode_test_catalog(&bytes).expect("the catalog must decode").0, catalog);
+    }
+
+    fn entry(product: ProductIdentity, name: &str, path: &str) -> TestEntryMetadata {
         let module =
             ModulePathKey::try_new(["example", "tests"]).unwrap_or_else(|_| panic!("test module path must be valid"));
 
-        let name = SymbolName::try_new("runs").unwrap_or_else(|| panic!("test function name must be valid"));
+        let name = SymbolName::try_new(name).unwrap_or_else(|| panic!("test function name must be valid"));
 
         let identity = TestIdentity::new(product, TestDeclarationPath::new(module, name));
 
-        let source = DocumentPosition::try_new("tests/2.bray", 3, 9).expect("the position must be valid");
+        let source = DocumentPosition::try_new(path, 3, 9).expect("the position must be valid");
 
         TestEntryMetadata::new(
             identity,
@@ -269,7 +283,7 @@ mod tests {
     }
     #[test]
     fn decoded_catalog_preserves_the_exact_duplicate_identity_cause() {
-        let entry = entry(product());
+        let entry = entry(product(), "runs", "tests/2.bray");
         let mut encoder = super::Encoder::new(super::CATALOG_MAGIC);
 
         super::encode_product(&mut encoder, entry.identity().product()).expect("product encoding");
@@ -278,7 +292,7 @@ mod tests {
         super::encode_entry(&mut encoder, &entry, 1).expect("duplicate entry");
 
         assert_eq!(
-            super::decode_test_catalog(&encoder.finish().expect("catalog encoding")),
+            super::decode_test_catalog(&encoder.finish()),
             Err(crate::TestCatalogDecodeError::Entries(
                 crate::TestCatalogBuildError::DuplicateIdentity(entry.identity().clone())
             ))
@@ -287,7 +301,7 @@ mod tests {
 
     #[test]
     fn decoded_catalog_preserves_result_metadata_failure_identity() {
-        let valid = entry(product());
+        let valid = entry(product(), "runs", "tests/2.bray");
 
         let entry = TestEntryMetadata::new(
             valid.identity().clone(),
@@ -305,7 +319,7 @@ mod tests {
         super::encode_entry(&mut encoder, &entry, 0).expect("inconsistent entry encoding");
 
         assert_eq!(
-            super::decode_test_catalog(&encoder.finish().expect("catalog encoding")),
+            super::decode_test_catalog(&encoder.finish()),
             Err(crate::TestCatalogDecodeError::Entries(
                 crate::TestCatalogBuildError::InvalidResultMetadata(entry.identity().clone())
             ))
@@ -368,7 +382,7 @@ mod tests {
             encoder.u8(0);
         }
 
-        encoder.finish().expect("raw catalog")
+        encoder.finish()
     }
 
     fn malformed(context: Context, cause: Cause) -> Result<(), crate::TestCatalogDecodeError> {
@@ -531,7 +545,7 @@ mod tests {
         encoder.u32(1_000_001);
 
         assert_eq!(
-            super::decode_test_catalog(&encoder.finish().expect("raw catalog")).map(|_| ()),
+            super::decode_test_catalog(&encoder.finish()).map(|_| ()),
             Err(crate::TestCatalogDecodeError::Protocol(
                 super::TestProtocolError::ResourceLimit(bray_diagnostics::DiagnosticTestProtocolLimitExceeded {
                     context: Context::Record,

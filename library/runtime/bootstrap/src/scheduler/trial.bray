@@ -9,6 +9,8 @@ const ENOUGH_TURNS: u64 = 64;
 // Workers that wait this often during a look slow each other down, unless they still finish more turns.
 const OFTEN: u64 = 32;
 
+// How many looks of the watcher pass before the next trial. Every trial without success doubles the pause. The longest
+// one is short enough to notice when the work of the program changes.
 const FIRST_PAUSE: u32 = 16;
 
 const LONGEST_PAUSE: u32 = 256;

@@ -53,17 +53,8 @@ impl DiagnosticProfileComparisonProblemJson {
 #[serde(tag = "reason", rename_all = "snake_case")]
 pub(in crate::output::diagnostic::json) enum DiagnosticTestBatchProblemJson {
     NoPlans,
-    TooManyPlans {
-        count: u64,
-        maximum: u64,
-    },
     EmptyIdentity {
         plan: u64,
-    },
-    IdentityTooLong {
-        plan: u64,
-        length: u64,
-        maximum: u64,
     },
     IdentityCharacter {
         plan: u64,
@@ -72,28 +63,13 @@ pub(in crate::output::diagnostic::json) enum DiagnosticTestBatchProblemJson {
     NoWorkers {
         plan: u64,
     },
-    TooManyFilters {
-        plan: u64,
-        count: u64,
-        maximum: u64,
-    },
     EmptyFilter {
         plan: u64,
         filter: u64,
     },
-    FilterTooLong {
-        plan: u64,
-        filter: u64,
-        length: u64,
-        maximum: u64,
-    },
     DuplicateIdentity {
         plan: u64,
         first: u64,
-    },
-    TextTooLong {
-        length: u64,
-        maximum: u64,
     },
 }
 
@@ -103,18 +79,11 @@ impl From<bray_diagnostics::DiagnosticTestBatchProblem> for DiagnosticTestBatchP
 
         match problem {
             Problem::NoPlans => Self::NoPlans,
-            Problem::TooManyPlans { count, maximum } => Self::TooManyPlans { count, maximum },
             Problem::EmptyIdentity { plan } => Self::EmptyIdentity { plan },
-            Problem::IdentityTooLong { plan, length, maximum } => Self::IdentityTooLong { plan, length, maximum },
             Problem::IdentityCharacter { plan, offset } => Self::IdentityCharacter { plan, offset },
             Problem::NoWorkers { plan } => Self::NoWorkers { plan },
-            Problem::TooManyFilters { plan, count, maximum } => Self::TooManyFilters { plan, count, maximum },
             Problem::EmptyFilter { plan, filter } => Self::EmptyFilter { plan, filter },
-            Problem::FilterTooLong { plan, filter, length, maximum } => {
-                Self::FilterTooLong { plan, filter, length, maximum }
-            }
             Problem::DuplicateIdentity { plan, first } => Self::DuplicateIdentity { plan, first },
-            Problem::TextTooLong { length, maximum } => Self::TextTooLong { length, maximum },
         }
     }
 }

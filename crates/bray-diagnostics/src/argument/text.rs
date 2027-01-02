@@ -4,7 +4,8 @@ use std::fmt::{self, Display, Formatter};
 use bray_source::{SourceSnapshot, TextRange};
 use bray_syntax::SyntaxKind;
 
-/// Maximum number of characters in a source snippet, including the omission marker.
+/// Maximum number of characters in a source snippet, including the omission marker. A message quotes it inside a
+/// sentence, and the source frame below shows the whole code.
 const SNIPPET_CHARACTERS: usize = 80;
 
 /// Marks text that a bounded snippet leaves out.

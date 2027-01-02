@@ -289,6 +289,7 @@ fn bray_spelling(name: &str) -> Option<DiagnosticName> {
 /// other. The names can differ in case and `_`, by few letters, by letters at the end, such as `len` and `length`, or by
 /// words at the start, such as `Map` and `HashMap`.
 fn difference(name: &str, declared: &str) -> Option<(bool, usize)> {
+    /// Too many unrelated names start with the same one or two letters.
     const SHORTEST_START: usize = 3;
 
     if name == declared {

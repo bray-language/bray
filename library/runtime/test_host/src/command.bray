@@ -4,6 +4,8 @@ using internal bray.runtime.test_host.reader;
 using core.bytes;
 using std.collection;
 
+// The runner has the same limits and explains them.
+
 /// The longest message in either direction.
 internal const FRAME_LIMIT: usize = 16777216;
 

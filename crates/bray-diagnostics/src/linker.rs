@@ -85,6 +85,7 @@ pub struct DiagnosticExternalToolStreamCapture {
 }
 
 impl DiagnosticExternalToolStreamCapture {
+    /// A linker can name every missing symbol of a program. The start and the end of its output show the cause.
     const MAX_CAPTURED_BYTES: usize = 16 * 1024;
 
     /// Captures deterministic bounded output and records every omitted or lossy byte property.

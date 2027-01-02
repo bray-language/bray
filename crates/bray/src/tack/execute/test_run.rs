@@ -1,4 +1,3 @@
-use std::io::Read;
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -6,9 +5,7 @@ use bray_diagnostics::{
     DiagnosticBag, DiagnosticDocumentParseKind, DiagnosticIoErrorKind, DiagnosticProjectCommandFailure,
     DiagnosticProjectOperation, DiagnosticProjectSelectionProblem, DiagnosticTestBatchProblem,
 };
-use bray_test_protocol::{
-    MAXIMUM_TEST_BATCH_REQUEST_BYTES, TestBatchPlanError, TestBatchRequest, TestBatchRequestError,
-};
+use bray_test_protocol::{TestBatchPlanError, TestBatchRequest, TestBatchRequestError};
 use bray_tooling::CommandLineText;
 
 use crate::tack::compiler::ProjectCompiler;
@@ -231,7 +228,13 @@ fn test_host_from_generation(
 }
 
 fn load_test_batch_request(path: &Path) -> Result<TestBatchRequest, DiagnosticBag> {
-    let bytes = read_test_batch_request(path)?;
+    let bytes = std::fs::read(path).map_err(|error| {
+        operation_diagnostics(DiagnosticProjectCommandFailure::Io {
+            operation: DiagnosticProjectOperation::TestBatchRequest,
+            path: path.to_path_buf(),
+            error: DiagnosticIoErrorKind::from(error.kind()),
+        })
+    })?;
 
     let request = serde_json::from_slice::<TestBatchRequest>(&bytes).map_err(|error| {
         let problem = DiagnosticDocumentParseKind::from(error.classify());
@@ -249,36 +252,6 @@ fn load_test_batch_request(path: &Path) -> Result<TestBatchRequest, DiagnosticBa
     Ok(request)
 }
 
-fn read_test_batch_request(path: &Path) -> Result<Vec<u8>, DiagnosticBag> {
-    let file = std::fs::File::open(path).map_err(|error| {
-        operation_diagnostics(DiagnosticProjectCommandFailure::Io {
-            operation: DiagnosticProjectOperation::TestBatchRequest,
-            path: path.to_path_buf(),
-            error: DiagnosticIoErrorKind::from(error.kind()),
-        })
-    })?;
-
-    let limit = u64::try_from(MAXIMUM_TEST_BATCH_REQUEST_BYTES)
-        .map_err(|_| test_batch_document_diagnostics(path, DiagnosticDocumentParseKind::Schema))?
-        .saturating_add(1);
-
-    let mut bytes = Vec::with_capacity(MAXIMUM_TEST_BATCH_REQUEST_BYTES.saturating_add(1));
-
-    file.take(limit).read_to_end(&mut bytes).map_err(|error| {
-        operation_diagnostics(DiagnosticProjectCommandFailure::Io {
-            operation: DiagnosticProjectOperation::TestBatchRequest,
-            path: path.to_path_buf(),
-            error: DiagnosticIoErrorKind::from(error.kind()),
-        })
-    })?;
-
-    if bytes.len() > MAXIMUM_TEST_BATCH_REQUEST_BYTES {
-        return Err(test_batch_document_diagnostics(path, DiagnosticDocumentParseKind::Schema));
-    }
-
-    Ok(bytes)
-}
-
 fn test_batch_problem(error: TestBatchRequestError) -> DiagnosticTestBatchProblem {
     use DiagnosticTestBatchProblem as Problem;
 
@@ -286,42 +259,20 @@ fn test_batch_problem(error: TestBatchRequestError) -> DiagnosticTestBatchProble
 
     match error {
         TestBatchRequestError::NoPlans => Problem::NoPlans,
-        TestBatchRequestError::TooManyPlans { count: plans, maximum } => {
-            Problem::TooManyPlans { count: count(plans), maximum: count(maximum) }
-        }
         TestBatchRequestError::Plan { index, error } => {
             let plan = count(index);
 
             match error {
                 TestBatchPlanError::EmptyIdentity => Problem::EmptyIdentity { plan },
-                TestBatchPlanError::IdentityTooLong { length, maximum } => Problem::IdentityTooLong {
-                    plan,
-                    length: count(length),
-                    maximum: count(maximum),
-                },
                 TestBatchPlanError::IdentityCharacter { offset } => {
                     Problem::IdentityCharacter { plan, offset: count(offset) }
                 }
                 TestBatchPlanError::NoWorkers => Problem::NoWorkers { plan },
-                TestBatchPlanError::TooManyFilters { count: filters, maximum } => Problem::TooManyFilters {
-                    plan,
-                    count: count(filters),
-                    maximum: count(maximum),
-                },
                 TestBatchPlanError::EmptyFilter { filter } => Problem::EmptyFilter { plan, filter: count(filter) },
-                TestBatchPlanError::FilterTooLong { filter, length, maximum } => Problem::FilterTooLong {
-                    plan,
-                    filter: count(filter),
-                    length: count(length),
-                    maximum: count(maximum),
-                },
             }
         }
         TestBatchRequestError::DuplicateIdentity { index, first } => {
             Problem::DuplicateIdentity { plan: count(index), first: count(first) }
-        }
-        TestBatchRequestError::TextTooLong { length, maximum } => {
-            Problem::TextTooLong { length: count(length), maximum: count(maximum) }
         }
     }
 }
@@ -345,42 +296,18 @@ mod tests {
     use super::load_test_batch_request;
 
     #[test]
-    fn test_batch_request_files_are_bounded_before_deserialization() {
+    fn decoded_test_batch_requests_name_the_broken_rule() {
         let directory = bray_testing::temporary_directory();
         let path = directory.path().join("batch.json");
 
-        let file = std::fs::File::create(&path)
-            .unwrap_or_else(|error| panic!("test batch request must be created: {error:?}"));
-
-        file.set_len(
-            u64::try_from(bray_test_protocol::MAXIMUM_TEST_BATCH_REQUEST_BYTES + 1)
-                .unwrap_or_else(|error| panic!("test request size must fit u64: {error:?}")),
-        )
-        .unwrap_or_else(|error| panic!("test batch request size must be set: {error:?}"));
-
-        let diagnostics = load_test_batch_request(&path).expect_err("oversized test batch request must be rejected");
-
-        assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::ProjectCommandFailed);
-    }
-
-    #[test]
-    fn decoded_test_batch_requests_retain_protocol_limits() {
-        let directory = bray_testing::temporary_directory();
-        let path = directory.path().join("batch.json");
-
-        let identity = "a".repeat(bray_test_protocol::MAXIMUM_TEST_BATCH_PLAN_IDENTITY_BYTES + 1);
-
-        let document = format!(
-            "{{\"plans\":[{{\"identity\":\"{identity}\",\"filters\":[],\"maximum_concurrency\":1,\"timeout_milliseconds\":null}}]}}"
-        );
+        let document =
+            r#"{"plans":[{"identity":"two words","filters":[],"maximum_concurrency":1,"timeout_milliseconds":null}]}"#;
 
         std::fs::write(&path, document).unwrap_or_else(|error| panic!("test batch request must be written: {error:?}"));
 
-        let diagnostics = load_test_batch_request(&path).expect_err("decoded oversized plan identity must be rejected");
+        let diagnostics = load_test_batch_request(&path).expect_err("an identity with a space must be rejected");
 
         assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::ProjectCommandFailed);
-
-        let maximum = bray_test_protocol::MAXIMUM_TEST_BATCH_PLAN_IDENTITY_BYTES as u64;
 
         assert!(
             bray_testing::single_diagnostic(&diagnostics)
@@ -388,7 +315,7 @@ mod tests {
                 .contains(&DiagnosticArg::project_command_failure(
                     DiagnosticProjectCommandFailure::TestBatchRequest {
                         path,
-                        problem: DiagnosticTestBatchProblem::IdentityTooLong { plan: 0, length: maximum + 1, maximum },
+                        problem: DiagnosticTestBatchProblem::IdentityCharacter { plan: 0, offset: 3 },
                     }
                 )),
             "{diagnostics:?}"

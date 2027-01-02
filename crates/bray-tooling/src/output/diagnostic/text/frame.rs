@@ -8,6 +8,9 @@ use bray_source::{LineColumn, SourceLocation, SourceOrigin, SourceSnapshot};
 use crate::output::{color_frame_text, color_note_heading, color_severity_label, path_to_output_string};
 
 use super::super::source_map::ResolvedSourceSpan;
+
+// A frame shows where a problem is and has to fit a terminal. The position above it names the whole range.
+
 const SOURCE_FRAME_MAX_COLUMNS: usize = 88;
 const SOURCE_FRAME_MAX_LINES: u32 = 6;
 const SOURCE_FRAME_OMISSION: &str = "...";

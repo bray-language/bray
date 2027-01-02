@@ -12,6 +12,10 @@ use bray_symbols::{BorrowKind, CallablePhaseBehaviors, TypeId};
 use crate::lifecycle_call::lower_lifecycle_call;
 
 /// How many elements of an array end by calls of their own. The calls for a longer array name no element.
+///
+/// A program can have arrays of millions of elements, and every call takes memory and time to check. The loop for a
+/// longer array does the same work, but what the code knows about single elements can't prove the requirements of its
+/// calls.
 const NAMED_ELEMENTS: u64 = 64;
 
 /// What the ends of values run that their callers have to prove something for, or learn something from. Types whose ends

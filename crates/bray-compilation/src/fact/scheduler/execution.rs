@@ -7,6 +7,7 @@ use super::super::{
 };
 use crate::profile::{ProfileSession, ProfileWorkerActivity};
 
+/// How many requests of an editor run in a row while other work waits. Without this, constant typing could stop it.
 const MAX_INTERACTIVE_STREAK: usize = 8;
 
 #[derive(Debug)]

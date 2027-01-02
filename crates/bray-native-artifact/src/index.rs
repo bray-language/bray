@@ -327,6 +327,7 @@ impl ValidatedNativeArtifact {
     /// Authenticates demanded payloads concurrently. Later `payload` calls reuse
     /// each result, so callers can still report failures in their own order.
     pub fn authenticate(&self, identities: &[NativeContentDigest]) {
+        /// Hashing fewer payloads takes less time than starting threads for them.
         const PARALLEL_THRESHOLD: usize = 16;
 
         let workers = std::thread::available_parallelism().map_or(1, usize::from).min(12);

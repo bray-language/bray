@@ -16,6 +16,7 @@ const COPY_RECORD: u8 = 2;
 
 const CONTROLLED_DURATION_RECORD: u8 = 3;
 
+// Every allocation adds a record, so a program that runs for long would fill the disk.
 const MAX_RECORDS: u64 = 1000000;
 
 const INITIALIZING: u32 = 1;

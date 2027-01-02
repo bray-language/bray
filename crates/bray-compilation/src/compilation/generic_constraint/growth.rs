@@ -17,6 +17,9 @@ use crate::compilation::diagnostics::{labeled_source_diagnostic, symbol_diagnost
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
 /// How often a search may need the same implementation without reaching a smaller type.
+///
+/// Without a limit, a search that changes only constants could go on until the memory is full. An
+/// implementation that needs itself normally does so for a smaller type, and that step starts the count again.
 const ENDLESS_REPETITIONS: usize = 256;
 
 impl Compilation {

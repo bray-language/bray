@@ -318,25 +318,14 @@ pub enum DiagnosticProfileDescriptorKind {
     Metric,
 }
 
-/// The exact protocol limit that a test batch request document violates. Plan and filter positions count from 0.
+/// The exact rule that a test batch request document violates. Plan and filter positions count from 0.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticTestBatchProblem {
     /// The batch has no plans.
     NoPlans,
-    /// The batch has more plans than the protocol allows.
-    TooManyPlans {
-        count: u64,
-        maximum: u64,
-    },
     /// A plan identity is empty.
     EmptyIdentity {
         plan: u64,
-    },
-    /// A plan identity is longer than the protocol allows.
-    IdentityTooLong {
-        plan: u64,
-        length: u64,
-        maximum: u64,
     },
     /// A plan identity has a byte other than a lowercase ASCII letter, digit, or `-`.
     IdentityCharacter {
@@ -347,33 +336,15 @@ pub enum DiagnosticTestBatchProblem {
     NoWorkers {
         plan: u64,
     },
-    /// A plan has more selection filters than the protocol allows.
-    TooManyFilters {
-        plan: u64,
-        count: u64,
-        maximum: u64,
-    },
     /// A selection filter is empty.
     EmptyFilter {
         plan: u64,
         filter: u64,
     },
-    /// A selection filter is longer than the protocol allows.
-    FilterTooLong {
-        plan: u64,
-        filter: u64,
-        length: u64,
-        maximum: u64,
-    },
     /// A plan repeats the identity of an earlier plan.
     DuplicateIdentity {
         plan: u64,
         first: u64,
-    },
-    /// The identities and filters of all plans together are longer than the protocol allows.
-    TextTooLong {
-        length: u64,
-        maximum: u64,
     },
 }
 

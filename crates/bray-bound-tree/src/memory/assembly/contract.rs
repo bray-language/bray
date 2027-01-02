@@ -4,7 +4,10 @@ use super::operand::{
     InlineAssemblyConstraint, InlineAssemblyConstraintError, InlineAssemblyOperand, InlineAssemblyOperandKind,
 };
 
-/// Maximum descriptor count retained in the compact checked operation contract.
+/// The most operands of one inline assembly operation.
+///
+/// Each operand needs its own register, address or constant. No target has more than 32 general registers, and GCC
+/// allows 30 operands. A fixed number keeps the contract of an operation a plain value.
 pub const MAX_INLINE_ASSEMBLY_OPERANDS: usize = 32;
 
 const BASE_INLINE_ASSEMBLY_CONSTANTS: usize = 5;

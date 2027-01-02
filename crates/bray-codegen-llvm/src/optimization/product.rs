@@ -16,6 +16,7 @@ use crate::translation::llvm;
 const CHECKED_PRODUCTS: [&str; 2] = ["llvm.umul.with.overflow", "llvm.smul.with.overflow"];
 
 /// How many blocks the multiplication can be behind its check. The next block has it, unless the check has two parts.
+/// The program multiplies twice where this misses one.
 const DISTANCE: usize = 3;
 
 /// Removes the multiplication behind each check that already multiplied the same values.

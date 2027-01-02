@@ -9,6 +9,8 @@ use serde::Serialize;
 
 use crate::inspection::InspectionSymbolIdentity;
 
+/// The deepest type that an inspection shows. The formatter calls itself for every level, so the stack sets a limit,
+/// and nobody can read a deeper type.
 pub(super) const MAXIMUM_TYPE_DEPTH: usize = 256;
 
 /// Formats one canonical semantic type as Bray source-like text.

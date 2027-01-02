@@ -13,6 +13,7 @@ internal const SMALLEST_BLOCK: usize = 64;
 
 internal const STEPS: usize = 4;
 
+// The largest class has blocks of 56 TiB, which no thread can have as its frame.
 internal const CLASS_COUNT: usize = 160;
 
 // Returns the class of the blocks that a frame uses. Each block is aligned to a quarter of its size or more, so a frame
