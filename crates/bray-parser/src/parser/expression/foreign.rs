@@ -1,10 +1,13 @@
 use bray_diagnostics::DiagnosticNoteKind;
 use bray_source::TextRange;
-use bray_syntax::{ExpressionSyntax, PrimaryExpressionSyntax, SyntaxKind, SyntaxToken};
+use bray_syntax::{ExpressionSyntax, PrimaryExpressionSyntax, SyntaxKind, SyntaxToken, UnitExpressionSyntax};
 
 use crate::parser::state::Parser;
 
 use super::grammar::at_primary_hard_boundary;
+
+/// What Rust calls its ways to print.
+const PRINTING_MACROS: [&str; 5] = ["dbg", "eprint", "eprintln", "print", "println"];
 
 /// What another language writes after an operand.
 #[derive(Clone, Copy)]
@@ -54,6 +57,16 @@ impl Parser {
         let next = self.lookahead(1);
 
         let suffix = match token.kind() {
+            SyntaxKind::BangToken
+                if next.kind() == SyntaxKind::OpenParenToken
+                    && expression.tokens().all(|token| PRINTING_MACROS.contains(&token.text())) =>
+            {
+                (
+                    ForeignSuffix::Whole,
+                    expression.range().cover(token.range()),
+                    DiagnosticNoteKind::PrintWithFunction,
+                )
+            }
             SyntaxKind::BangToken if next.kind() == SyntaxKind::OpenParenToken => (
                 ForeignSuffix::Ignored(1),
                 token.range(),
@@ -131,6 +144,33 @@ impl Parser {
         }
     }
 
+    /// Parses `()` as a value, or skips a function such as `() => stop()`.
+    pub(super) fn parse_foreign_parentheses(
+        &mut self,
+        at_boundary: &mut dyn FnMut(&mut Parser) -> bool,
+    ) -> PrimaryExpressionSyntax {
+        let start = self.peek().full_range().start();
+
+        if !self.at_foreign_unit() {
+            let range = self.peek().range().cover(self.lookahead(3).range());
+
+            self.report_foreign_form(range, DiagnosticNoteKind::WriteLambda);
+
+            return self.skipped_primary(Vec::new(), at_boundary);
+        }
+
+        let (skipped, keyword) = self.take_foreign_unit(SyntaxKind::UnitKeyword);
+
+        let mut unit = UnitExpressionSyntax::builder(self.syntax_source(), keyword.full_range().start());
+        let mut primary = PrimaryExpressionSyntax::builder(self.syntax_source(), start);
+
+        unit.push_unit_keyword(keyword);
+        primary.push_skipped_tokens(skipped);
+        primary.push_unit_expression(unit.build());
+
+        primary.build()
+    }
+
     /// Skips a function such as `|a, b| a + b`.
     pub(super) fn parse_foreign_lambda(
         &mut self,
@@ -170,7 +210,7 @@ impl Parser {
     }
 
     /// Returns an expression that skips these tokens and the rest of the expression.
-    fn skipped_primary(
+    pub(super) fn skipped_primary(
         &mut self,
         mut skipped: Vec<SyntaxToken>,
         at_boundary: &mut dyn FnMut(&mut Parser) -> bool,

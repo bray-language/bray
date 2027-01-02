@@ -388,6 +388,12 @@ define_diagnostic_categories! {
     WriteElseIf,
     /// Add or subtract one with an assignment, because there is no operator for it.
     WriteStepByOne,
+    /// A function prints, not a macro.
+    PrintWithFunction,
+    /// The value behind a borrow is written after it.
+    ReachBorrowedValue,
+    /// A present value of a nullable type stands alone.
+    WriteValueWithoutSome,
     /// A range ends before its second value.
     WriteRangeBeforeEnd,
     /// A conditional chooses between two values.

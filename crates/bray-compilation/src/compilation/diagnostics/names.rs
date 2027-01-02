@@ -140,6 +140,10 @@ impl Compilation {
             }
         }
 
+        if !is_member && name.as_str() == "Some" {
+            return Ok(Some(DiagnosticNote::new(DiagnosticNoteKind::WriteValueWithoutSome)));
+        }
+
         if !is_member && let Some(spelling) = bray_spelling(name.as_str()) {
             return Ok(Some(
                 DiagnosticNote::new(DiagnosticNoteKind::BraySpelling)

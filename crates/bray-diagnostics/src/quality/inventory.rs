@@ -606,6 +606,8 @@ impl DiagnosticKind {
                         DiagnosticNoteKind::WriteNameBeforeType,
                         DiagnosticNoteKind::UseSelfWithoutParameter,
                         DiagnosticNoteKind::CallWithoutExclamationMark,
+                        DiagnosticNoteKind::PrintWithFunction,
+                        DiagnosticNoteKind::ReachBorrowedValue,
                         DiagnosticNoteKind::UnwrapNullable,
                         DiagnosticNoteKind::ConstructWithoutNew,
                         DiagnosticNoteKind::GuardPatternRange,
