@@ -273,6 +273,37 @@ If you have a lot of tests and only want to run some of them, write a part of th
 bray test reads
 ```
 
+### Write your own check
+
+Sooner or later, several tests start to look the same. Then you can put the part that they share into a function. This one reads a single line and checks what our program complains about. Add it to the end of `tests/log.bray`, together with a test that uses it:
+
+```bray
+@track_caller
+func assert_problem(pos line: string, problem: string)
+{
+    let report: log.Log = log.read_log(line);
+
+    std.testing.assert_equal(&report.problems[0], &problem);
+}
+
+@test
+func names_each_problem()
+{
+    assert_problem("Bo, hay", problem = "Line 1: something is missing");
+    assert_problem("Cleo, hay, many", problem = "Line 1: 'few' isn't a number");
+}
+```
+
+The second line says `many`, and we've told the test to expect `few`. Run `bray test`, and the reason is:
+
+```text
+tests/log.bray:56:5: expected "Line 1: 'few' isn't a number", but found "Line 1: 'many' isn't a number"
+```
+
+That's the line in the test, and it's the one you have to fix. By default, Bray would name the place where the program stopped, which is inside of `assert_problem`. You'd know that one of your checks is wrong, and then you could guess which one. `@track_caller` tells Bray to name whoever called the function. The checks in `std.testing` do that, too.
+
+Change `few` to `many`, and everything passes. Our program doesn't need this test, so you can delete both functions again.
+
 ## Know what not to test
 
 You might have noticed what we didn't test. There's no test for a delivery without a number, and none for a cart with eleven sacks. The compiler has already rejected those. In many languages, half of the tests check what happens if somebody passes a text instead of a number, or nothing at all. You won't need those here.

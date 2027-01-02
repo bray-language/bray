@@ -695,6 +695,8 @@ bray test --product tests
 
 The test fails, as it should, and `assert_equal` shows both values and the line of the test: `expected 3, but found 2`. Now restore the amount to `2` and run the test again to confirm it passes again.
 
+If you write a check of your own for several tests, put `@track_caller` above it. Like Rust's `#[track_caller]`, it makes a failure name the line that called the check instead of a line inside of it.
+
 ## Next up
 
 We've created a Bray workspace, built a small executable, used mutable and shared borrows, handled nullable values and errors, organized code into modules, extracted a library package, acknowledged an internal dependency, and written a test.

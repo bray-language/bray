@@ -142,6 +142,16 @@ pub(super) fn tests(lesson: &mut Lesson, mut project: Project) -> Result<Project
     project.file(TESTS)?.append(&lesson.bray()?);
     project.file(TESTS)?.append(&lesson.bray()?);
 
+    let mut helper = project.clone();
+
+    helper.file(TESTS)?.append(&lesson.bray()?);
+
+    let failure = lesson.text()?;
+
+    lesson.fails_tests(&helper, &failure);
+    helper.file(TESTS)?.replace("'few'", "'many'")?;
+    lesson.passes(&helper);
+
     lesson.shows(project.file(TESTS)?)?;
     lesson.shows(project.file(LOG)?)?;
     lesson.tests(&project)?;
