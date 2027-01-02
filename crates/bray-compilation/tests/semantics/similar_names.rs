@@ -315,6 +315,16 @@ fn a_word_of_another_language_is_shown_as_bray_writes_it() {
 }
 
 #[test]
+fn a_nullable_value_needs_no_some() {
+    let source = format!("{DECLARATIONS}func test() -> i32? {{ return Some(1); }}\n    }}");
+
+    assert_eq!(
+        help_in(&source),
+        ["A nullable holds the value itself or `none`. Write the value alone, as in `return 1;`."]
+    );
+}
+
+#[test]
 fn a_statement_that_assigns_an_unknown_name_can_mean_a_new_variable() {
     let new_variable = ["Write `let` before the name of a new variable, as in `let count = 0;`."];
 

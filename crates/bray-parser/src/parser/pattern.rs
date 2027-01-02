@@ -167,6 +167,7 @@ impl Parser {
             SyntaxKind::DotToken => self.parse_leading_dot_pattern(context, at_boundary),
             SyntaxKind::IdentifierToken => self.parse_path_pattern(context, at_boundary),
             SyntaxKind::OpenBraceToken => self.parse_expected_type_product_pattern(context, at_boundary),
+            SyntaxKind::OpenParenToken if self.at_foreign_unit() => self.parse_foreign_unit_pattern(context),
             SyntaxKind::OpenParenToken => self.parse_parenthesized_pattern(context, at_boundary),
             SyntaxKind::OpenBracketToken => self.parse_array_pattern(context, at_boundary),
             SyntaxKind::DotDotToken => self.parse_remaining_pattern(context),
@@ -192,6 +193,19 @@ impl Parser {
         let mut builder = PatternBuilder::new(context, self, start);
 
         builder.push_discard_token(self.expect(SyntaxKind::UnderscoreToken));
+
+        builder.build()
+    }
+
+    /// Parses `()`. Only one value can stand there, so the pattern that accepts every value is right for it.
+    fn parse_foreign_unit_pattern(&mut self, context: PatternContext) -> PatternNode {
+        let start = self.peek().full_range().start();
+        let mut builder = PatternBuilder::new(context, self, start);
+
+        let (skipped, discard) = self.take_foreign_unit(SyntaxKind::UnderscoreToken);
+
+        builder.push_skipped_tokens(skipped);
+        builder.push_discard_token(discard);
 
         builder.build()
     }
