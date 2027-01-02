@@ -554,6 +554,11 @@ where
                     expected,
                 )?)),
         ),
+        CandidateRejection::UnmetCondition(condition) => diagnostic.with_note(
+            DiagnosticNote::new(DiagnosticNoteKind::MeetGenericCondition).with_arg(DiagnosticArg::asserted_condition(
+                crate::portable_condition::condition_over(request.context(), condition, &[])?,
+            )),
+        ),
         CandidateRejection::GenericArguments(InferenceFailure::UntypedArgument) => diagnostic,
         CandidateRejection::GenericArguments(InferenceFailure::Undecided(parameter)) => {
             let span = diagnostic.primary_span().expect("a call without candidates has a span");

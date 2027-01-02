@@ -3,9 +3,10 @@ use std::collections::BTreeSet;
 use bray_compiler_known::CompilerKnownDeclarationKey;
 use bray_diagnostics::{DiagnosticBag, DiagnosticNoteKind};
 use bray_symbols::{
-    AnySymbolId, CheckedConstraintKind, GenericConstraintObligationKey, GenericConstraintsQuery, GenericOwnerId,
-    GenericSubstitutionId, GenericTypeConstraintsQuery, ImplementationRequirementKey, ImplementationSelection,
-    ProofOutcome, SelfTypeContext, SymbolQueryRequest, TraitSymbolId, TypeCondition, TypeData, TypeId,
+    AnySymbolId, CheckedConstraintKind, ConstantTermId, GenericConstraintObligationKey, GenericConstraintsQuery,
+    GenericOwnerId, GenericSubstitutionId, GenericTypeConstraintsQuery, ImplementationRequirementKey,
+    ImplementationSelection, ProofOutcome, SelfTypeContext, SymbolQueryRequest, TraitSymbolId, TypeCondition, TypeData,
+    TypeId,
 };
 
 use super::super::generic_inference::InferenceFailure;
@@ -155,6 +156,8 @@ pub(super) enum CandidateRejection {
         actual: TypeId,
         expected: TypeId,
     },
+    /// The generic arguments of the call don't meet this condition of the candidate.
+    UnmetCondition(ConstantTermId),
     /// The arguments of the call don't decide the generic arguments that it leaves out.
     GenericArguments(InferenceFailure),
 }
@@ -187,7 +190,7 @@ where
     unmet_constraint_rejection(request, candidate, diagnostics)
 }
 
-/// Explains the first trait or type equality that a candidate asks for and the call doesn't give.
+/// Explains the first trait, type equality or constant condition that a candidate asks for and the call doesn't give.
 ///
 /// A trait refinement gets a hint when the type implements the refined trait, or when the enclosing declarations require
 /// that. Any other trait has no explanation of its own.
@@ -215,18 +218,14 @@ where
 
     let mut active = None;
 
-    for constraint in required.value().constraints() {
-        let constraint = constraint.kind();
-
-        if !matches!(
-            constraint,
-            CheckedConstraintKind::TraitSatisfaction { .. } | CheckedConstraintKind::TypeEquality { .. }
-        ) {
+    for required in required.value().constraints() {
+        // Type conditions have an explanation of their own.
+        if matches!(required.kind(), CheckedConstraintKind::Condition { .. }) {
             continue;
         }
 
         let constraint = values
-            .substitute_value(&constraint, substitution)
+            .substitute_value(&required.kind(), substitution)
             .expect("a checked constraint belongs to its semantic store");
 
         let constraint = normalizer.normalize_constraint_types(constraint)?;
@@ -253,7 +252,19 @@ where
             CheckedConstraintKind::TypeEquality { left: actual, right: expected } => {
                 return Ok(Some(CandidateRejection::UnequalTypes { actual, expected }));
             }
-            _ => unreachable!("only traits and type equalities are explained here"),
+            CheckedConstraintKind::Predicate(predicate) => {
+                let obligation = GenericConstraintObligationKey::new(owner, substitution);
+                let decided = request.context().generic_constraint(obligation, required.ordinal())?;
+
+                diagnostics.extend(decided.diagnostics().iter().cloned());
+
+                if *decided.value() == ProofOutcome::Proven {
+                    continue;
+                }
+
+                return Ok(predicate.condition().map(CandidateRejection::UnmetCondition));
+            }
+            CheckedConstraintKind::Condition { .. } => unreachable!("type conditions were left out"),
         };
 
         let Some(refined) = request.context().refined_trait_application(application)? else {
