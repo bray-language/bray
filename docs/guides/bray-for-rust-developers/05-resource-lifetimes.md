@@ -212,14 +212,8 @@ if let ?path = std.path.Path.from_string(&"slip.txt")
 {
     match write_slip(&path)
     {
-        case Ok(_)
-        {
-            std.io.print_line("Slip written");
-        }
-        case Error(_)
-        {
-            std.io.print_line("Slip not written");
-        }
+        case Ok(_) { std.io.print_line("Slip written"); }
+        case Error(_) { std.io.print_line("Slip not written"); }
     }
 }
 ```

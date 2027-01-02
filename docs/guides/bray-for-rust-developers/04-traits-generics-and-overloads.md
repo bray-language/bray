@@ -35,6 +35,7 @@ trait Label
     type Code;
 
     func text() -> string;
+
     func code() -> Code;
 }
 

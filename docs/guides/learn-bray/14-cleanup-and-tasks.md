@@ -29,10 +29,7 @@ internal func write_lines(pos path: &std.path.Path, lines: &std.collection.List<
 {
     let mut file: std.fs.File = try std.fs.File.open(
         path,
-        options = std.fs.OpenOptions(
-            access = std.fs.FileAccess.Write,
-            creation = std.fs.FileCreation.CreateOrTruncate,
-        ),
+        options = std.fs.OpenOptions(access = std.fs.FileAccess.Write, creation = std.fs.FileCreation.CreateOrTruncate),
     );
 
     for line in lines.*
@@ -52,9 +49,9 @@ It looks complete. Run `bray check`:
 ```text
 error E7125: ownership of std.fs.File ends while its finalization can still return an error
 
-at src/files.bray:79:5..79:19
+at src/files.bray:76:5..76:19
    |
-79 |     return Ok(unit);
+76 |     return Ok(unit);
    |     ^^^^^^^^^^^^^^^ ownership ends here
    > help: Finish the value before this point with an operation that consumes it, such as `close()`, and handle its error, or move the value to another owner.
 ```
