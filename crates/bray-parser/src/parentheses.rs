@@ -57,6 +57,7 @@ pub fn unnecessary_parentheses(source_unit: &SourceUnitSyntax) -> Vec<Unnecessar
         statements: vec![Statement::default()],
         braces: 0,
         ranges: 0,
+        ends_with_arguments: false,
         found: Vec::new(),
     };
 
@@ -89,6 +90,8 @@ struct Finder<'syntax> {
     braces: usize,
     /// How many `..` came before the current place.
     ranges: usize,
+    /// Whether only `)` came after the `>` of generic arguments.
+    ends_with_arguments: bool,
     found: Vec<UnnecessaryParentheses>,
 }
 
@@ -102,6 +105,8 @@ struct Around<'syntax> {
 #[derive(Default)]
 struct Statement {
     found: Vec<UnnecessaryParentheses>,
+    /// The parentheses that ended right before the current place, after generic arguments. The next token decides.
+    undecided: Option<UnnecessaryParentheses>,
     comparisons: Comparisons,
 }
 
@@ -128,6 +133,16 @@ impl Statement {
             self.found
         }
     }
+
+    /// Generic arguments end only before some tokens, so `(SIZE<4>) + 1` needs its parentheses and `f((SIZE<4>))`
+    /// doesn't.
+    fn decide(&mut self, next: SyntaxKind) {
+        if let Some(parentheses) = self.undecided.take()
+            && GENERIC_ARGUMENT_LIST_FOLLOWERS.contains(&next)
+        {
+            self.found.push(parentheses);
+        }
+    }
 }
 
 impl<'syntax> Finder<'syntax> {
@@ -148,7 +163,15 @@ impl<'syntax> Finder<'syntax> {
             .last()
             .is_some_and(|around| around.node.kind() == SyntaxKind::Expression);
 
+        self.ends_with_arguments = match token {
+            SyntaxKind::GreaterToken => !is_operator,
+            SyntaxKind::CloseParenToken => self.ends_with_arguments,
+            _ => false,
+        };
+
         let statement = self.statements.last_mut().expect("the outermost statement stays");
+
+        statement.decide(token);
 
         statement.comparisons = match (statement.comparisons, token) {
             (Comparisons::Closed, next) if GENERIC_ARGUMENT_LIST_FOLLOWERS.contains(&next) => {
@@ -180,11 +203,17 @@ impl<'syntax> Finder<'syntax> {
         {
             let statement = self.statements.last_mut().expect("the outermost statement stays");
 
-            statement.found.push(UnnecessaryParentheses {
+            let parentheses = UnnecessaryParentheses {
                 opening: group.open_paren_token().range(),
                 closing: group.close_paren_token().range(),
                 use_of,
-            });
+            };
+
+            if self.ends_with_arguments {
+                statement.undecided = Some(parentheses);
+            } else {
+                statement.found.push(parentheses);
+            }
         }
     }
 }
@@ -528,6 +557,8 @@ mod tests {
             ("(count) += 1;", "count += 1;"),
             ("let value = first<T>((item));", "let value = first<T>(item);"),
             ("if (a < b) { first<T>(item); }", "if a < b { first<T>(item); }"),
+            ("return (SIZE<4>);", "return SIZE<4>;"),
+            ("return ((SIZE<4>)) + 1;", "return (SIZE<4>) + 1;"),
         ] {
             assert_eq!(rewritten(source, &[ParenthesesUse::Nothing]), expected);
         }
@@ -566,6 +597,8 @@ mod tests {
             "return -(a + b);",
             "return (a == b) == c;",
             "return choose((a as usize) < b, c > (d + 1) * 2);",
+            "return (SIZE<4>) + 1;",
+            "return (a + SIZE<4>) - 1;",
             "return (trusted read()) || c;",
             "return a == (try read());",
             "return !(trusted read());",
@@ -781,7 +814,7 @@ mod tests {
         fn statement(&mut self) -> String {
             let (first, second) = (self.expression(4), self.expression(3));
 
-            match self.below(9) {
+            match self.below(20) {
                 0 => format!("return {first};"),
                 1 => format!("let value = {first};"),
                 2 => format!("if {first} {{ {second}; }}"),
@@ -790,6 +823,17 @@ mod tests {
                 5 => format!("let list = [{first}, {second}];"),
                 6 => format!("for item in {first} {{}}"),
                 7 => format!("if let Circle(_) = {first} && {second} {{}}"),
+                8 => format!("{first} += {second};"),
+                9 => format!("while {first} {{}}"),
+                10 => format!("match {first} {{ case _ when {second} {{}} }}"),
+                11 => format!("assert({first}, \"text\");"),
+                12 => format!("with value = {first} {{}}"),
+                13 => format!("let value = f\"{{{first}}}\";"),
+                14 => format!("return Row {{ a = {first}, b = {second} }};"),
+                15 => format!("let list = [{first}; 4];"),
+                16 => format!("let value: List<u8> = {first};"),
+                17 => format!("let value = items[{first}..{second}];"),
+                18 => format!("return ({first}, {second});"),
                 _ => format!("target = {first};"),
             }
         }
@@ -807,6 +851,18 @@ mod tests {
                     "Row { a = 1 }",
                     "none",
                     "f<T>(a)",
+                    "N<4>",
+                    "N<List<u8>>",
+                    "{ a = 1 }",
+                    "[a, b]",
+                    "(a, b)",
+                    "f\"{a}\"",
+                    "box(a)",
+                    "internal a.b",
+                    "unit",
+                    "T(Trait).b",
+                    "a.0",
+                    "lambda(pos a: u8) -> u8 { return a; }",
                 ]);
             }
 
@@ -823,8 +879,13 @@ mod tests {
                     format!("{first} {operator} {}", self.expression(depth - 1))
                 }
                 11 => format!("{}{first}", self.one_of(&["-", "!", "~"])),
-                12 => format!("{first} as usize"),
-                13 => format!("{} {first}", self.one_of(&["trusted", "try", "await", "&"])),
+                12 => format!("{first} as {}", self.one_of(&["usize", "List<u8>", "&u8", "u8?"])),
+                13 => format!(
+                    "{} {first}",
+                    self.one_of(&[
+                        "trusted", "internal", "try", "catch", "await", "&", "&mut", "parallel"
+                    ])
+                ),
                 14 => format!("{first}{}", self.one_of(&[".name", ".len()", "[a]", "(a)", "?", ".*"])),
                 _ => format!("{first} matches Circle(_)"),
             }
