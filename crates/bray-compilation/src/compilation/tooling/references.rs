@@ -341,46 +341,60 @@ impl Compilation {
             .unwrap_or_else(|| panic!("indexed {source_id:?} has no syntax"));
 
         let scopes = SourcePaths::new(self, source_id, cancellation)?;
-        let mut paths = Vec::new();
+        let mut visited = Ok(());
 
         walk_syntax_node(syntax.source_unit(), |event| {
             if let SyntaxWalkEvent::EnterNode(node) = event
-                && let Some(path) = node.cast::<bray_syntax::PathSyntax>()
+                && let Some(path) = node.cast::<PathSyntax>()
                 && !path.is_recovered()
-                && let Some(declaration) = scopes.declaration(SyntaxAnchor::from_node(&path))
             {
-                paths.push((declaration, path));
+                visited = self.visit_source_path(&scopes, &path, cancellation, visit);
             }
 
-            SyntaxWalkControl::Continue
+            if visited.is_ok() {
+                SyntaxWalkControl::Continue
+            } else {
+                SyntaxWalkControl::Stop
+            }
         });
 
-        for (declaration, path) in paths {
-            cancellation.check()?;
+        visited
+    }
 
-            let source = SyntaxAnchor::from_node(&path);
-            let tokens = path.tokens().collect::<Vec<_>>();
+    fn visit_source_path(
+        &self,
+        scopes: &SourcePaths<'_>,
+        path: &PathSyntax,
+        cancellation: &CancellationToken,
+        visit: &mut ReferenceVisitor<'_>,
+    ) -> Result<(), VisitEnd> {
+        cancellation.check()?;
 
-            if let Some(target) = scopes.target(declaration, &path)? {
-                visit(BoundReferenceTarget::Surface(target), &|| source)?;
+        let source = SyntaxAnchor::from_node(path);
 
-                // A single name is already resolved in the full lexical type scope.
-                if tokens.len() == 1 {
-                    continue;
-                }
+        let Some(declaration) = scopes.declaration(source) else {
+            return Ok(());
+        };
+
+        let tokens = path.tokens().collect::<Vec<_>>();
+
+        if let Some(target) = scopes.target(declaration, path)? {
+            visit(BoundReferenceTarget::Surface(target), &|| source)?;
+
+            // A single name is already resolved in the full lexical type scope.
+            if tokens.len() == 1 {
+                return Ok(());
             }
+        }
 
-            let module = self.source_module_for_declaration(scopes.symbols, declaration)?;
+        let module = self.source_module_for_declaration(scopes.symbols, declaration)?;
 
-            // Preserve the written namespace even when the final target is re-exported.
-            for length in (1..=tokens.len()).step_by(2) {
-                let found = bind_name_tokens(&scopes.binder, module.id(), path.source(), &tokens[..length])?;
+        // Preserve the written namespace even when the final target is re-exported.
+        for length in (1..=tokens.len()).step_by(2) {
+            let found = bind_name_tokens(&scopes.binder, module.id(), path.source(), &tokens[..length])?;
 
-                if let Some(target) = found {
-                    visit(BoundReferenceTarget::Surface(target), &|| source)?;
-
-                    break;
-                }
+            if let Some(target) = found {
+                return visit(BoundReferenceTarget::Surface(target), &|| source);
             }
         }
 
