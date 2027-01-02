@@ -13,6 +13,13 @@ use crate::workspace;
 
 const LINE_LIMIT: usize = 800;
 
+/// The types of a field that code can change, or reach into, through a shared borrow of the value around it.
+const SHARED_STATE_TYPES: [&str; 3] = [
+    "core.atomic.Atomic<",
+    "core.memory.Guarded<",
+    "std.atomic.Atomic<",
+];
+
 /// One source file, with what other files need to know about it.
 struct SourceFile {
     path: String,
@@ -98,6 +105,9 @@ fn inspect(path: String, text: String) -> Result<SourceFile, String> {
     let mut modules = BTreeSet::new();
     let mut has_declarations = false;
 
+    // Nothing else uses the types of a test.
+    let has_users = !path.contains("/tests/") && !path.starts_with("xtask/fixtures/");
+
     for part in discovered.chunk().module_parts() {
         modules.insert(part.path().dotted());
 
@@ -127,6 +137,10 @@ fn inspect(path: String, text: String) -> Result<SourceFile, String> {
                 has_item = true;
 
                 check_declaration(&snapshot, declaration, &mut violations);
+
+                if has_users && !part.surface().is_internal() {
+                    check_shared_state(&snapshot, declaration, &mut violations);
+                }
             }
         }
 
@@ -195,6 +209,35 @@ fn check_declaration(source: &SourceSnapshot, declaration: &DiscoveredDeclaratio
 
     for child in declaration.children() {
         check_declaration(source, child, violations);
+    }
+}
+
+/// Reports the fields that let every user of a type change the state that its functions rely on.
+fn check_shared_state(source: &SourceSnapshot, declaration: &DiscoveredDeclaration, violations: &mut Vec<Violation>) {
+    if declaration.kind() != DeclarationKind::Struct || declaration.surface().is_internal() {
+        return;
+    }
+
+    for field in declaration.children() {
+        if field.kind() != DeclarationKind::StructField || field.surface().is_internal() {
+            continue;
+        }
+
+        let range = field.span().resolve(source);
+
+        let is_shared = source
+            .text_slice(range.range())
+            .and_then(|text| text.split_once(": "))
+            .is_some_and(|(_, ty)| SHARED_STATE_TYPES.iter().any(|shared| ty.starts_with(shared)));
+
+        if is_shared {
+            violations.push(Violation {
+                rule: Rule::SharedState,
+                offset: Some(range.start()),
+                message: "every user of this type can change this field through a borrow: make it `internal`"
+                    .to_owned(),
+            });
+        }
     }
 }
 
@@ -359,6 +402,35 @@ func helper_read()
             [
                 "examples/order.bray:5:1: `using` and `export` declarations come before the other declarations of a module \
               (import-order)"
+            ]
+        );
+    }
+
+    #[test]
+    fn users_of_a_type_cannot_change_its_shared_state() {
+        let source = |module: &str, lock: &str, field: &str| {
+            format!("{module} std.sync;\n\n{lock} Lock\n{{\n    {field}taken: core.atomic.Atomic<u32>;\n}}\n")
+        };
+
+        let path = "library/std/src/sync.bray";
+
+        for (module, lock, field) in [
+            ("module", "struct", "internal "),
+            ("module", "internal struct", ""),
+            ("internal module", "struct", ""),
+        ] {
+            assert_eq!(
+                check(&[(path, &source(module, lock, field))]),
+                Vec::<String>::new(),
+                "{module}, {lock}, {field}"
+            );
+        }
+
+        assert_eq!(
+            check(&[(path, &source("module", "struct", ""))]),
+            [
+                "library/std/src/sync.bray:5:5: every user of this type can change this field through a borrow: make it \
+              `internal` (shared-state)"
             ]
         );
     }

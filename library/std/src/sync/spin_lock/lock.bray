@@ -12,8 +12,8 @@ struct SpinLock<T>
     requires(trusted std.sync.spin_lock.valid(&self.instance))
 {
     instance: std.sync.spin_lock.Marker;
-    locked: core.atomic.Atomic<u32>;
-    value: core.memory.Guarded<T>;
+    internal locked: core.atomic.Atomic<u32>;
+    internal value: core.memory.Guarded<T>;
 
     /// Creates a lock with this value.
     trusted const construct(pos value: T) -> Self

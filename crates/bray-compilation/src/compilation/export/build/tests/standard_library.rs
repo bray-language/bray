@@ -3444,7 +3444,10 @@ fn guard_lifetime_anchors_are_not_opaque_call_targets() {
         using core.atomic;
         using core.memory;
         using std.sync;
-        using internal std.sync.spin_lock;
+        using internal std.sync.SpinLock.locked;
+        using internal std.sync.SpinLock.value;
+        using internal std.sync.SpinLockGuard.lock;
+        using std.sync.spin_lock;
         static LOCK: std.sync.SpinLock<u32> = std.sync.SpinLock<u32>(0);
         trusted func acquire() -> std.sync.SpinLockGuard<u32>
             ensures(trusted std.sync.spin_lock.acquired(&result.acquisition)) { return LOCK.lock(); }

@@ -8,7 +8,7 @@ using internal std.sync.spin_lock;
 struct SpinLockGuard<T>
     requires(trusted std.sync.spin_lock.acquired(&self.acquisition))
 {
-    lock: &SpinLock<T>;
+    internal lock: &SpinLock<T>;
     acquisition: std.sync.spin_lock.Marker;
 
     trusted destruct()

@@ -27,9 +27,9 @@ trusted predicate ready(marker: &Marker);
 /// The value of a `Once` and how far its initialization is.
 struct State<T>
 {
-    phase: core.atomic.Atomic<u32>;
-    owner: core.atomic.Atomic<u64>;
-    value: core.memory.Guarded<Uninit<T>>;
+    internal phase: core.atomic.Atomic<u32>;
+    internal owner: core.atomic.Atomic<u64>;
+    internal value: core.memory.Guarded<Uninit<T>>;
 }
 
 /// Returns the address of the value. The phase says whether it holds one.

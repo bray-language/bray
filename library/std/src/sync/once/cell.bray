@@ -9,7 +9,7 @@ struct Once<T>
     requires(trusted std.sync.once.valid(&self.instance))
 {
     instance: std.sync.once.Marker;
-    state: std.sync.once.State<T>;
+    internal state: std.sync.once.State<T>;
 
     /// Creates an empty value.
     trusted const construct() -> Self
