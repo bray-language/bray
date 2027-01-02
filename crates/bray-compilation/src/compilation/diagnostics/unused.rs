@@ -4,7 +4,7 @@ use bray_binder::{
     NameAccess, SymbolQueryProvider, access_path_tokens, can_access_symbol, using_covers_path, using_scope_contains,
 };
 use bray_bound_tree::BoundReferenceTarget;
-use bray_declarations::{DeclarationKind, DeclarationRecord, DeclarationTable, SyntaxAnchor};
+use bray_declarations::{DeclarationKind, DeclarationRecord, DeclarationTable, ModulePath, SyntaxAnchor};
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
     DiagnosticNoteKind, SeverityKind,
@@ -14,7 +14,10 @@ use bray_symbols::{
     AnySymbolId, ImplementationSymbolId, ModuleSurfaceQuery, ModuleSymbolId, SymbolGraph, SymbolOrigin,
     SymbolQueryRequest,
 };
-use bray_syntax::{AccessExpressionSyntax, PathSyntax, SyntaxKind};
+use bray_syntax::{
+    AccessExpressionSyntax, PathSyntax, SourceUnitSyntax, SyntaxKind, SyntaxWalkControl, SyntaxWalkEvent,
+    walk_source_unit,
+};
 
 use crate::compilation::Compilation;
 use crate::compilation::tooling::{VisitEnd, declaration_containers};
@@ -29,6 +32,16 @@ struct UsingCandidate<'declarations> {
     internal_scope: bool,
     /// The implementations of other packages that the declaration brings in.
     implementations: BTreeSet<ImplementationSymbolId>,
+}
+
+impl UsingCandidate<'_> {
+    /// Returns the path that the declaration makes available.
+    fn path(&self) -> &ModulePath {
+        self.declaration
+            .name()
+            .and_then(|name| name.as_path())
+            .expect("validated using has a path")
+    }
 }
 
 impl Compilation {
@@ -99,18 +112,14 @@ impl Compilation {
 
         let mut diagnostics = DiagnosticBag::new();
 
-        for UsingCandidate { declaration, .. } in candidates
+        for candidate in candidates
             .iter()
             .enumerate()
             .filter(|(index, _)| !used.contains(index))
             .map(|(_, candidate)| candidate)
         {
-            let span = declaration.syntax_anchor().span();
-
-            let name = declaration
-                .name()
-                .and_then(|name| name.as_path())
-                .expect("validated using has a path");
+            let span = candidate.declaration.syntax_anchor().span();
+            let name = candidate.path();
 
             diagnostics.add(
                 Diagnostic::new(DiagnosticKind::BindingUnusedUsing, SeverityKind::Warning)
@@ -178,8 +187,26 @@ impl Compilation {
             None
         };
 
-        let containers = declaration_containers(declarations, source);
+        let syntax = self
+            .source_unit_syntax(source)
+            .unwrap_or_else(|| panic!("a source with a using declaration has syntax, not {source:?}"));
+
+        let written = written_paths(
+            syntax.source_unit(),
+            candidates.iter().map(|(_, candidate)| candidate.path().segments()),
+        );
+
+        // A name that uses a declaration starts with the same path. Only an internal scope also serves other names. The
+        // declarations that stay are almost always used, so the search below can end at the first use of the last one.
         let mut unused = candidates.to_vec();
+
+        unused.retain(|(_, candidate)| candidate.internal_scope || written.contains(candidate.path().segments()));
+
+        if unused.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let containers = declaration_containers(declarations, source);
         let mut used = Vec::new();
 
         self.visit_references(source, cancellation, QueryPriority::Background, &mut |target, syntax| {
@@ -260,6 +287,59 @@ impl Compilation {
 
         path.identifier_tokens().map(|token| token.text().to_owned()).collect()
     }
+}
+
+/// Returns the paths among `paths` that a source writes outside of its `using` declarations, alone or in a longer path.
+fn written_paths<'path>(
+    source: &SourceUnitSyntax,
+    paths: impl Iterator<Item = &'path [String]>,
+) -> BTreeSet<&'path [String]> {
+    let mut by_last_name = BTreeMap::<&str, Vec<&[String]>>::new();
+    let mut shortest = usize::MAX;
+
+    for path in paths {
+        if let Some(last) = path.last() {
+            by_last_name.entry(last).or_default().push(path);
+            shortest = shortest.min(path.len());
+        }
+    }
+
+    let mut written = BTreeSet::new();
+
+    // The names up to the current token that only dots separate.
+    let mut names = Vec::new();
+    let mut is_after_dot = false;
+
+    walk_source_unit(source, |event| {
+        match event {
+            SyntaxWalkEvent::EnterNode(node) if node.kind() == SyntaxKind::UsingDeclaration => {
+                return SyntaxWalkControl::SkipChildren;
+            }
+            SyntaxWalkEvent::Token(token) if token.kind() == SyntaxKind::DotToken => is_after_dot = true,
+            SyntaxWalkEvent::Token(token) => {
+                if !std::mem::take(&mut is_after_dot) {
+                    names.clear();
+                }
+
+                names.push(token.text());
+
+                if names.len() < shortest {
+                    return SyntaxWalkControl::Continue;
+                }
+
+                for path in by_last_name.get(token.text()).into_iter().flatten() {
+                    if path.len() <= names.len() && path.iter().eq(&names[names.len() - path.len()..]) {
+                        written.insert(*path);
+                    }
+                }
+            }
+            _ => {}
+        }
+
+        SyntaxWalkControl::Continue
+    });
+
+    written
 }
 
 /// Adds the positions of the candidates that no name uses, but that bring in implementations which no other `using` of
