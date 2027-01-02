@@ -9,7 +9,7 @@ use bray_testing::assert_goal_state_diagnostic_kind;
 use super::support::fixtures::source_errors;
 use crate::test_support::compilation;
 
-const DECLARATIONS: &str = "module app; trait Counter { func total() -> u32; }";
+const DECLARATIONS: &str = "module app; using core.memory; trait Counter { func total() -> u32; }";
 
 fn problems(declaration: &str) -> Vec<DiagnosticStoredTypeProblem> {
     let compilation = compilation(&format!("{DECLARATIONS} {declaration}"));
