@@ -55,6 +55,11 @@ pub(super) fn values_numbers_and_text(lesson: &mut Lesson, mut project: Project)
     project.main()?.append_to("func main", &lesson.bray()?)?;
     lesson.adds(&project)?;
 
+    let mut increment = project.clone();
+
+    increment.main()?.append_to("func main", &lesson.bray()?)?;
+    lesson.rejects(&increment)?;
+
     project.main()?.add_before("func main", &lesson.bray()?)?;
 
     project

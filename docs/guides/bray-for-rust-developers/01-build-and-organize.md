@@ -52,7 +52,7 @@ fn add(item: &mut Item, amount: i32) {
 }
 ```
 
-Simple enough. Bray uses the same shared and mutable borrow spelling, but adds field-level mutability declarations.
+Simple enough. Bray uses the same shared and mutable borrow spelling, but adds field-level mutability declarations. If your fingers type `fn` or `::` out of habit, the error tells you what Bray writes instead.
 
 Now replace `src/main.bray` with:
 

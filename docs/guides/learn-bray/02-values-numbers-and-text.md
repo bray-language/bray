@@ -94,7 +94,25 @@ Barn: 3 full carts and 7 more sacks
 
 `+`, `-`, and `*` do what you'd expect. `/` may not. When you divide two whole numbers, you get a whole number, and the rest is dropped. 37 divided by 10 is 3. To get the rest, use `%`. The remainder is 7. C, Java, and Go do the same. In Python, you'd write `//`, and in JavaScript, you'd get 3.7 and would have to cut off the rest yourself.
 
-There's also `**` for powers, so `2 ** 10` is 1024. `*` and `/` come before `+` and `-`, as you learned in school, and parentheses change the order. There's no `++` to add one. Write `+= 1`.
+There's also `**` for powers, so `2 ** 10` is 1024. `*` and `/` come before `+` and `-`, as you learned in school, and parentheses change the order.
+
+If you've used another language, you may want to add one sack with `++`. Add this to the end of `main`, and run `bray check`:
+
+```bray
+sacks++;
+```
+
+```text
+error E3009: Bray doesn't write this as '++'
+
+at src/main.bray:23:10..23:11
+   |
+23 |     sacks++;
+   |          ^^ not a Bray form
+   > help: Add one with `count += 1` and subtract one with `count -= 1`.
+```
+
+Bray recognizes a lot of what people write in other languages, and tells you how to write it here. So if you don't know how to say something in Bray, try it the way you know. The error will often teach you the right one. Then remove the line again.
 
 ## Name the numbers that never change
 
