@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use bray_target::NativeTarget;
 
-use super::check::{Check, Installation};
+use super::check::{Check, Installation, TIMEOUT};
 use super::lesson::Lesson;
 use super::project::Project;
 
@@ -143,11 +143,9 @@ pub(super) struct Guide<'a> {
 impl Guide<'_> {
     /// Creates a project as the reader does, with `bray init`.
     pub(super) fn new_project(&self, name: &str) -> Result<Project, String> {
-        let mut command = self.installation.command(self.projects, "init");
+        let command = self.installation.command(self.projects, "init").arg(name);
 
-        command.arg(name);
-
-        xtask::command::require_success(command, "bray init")?;
+        xtask::validation_process::success(command, TIMEOUT).map_err(|failure| failure.to_string())?;
 
         Project::read(self.projects, name)
     }

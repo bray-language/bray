@@ -1,10 +1,15 @@
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::time::Duration;
 
 use bray_formatter::{FormatterConfiguration, format_text};
+use subprocess::Exec;
 
 use super::project::Project;
+
+/// A program that never ends must not block the other steps and hide its own name. The slowest step waits four seconds
+/// for its tasks.
+pub(super) const TIMEOUT: Duration = Duration::from_secs(120);
 
 /// A command that a reader runs at one point of a page, and what the page says about it.
 pub(super) struct Check {
@@ -36,16 +41,12 @@ pub(super) struct Installation {
 }
 
 impl Installation {
-    pub(super) fn command(&self, directory: &Path, command: &str) -> Command {
-        let mut process = Command::new(&self.bray);
-
-        process
-            .current_dir(directory)
+    pub(super) fn command(&self, directory: &Path, command: &str) -> Exec {
+        Exec::cmd(&self.bray)
+            .cwd(directory)
             .arg("--toolchain-root")
             .arg(&self.toolchain)
-            .arg(command);
-
-        process
+            .arg(command)
     }
 }
 
@@ -56,12 +57,10 @@ impl Check {
         let mut command = installation.command(&root, self.command);
 
         if self.command == "run" {
-            command.arg("--").args(&self.project.arguments);
+            command = command.arg("--").args(&self.project.arguments);
         }
 
-        let output = command
-            .output()
-            .map_err(|error| format!("could not start bray {}: {error}", self.command))?;
+        let output = xtask::validation_process::output(command, TIMEOUT).map_err(|failure| failure.to_string())?;
 
         let printed = readable(&output.stdout, &root);
         let messages = readable(&output.stderr, &root);
