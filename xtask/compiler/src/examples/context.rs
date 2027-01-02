@@ -372,7 +372,7 @@ fn with_module(code: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Program, programs};
+    use super::{Program, declarations, programs};
 
     fn sources(code: &str) -> Vec<String> {
         programs(code)
@@ -428,5 +428,39 @@ mod tests {
                 .iter()
                 .all(|source| !source.contains("tests"))
         );
+    }
+
+    #[test]
+    fn a_marked_line_that_parses_stays() {
+        let code = "let sum = 1 +; // rejected\nlet text: Text = 1; // rejected\n";
+
+        assert!(
+            sources(code)
+                .iter()
+                .all(|source| source.contains("let text") && !source.contains("let sum"))
+        );
+    }
+
+    #[test]
+    fn the_declarations_of_an_example_have_a_name_and_a_body() {
+        let code = "struct Point {}\n\nfunc move_by(&point: Point);\n\nlet point = Point {};\n";
+
+        let found = declarations(code)
+            .into_iter()
+            .map(|declaration| (declaration.name, declaration.source))
+            .collect::<Vec<_>>();
+
+        assert_eq!(
+            found,
+            [
+                ("Point".to_owned(), "struct Point {}\n".to_owned()),
+                ("move_by".to_owned(), "func move_by(&point: Point){}\n\n".to_owned()),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_rejected_declaration_is_not_for_later_examples() {
+        assert!(declarations("func broken() -> Missing {} // rejected\n").is_empty());
     }
 }
