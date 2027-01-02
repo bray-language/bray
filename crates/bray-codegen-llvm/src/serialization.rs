@@ -5,6 +5,7 @@ use bray_target::ObjectFormat;
 use inkwell::llvm_sys::core::LLVMSetSection;
 use inkwell::module::{Linkage, Module};
 use inkwell::targets::FileType;
+use inkwell::types::BasicTypeEnum;
 use inkwell::values::{AsValueRef, GlobalValue};
 
 use crate::bitcode::bitcode_bytes;
@@ -54,6 +55,7 @@ fn machine_code(
     let module = copy.as_ref().unwrap_or(module);
 
     separate_functions(machine, module);
+    separate_constants(machine, module);
 
     machine.serialize(module, file_type)
 }
@@ -94,6 +96,49 @@ fn separate_functions(machine: &LlvmTargetMachine, module: &Module<'_>) {
             // Mach-O linkers drop single functions.
             ObjectFormat::Coff | ObjectFormat::MachO | ObjectFormat::WebAssembly | ObjectFormat::Xcoff => {}
         }
+    }
+}
+
+/// Puts every constant that only this module uses in its own section. A constant that shares its section with others stays
+/// in the program when linkers drop the functions that use it.
+fn separate_constants(machine: &LlvmTargetMachine, module: &Module<'_>) {
+    for constant in module.get_globals().filter(|global| global.is_constant()) {
+        let only_here = matches!(constant.get_linkage(), Linkage::Private | Linkage::Internal);
+
+        if !only_here || constant.get_section().is_some() || constant.get_comdat().is_some() {
+            continue;
+        }
+
+        let Some(value) = constant.get_initializer() else {
+            continue;
+        };
+
+        // LLVM rejects private COMDATs, and Mach-O linkers drop single constants only when their symbols have a name.
+        constant.set_linkage(Linkage::Internal);
+
+        let name = constant.get_name().to_string_lossy();
+
+        match machine.object_format() {
+            // The loader writes addresses, so they can't be in a section that is never writable.
+            ObjectFormat::Elf if holds_address(value.get_type()) => {
+                set_section(constant, &format!(".data.rel.ro.{name}"));
+            }
+            ObjectFormat::Elf => set_section(constant, &format!(".rodata.{name}")),
+            ObjectFormat::Coff => crate::comdat::attach_unique(module, constant, &name),
+            ObjectFormat::MachO | ObjectFormat::WebAssembly | ObjectFormat::Xcoff => {}
+        }
+    }
+}
+
+fn holds_address(ty: BasicTypeEnum<'_>) -> bool {
+    match ty {
+        BasicTypeEnum::PointerType(_) => true,
+        BasicTypeEnum::ArrayType(array) => holds_address(array.get_element_type()),
+        BasicTypeEnum::StructType(product) => product.get_field_types_iter().any(holds_address),
+        BasicTypeEnum::IntType(_)
+        | BasicTypeEnum::FloatType(_)
+        | BasicTypeEnum::VectorType(_)
+        | BasicTypeEnum::ScalableVectorType(_) => false,
     }
 }
 
@@ -154,6 +199,15 @@ mod tests {
     use inkwell::memory_buffer::MemoryBuffer;
 
     use super::{ModuleUse, native_unit, serialize_artifact};
+
+    const CONSTANTS: &str = r#"
+        @table = private unnamed_addr constant [5 x i64] [i64 1, i64 2, i64 3, i64 4, i64 5]
+        @names = private unnamed_addr constant [1 x { ptr, i64 }] [{ ptr, i64 } { ptr @table, i64 5 }]
+
+        define ptr @unused() {
+          ret ptr @names
+        }
+    "#;
 
     #[test]
     fn emitted_native_units_retain_their_hosted_runtime_dependency() {
@@ -256,6 +310,78 @@ mod tests {
             for section in sections {
                 assert!(assembly.contains(&format!(".section\t{section}")), "{assembly}");
             }
+        }
+    }
+
+    #[test]
+    fn constants_have_sections_that_linkers_can_drop() {
+        let context = Context::create();
+
+        let buffer = MemoryBuffer::create_from_memory_range_copy(CONSTANTS.as_bytes(), "constants");
+        let module = context.create_module_from_ir(buffer).expect("fixture IR is valid");
+
+        let elf = [
+            ".section\t.rodata.table,\"a\"",
+            ".section\t.data.rel.ro.names,\"aw\"",
+        ];
+
+        let coff = [
+            ".section\t.rdata,\"dr\",one_only,table\n",
+            ".section\t.rdata,\"dr\",one_only,names\n",
+        ];
+
+        // A symbol without the prefix of a local label starts a part that the linker can drop.
+        let mach_o = ["\n_table:\n", "\n_names:\n"];
+
+        for (target, sections) in [
+            (NativeTarget::X86_64LinuxGnu, elf),
+            (NativeTarget::Aarch64LinuxGnu, elf),
+            (NativeTarget::X86_64WindowsMsvc, coff),
+            (NativeTarget::Aarch64WindowsMsvc, coff),
+            (NativeTarget::X86_64MacOs, mach_o),
+            (NativeTarget::Aarch64MacOs, mach_o),
+        ] {
+            let target = CodegenTarget::for_native(target);
+            let machine = crate::machine::LlvmTargetMachine::create(&target).expect("native target is supported");
+
+            machine.configure_module(&module);
+
+            let content = serialize_artifact(&machine, &module, BackendArtifactKind::Assembly, ModuleUse::Kept)
+                .expect("LLVM emits the assembly");
+
+            let assembly = std::str::from_utf8(content.bytes()).expect("the assembly is text");
+
+            for section in sections {
+                assert!(assembly.contains(section), "{assembly}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_linker_can_choose_among_objects_with_separate_constants() {
+        let context = Context::create();
+        let buffer = MemoryBuffer::create_from_memory_range_copy(CONSTANTS.as_bytes(), "constants");
+        let module = context.create_module_from_ir(buffer).expect("fixture IR is valid");
+
+        for target in NativeTarget::ALL {
+            let target = CodegenTarget::for_native(target);
+            let machine = crate::machine::LlvmTargetMachine::create(&target).expect("native target is supported");
+
+            machine.configure_module(&module);
+
+            let content =
+                serialize_artifact(&machine, &module, BackendArtifactKind::RelocatableObject, ModuleUse::Kept)
+                    .expect("LLVM emits the object");
+
+            let unit = native_unit(&content, BackendArtifactKind::RelocatableObject, &target)
+                .expect("native object has a dependency summary");
+
+            // A program keeps every object that the summary can't describe.
+            assert!(
+                matches!(unit.summary(), bray_native_artifact::NativeUnitSummary::Exact { .. }),
+                "{target:?}: {:?}",
+                unit.summary()
+            );
         }
     }
 
