@@ -7,7 +7,7 @@ use super::check::Example;
 use super::context::declarations;
 use crate::installation::{Installation, run_checks};
 
-const USAGE: &str = "usage: cargo xtask examples [<page>]";
+const USAGE: &str = "usage: cargo xtask specification [<page>]";
 
 /// The pages that a reader follows from start to end. `cargo xtask guides` runs their programs.
 const GUIDES: &str = "docs/guides";
@@ -27,7 +27,7 @@ pub(crate) fn run(mut arguments: impl Iterator<Item = String>) -> ExitCode {
 
 fn execute(page: Option<&str>) -> Result<(), String> {
     let root = xtask::workspace::root()?;
-    let directory = xtask::workspace::cargo_target(&root).join("examples");
+    let directory = xtask::workspace::cargo_target(&root).join("specification");
 
     let mut pages = Vec::new();
 

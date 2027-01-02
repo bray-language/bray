@@ -357,10 +357,10 @@ The project of a failed step stays in `target/guides/projects/`, so you can look
 This command checks each `bray` code block in the specification and in the [Bray style guide](bray-style-guide.md):
 
 ```bash
-cargo xtask examples
+cargo xtask specification
 ```
 
-To check some pages only, add a part of their path, such as `cargo xtask examples types/traits`.
+To check some pages only, add a part of their path, such as `cargo xtask specification types/traits`.
 
 An example must parse, have the format that `bray fmt` writes, and pass `bray check`. Most examples are fragments, so the
 command finds a place in a program where the lines can stand. An example can use what an earlier one on the same page
@@ -373,9 +373,9 @@ parameter`. Otherwise it says nothing about the rule that the example shows, so 
 their own stand for lines that the example leaves out. Use a `text` block for a form that isn't Bray code, such as
 `for <pattern> in <source>`.
 
-`PLANNED` in `xtask/compiler/src/examples/check.rs` lists features that the specification describes before Bray has them,
-each with the error that Bray gives until then and the issue. The command fails when such an example passes, so that the
-entry doesn't outlive the issue.
+`PLANNED` in `xtask/compiler/src/specification/check.rs` lists features that the specification describes before Bray has
+them, each with the error that Bray gives until then and the issue. The command fails when such an example passes, so
+that the entry doesn't outlive the issue.
 
 ## Native composition tests
 

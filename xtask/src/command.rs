@@ -116,19 +116,19 @@ pub fn failure(operation: &str, output: &Output) -> String {
     format!("{operation} failed with status {}{details}", output.status)
 }
 
-const USAGE: &str = "usage: cargo xtask <compiler-known | composition | editor | examples | format | guides | install | language-server | message-catalogs | package-interface | performance | pull-request | readiness | runtime-artifact | standard-library | style | test | toolchain> ...";
+const USAGE: &str = "usage: cargo xtask <compiler-known | composition | editor | format | guides | install | language-server | message-catalogs | package-interface | performance | pull-request | readiness | runtime-artifact | specification | standard-library | style | test | toolchain> ...";
 
 /// Tasks that link the compiler run in the `xtask-compiler` executable.
 const COMPILER_TASKS: [&str; 11] = [
     "compiler-known",
     "composition",
-    "examples",
     "guides",
     "message-catalogs",
     "package-interface",
     "performance",
     "readiness",
     "runtime-artifact",
+    "specification",
     "standard-library",
     "toolchain",
 ];

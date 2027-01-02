@@ -282,7 +282,7 @@ jobs:
         run: ./target/ci/xtask-compiler guides
       - name: Check the examples in the specification
         if: ${{ !cancelled() }}
-        run: ./target/ci/xtask-compiler examples
+        run: ./target/ci/xtask-compiler specification
 
   # Builds and runs every performance workload once. A failing workload, a broken peer, or a
   # conformance failure fails the job. That includes a hello world executable more than 5% larger
