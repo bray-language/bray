@@ -1,13 +1,14 @@
 trusted module std.fs;
 
-using std.io;
 using core.memory;
+using std.clone;
 using std.hash;
+using std.io;
 using std.path;
 using internal std.platform;
 
 /// A file or directory inside a directory.
-@parts(Equatable, std.hash.Hashable)
+@parts(std.clone.Cloneable, Equatable, std.hash.Hashable)
 struct DirectoryEntry
 {
     /// The name of the entry in its directory. `directory.join(&entry.name)` is its path.

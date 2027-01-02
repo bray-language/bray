@@ -51,7 +51,8 @@ impl ClockErrorFormat = ClockError(core.format.Format<Destination>)
     }
 }
 
-/// A reading of the monotonic clock, which never goes back. It has a meaning only in the process that read it.
+/// A reading of the monotonic clock, which never goes back. It has a meaning only in the process that read it,
+/// so it has no text. Print the duration between two of them.
 @parts(Copyable, Equatable, TotalOrder, std.hash.Hashable)
 struct Instant
 {

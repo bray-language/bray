@@ -62,7 +62,7 @@ fn an_error_names_the_constructor_of_another_package_after_its_type() {
             "constructor of example.package.api.Shelf with signature () -> example.package.api.Shelf<T>",
         ),
         (
-            "_ = example.package.api.Shelf<i32>.holding();",
+            "_ = example.package.api.Shelf<i32>.holding(1, 2);",
             "example.package.api.Shelf.holding with signature (i32) -> example.package.api.Shelf<i32>",
         ),
     ] {

@@ -333,8 +333,10 @@ internal func invalid_wide_offset(pos bytes: &[u8], from: usize) -> usize?
         // Many texts change so often between scalars of different lengths that a CPU can't predict the lengths. This
         // has no branch that depends on them. It costs more than it saves for a single wide scalar among ASCII, so
         // there has to be another one after the at most four bytes of this one.
-        while offset >= 3 && length - end >= 4 + 2 * TEXT_BLOCK && !ascii_blocks(bytes, from = end + 4) &&
-            valid_block(bytes, from = end) && valid_block(bytes, from = end + TEXT_BLOCK)
+        while offset >= 3 && length - end >= 4 + 2 * TEXT_BLOCK && !ascii_blocks(bytes, from = end + 4) && valid_block(
+            bytes,
+            from = end
+        ) && valid_block(bytes, from = end + TEXT_BLOCK)
         {
             end += 2 * TEXT_BLOCK;
         }
@@ -404,6 +406,7 @@ internal func valid_block(pos bytes: &[u8], from: usize) -> bool
 
     // As signed numbers, the bytes that continue a scalar are the lowest ones.
     let signed = block.reinterpret<i8, TEXT_BLOCK>();
+
     let continuations = signed.less_elements(core.simd.Simd<i8, TEXT_BLOCK>.splat(-64));
 
     // A scalar that begins with 0xc0 or 0xc1 fits into one byte.
@@ -411,15 +414,17 @@ internal func valid_block(pos bytes: &[u8], from: usize) -> bool
         core.simd.Simd<u8, TEXT_BLOCK>.splat(0xc0)
     );
 
-    let first_too_high: u64 = high_bits(
-        block.saturating_subtract(core.simd.Simd<u8, TEXT_BLOCK>.splat(0xf5 - 0x80))
-    );
+    let first_too_high: u64 = high_bits(block.saturating_subtract(core.simd.Simd<u8, TEXT_BLOCK>.splat(0xf5 - 0x80)));
 
     // Scalars that fit into fewer bytes, surrogates, and values above 0x10ffff.
     let wrong_seconds = follows(previous, 0xe0) & signed.less_elements(core.simd.Simd<i8, TEXT_BLOCK>.splat(-96)) |
-        follows(previous, 0xf0) & signed.less_elements(core.simd.Simd<i8, TEXT_BLOCK>.splat(-112)) |
-        follows(previous, 0xed) & core.simd.Simd<i8, TEXT_BLOCK>.splat(-97).less_elements(signed) |
-        follows(previous, 0xf4) & core.simd.Simd<i8, TEXT_BLOCK>.splat(-113).less_elements(signed);
+        follows(previous, 0xf0) & signed.less_elements(core.simd.Simd<i8, TEXT_BLOCK>.splat(-112)) | follows(
+        previous,
+        0xed
+    ) & core.simd.Simd<i8, TEXT_BLOCK>.splat(-97).less_elements(signed) | follows(previous, 0xf4) & core.simd.Simd<
+        i8,
+        TEXT_BLOCK
+    >.splat(-113).less_elements(signed);
 
     return continues ^ continuations.bits() | first_too_high | (short_pairs | wrong_seconds).bits() == 0;
 }
@@ -507,7 +512,14 @@ internal func wide_scalar_width(pos start: u64) -> usize
     // bytes say then tells whether the form is too long for its value, or stands for a value that no scalar has.
     if start & 0xc0e0 == 0x80c0
     {
-        return if start & 0x1e == 0 { yield 0; } else { yield 2; };
+        return if start & 0x1e == 0
+        {
+            yield 0;
+        }
+        else
+        {
+            yield 2;
+        };
     }
 
     if start & 0xc0c0f0 == 0x8080e0
@@ -515,7 +527,14 @@ internal func wide_scalar_width(pos start: u64) -> usize
         let value: u64 = start & 0x200f;
 
         // The second one stands for the surrogates.
-        return if value == 0 || value == 0x200d { yield 0; } else { yield 3; };
+        return if value == 0 || value == 0x200d
+        {
+            yield 0;
+        }
+        else
+        {
+            yield 3;
+        };
     }
 
     if start & 0xc0c0c0f8 == 0x808080f0
@@ -523,7 +542,14 @@ internal func wide_scalar_width(pos start: u64) -> usize
         // The highest five of the 21 bits. Scalars end at 0x10ffff.
         let value: u64 = (start & 0x07) << 2 | start >> 12 & 0x03;
 
-        return if value == 0 || value > 0x10 { yield 0; } else { yield 4; };
+        return if value == 0 || value > 0x10
+        {
+            yield 0;
+        }
+        else
+        {
+            yield 4;
+        };
     }
 
     return 0;

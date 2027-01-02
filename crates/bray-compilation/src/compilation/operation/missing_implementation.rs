@@ -212,8 +212,8 @@ impl Compilation {
         }
 
         let members = self.participating_trait_members(site.binding_context, name)?;
-        let definitions = members.into_iter().map(|(_, definition)| definition);
-        let lacks_name = self.needs_type_name(site.binding_context, innermost, definitions)?;
+        let definitions = members.into_iter().map(|(_, definition)| definition).collect::<Vec<_>>();
+        let lacks_name = self.needs_type_name(site.binding_context, innermost, definitions.iter().copied())?;
 
         let role = match site.binding_context.semantic_values().type_data(innermost) {
             TypeData::Named { definition, .. } => compiler_known_representation(self, *definition),
@@ -228,6 +228,22 @@ impl Compilation {
                 .with_arg(receiver)
                 .with_arg(DiagnosticArg::actual_type(ty)),
         );
+
+        if let TypeData::TypeParameter(_) = site.binding_context.semantic_values().type_data(innermost) {
+            let parameter = bray_checker::diagnostic_type(&checker, innermost).map_err(FactQueryError::from)?;
+
+            let note = match definitions.first() {
+                Some(definition) => {
+                    let path = bray_checker::declaration_path(&checker, (*definition).into())?;
+
+                    DiagnosticNote::new(DiagnosticNoteKind::AskForTraitWithMember)
+                        .with_arg(DiagnosticArg::declaration_name(DiagnosticName::qualified(&path)))
+                }
+                None => DiagnosticNote::new(DiagnosticNoteKind::TypeParameterWithoutMember),
+            };
+
+            return Ok(explained.with_note(note.with_arg(DiagnosticArg::actual_type(parameter))));
+        }
 
         Ok(match role {
             Some(RepresentationRole::Result) => {

@@ -199,8 +199,9 @@ async func a_place_of_a_semaphore_returns_when_its_guard_ends()
 
     std.testing.assert_equal(&semaphore.available(), &2);
 
-    with _ = semaphore.acquire()
     {
+        let place = semaphore.acquire();
+
         std.testing.assert_equal(&semaphore.available(), &1);
     }
 

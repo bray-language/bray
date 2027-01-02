@@ -141,7 +141,7 @@ struct FixedSink
 {
     internal mut destination: &mut [u8];
     internal capacity: usize;
-    internal mut length: usize;
+    internal mut count: usize;
 
     /// Creates a destination that writes into `destination` from its start.
     construct(pos destination: &mut [u8]) -> Self
@@ -152,14 +152,14 @@ struct FixedSink
         {
             destination = destination,
             capacity = capacity,
-            length = 0,
+            count = 0,
         };
     }
 
-    /// Ends the borrow of the destination and returns the number of written bytes.
-    consume func finish() -> usize
+    /// Returns the number of written bytes.
+    func length() -> usize
     {
-        return self.length;
+        return self.count;
     }
 }
 
@@ -169,35 +169,35 @@ impl FixedSinkFormatting = FixedSink(Sink)
 
     mut func prepare(additional: usize) -> Result<unit, FixedSinkError>
     {
-        return ensure_fixed_capacity(length = self.length, capacity = self.capacity, count = additional);
+        return ensure_fixed_capacity(length = self.count, capacity = self.capacity, count = additional);
     }
 
     mut func write(pos source: &[u8]) -> Result<unit, FixedSinkError>
     {
         let count: usize = source.length();
 
-        try ensure_fixed_capacity(length = self.length, capacity = self.capacity, count = count);
+        try ensure_fixed_capacity(length = self.count, capacity = self.capacity, count = count);
 
-        let next_length: usize = self.length + count;
-        let available: &mut [u8] = &mut self.destination[self.length..next_length];
+        let next_length: usize = self.count + count;
+        let available: &mut [u8] = &mut self.destination[self.count..next_length];
 
         internal core.memory.copy_bytes(available, source);
 
-        self.length = next_length;
+        self.count = next_length;
 
         return Ok(unit);
     }
 
     mut func write_repeated(value: u8, count: usize) -> Result<unit, FixedSinkError>
     {
-        try ensure_fixed_capacity(length = self.length, capacity = self.capacity, count = count);
+        try ensure_fixed_capacity(length = self.count, capacity = self.capacity, count = count);
 
-        let next_length: usize = self.length + count;
-        let available: &mut [u8] = &mut self.destination[self.length..next_length];
+        let next_length: usize = self.count + count;
+        let available: &mut [u8] = &mut self.destination[self.count..next_length];
 
         internal core.memory.fill_bytes(available, value = value);
 
-        self.length = next_length;
+        self.count = next_length;
 
         return Ok(unit);
     }

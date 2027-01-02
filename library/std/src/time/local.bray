@@ -184,9 +184,9 @@ struct LocalDateTime
 
     /// Adds the years and months, and then the days. The time of the day stays the same. Returns none when there is no
     /// such date.
-    func add(pos period: CalendarPeriod, adjustment: DateAdjustment = DateAdjustment.Reject) -> LocalDateTime?
+    func checked_add(pos period: CalendarPeriod, adjustment: DateAdjustment = DateAdjustment.Reject) -> LocalDateTime?
     {
-        if let ?date = self.calendar_date.add(period, adjustment = adjustment)
+        if let ?date = self.calendar_date.checked_add(period, adjustment = adjustment)
         {
             return Self(date, self.clock_time);
         }

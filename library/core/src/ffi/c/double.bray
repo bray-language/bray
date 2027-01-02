@@ -1,7 +1,7 @@
 @target(target.c.DOUBLE == "r64")
 module core.ffi.c;
 
-@parts(Copyable)
+@parts(Copyable, Equatable, Comparable)
 @layout(transparent)
 /// A value of C `double`.
 struct Double

@@ -112,7 +112,7 @@ struct StableHasher
     }
 
     /// Returns the hash of the values written so far.
-    func finish() -> u128
+    func hash() -> u128
     {
         return self.state;
     }
@@ -157,7 +157,7 @@ func stable_hash<Value>(pos value: &Value) -> u128
 
     value.contribute(&mut hasher);
 
-    return hasher.finish();
+    return hasher.hash();
 }
 
 internal func contribute_unsigned<Value, Sink>(pos value: Value, pos sink: &mut Sink) -> unit

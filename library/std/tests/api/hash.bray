@@ -127,9 +127,9 @@ func incremental_hashing_preserves_write_order()
 
     let expected: u128 = 38418965358210241778837735452676065640;
 
-    std.testing.assert_equal(&first.finish(), &expected);
-    std.testing.assert_equal(&repeated.finish(), &expected);
-    assert(first.finish() != reversed.finish());
+    std.testing.assert_equal(&first.hash(), &expected);
+    std.testing.assert_equal(&repeated.hash(), &expected);
+    assert(first.hash() != reversed.hash());
 }
 
 func assert_stable_hash(pos value: u128, pos expected: u128)
@@ -197,7 +197,7 @@ func adjacent_strings_keep_their_boundary()
     block(std.hash.Hashable<std.hash.StableHasher>).contribute(&mut second);
     last(std.hash.Hashable<std.hash.StableHasher>).contribute(&mut second);
 
-    assert(first.finish() != second.finish());
+    assert(first.hash() != second.hash());
 }
 
 @test

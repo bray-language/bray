@@ -186,7 +186,7 @@ trusted func assert_binary_real_format(
 
     std.testing.assert_ok<unit, core.format.FixedSinkError>(written);
 
-    let length: usize = sink.finish();
+    let length: usize = sink.length();
 
     assert(core.bytes.equals(&storage[0..length], expected.as_bytes()));
 }
@@ -359,7 +359,7 @@ func assert_long_decimal(
 
     std.testing.assert_ok<unit, core.format.FixedSinkError>(written);
 
-    let length: usize = sink.finish();
+    let length: usize = sink.length();
     let mut checksum: u64 = 14695981039346656037;
 
     for index in 0..length

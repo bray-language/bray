@@ -120,7 +120,7 @@ struct KeyHasher
     {
         if self.reproducible
         {
-            return spread_stable_hash(self.stable.finish());
+            return spread_stable_hash(self.stable.hash());
         }
 
         self.state2 ^= 0xff;

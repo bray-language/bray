@@ -221,12 +221,6 @@ fn arguments_without_a_parameter_say_why() {
         matches!(reason, Rejection::PositionalUnavailable { ordinal: 1, .. })
     });
 
-    assert_argument_rejection("echo(other = 1)", |reason| matches!(reason, Rejection::UnknownName { .. }));
-
-    assert_argument_rejection("holder.echo(other = 1)", |reason| {
-        matches!(reason, Rejection::UnknownName { .. })
-    });
-
     assert_argument_rejection("first(a = 1, 2)", |reason| {
         matches!(reason, Rejection::PositionalAfterNamed { ordinal: 1 })
     });

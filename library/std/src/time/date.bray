@@ -101,7 +101,7 @@ struct Date
     }
 
     /// Adds the years and months, and then the days. Returns none when there is no such date.
-    func add(pos period: CalendarPeriod, adjustment: DateAdjustment = DateAdjustment.Reject) -> Date?
+    func checked_add(pos period: CalendarPeriod, adjustment: DateAdjustment = DateAdjustment.Reject) -> Date?
     {
         let months: i64 = (self.calendar_year as i64 + period.years() as i64) * 12 + self.month_of_year as i64 - 1 +
             period.months() as i64;

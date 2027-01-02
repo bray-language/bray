@@ -530,6 +530,10 @@ define_diagnostic_categories! {
     CheckingIncompatibleCandidate,
     /// An argument without a name is given for a parameter or field that takes its value only by name.
     CheckingUnnamedArgument,
+    /// A call or a construction gives no value for a parameter or a field that needs one.
+    CheckingMissingInput,
+    /// A call or a construction names a parameter or a field that doesn't exist.
+    CheckingUnknownInput,
     /// A call names a type that has no constructor without a name.
     CheckingNoUnnamedConstructor,
     /// A call calls a value whose type isn't callable.
@@ -1207,6 +1211,8 @@ impl DiagnosticKind {
             Self::CheckingAmbiguousCandidate => 7010,
             Self::CheckingIncompatibleCandidate => 7012,
             Self::CheckingUnnamedArgument => 7313,
+            Self::CheckingMissingInput => 7329,
+            Self::CheckingUnknownInput => 7330,
             Self::CheckingNoUnnamedConstructor => 7317,
             Self::CheckingUncallableValue => 7318,
             Self::CheckingTargetRepresentationUnavailable => 7014,
@@ -1407,6 +1413,18 @@ impl DiagnosticKind {
         };
 
         DiagnosticCode::new(raw)
+    }
+
+    /// Whether the error says that nothing takes the operands or arguments of an operation.
+    pub const fn rejects_every_candidate(self) -> bool {
+        matches!(
+            self,
+            Self::CheckingNoApplicableCandidate
+                | Self::CheckingIncompatibleCandidate
+                | Self::CheckingUnnamedArgument
+                | Self::CheckingMissingInput
+                | Self::CheckingUnknownInput
+        )
     }
 
     /// Returns the machine key for this diagnostic category.
@@ -1674,6 +1692,8 @@ impl DiagnosticKind {
             Self::CheckingAmbiguousCandidate => "checking_ambiguous_candidate",
             Self::CheckingIncompatibleCandidate => "checking_incompatible_candidate",
             Self::CheckingUnnamedArgument => "checking_unnamed_argument",
+            Self::CheckingMissingInput => "checking_missing_input",
+            Self::CheckingUnknownInput => "checking_unknown_input",
             Self::CheckingNoUnnamedConstructor => "checking_no_unnamed_constructor",
             Self::CheckingUncallableValue => "checking_uncallable_value",
             Self::CheckingTargetRepresentationUnavailable => "checking_target_representation_unavailable",

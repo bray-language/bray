@@ -87,15 +87,6 @@ struct SemaphoreGuard
 {
     internal semaphore: &Semaphore;
 
-    /// Gives the guard to the body of a `with` expression.
-    consume enter() -> Self
-    {
-        return self;
-    }
-
-    /// Gives the place back when the body ends.
-    exit(pos guard: Self) {}
-
     destruct()
     {
         _ = core.atomic.fetch_add<usize, 2>(&self.semaphore.places, 1);
