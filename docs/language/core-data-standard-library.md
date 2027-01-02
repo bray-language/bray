@@ -191,6 +191,10 @@ callbacks. Formatting or tests cannot assume stable order for an unordered conta
 type with a [copy contract](types/copy-contracts.md) has an implementation, and `clone()` copies such a value. The
 implementation for these types needs no `using`.
 
+A struct or a union whose parts can be cloned takes the implementation from them with `@parts(std.clone.Cloneable)`. The
+copy has a clone of each part, internal fields included. A copyable type already has `clone()`, so it can't ask for it
+too. A box can be cloned when its value can. A tuple has `clone()` only when it is copyable.
+
 The collections in `std.collection` have an implementation when their elements do. The copy holds a clone of each
 element. A cloned hash collection gives its elements in the same order as the original. `std.path.Path`,
 `std.path.NativeText` and the owned C strings can be cloned too.

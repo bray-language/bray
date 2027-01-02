@@ -3241,6 +3241,9 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingArrayGeneratorCardinalityNotProvable => {
             MessageTemplate::new(CHECKING_ARRAY_GENERATOR_CARDINALITY_NOT_PROVABLE)
         }
+        DiagnosticKind::CheckingPartValueNotProvable => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this construction might not get exactly one value for each part",
+        )]),
         DiagnosticKind::CheckingInvalidStoredType => MessageTemplate::new(CHECKING_INVALID_STORED_TYPE),
         DiagnosticKind::CheckingRecursiveTypeRepresentation => {
             MessageTemplate::new(CHECKING_RECURSIVE_TYPE_REPRESENTATION)
@@ -3650,6 +3653,9 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::BindingNestedParts => MessageTemplate::new(&[MessageTemplatePart::Text(
             "a loop over the parts of a value is inside another one",
         )]),
+        DiagnosticKind::BindingConstructionWithoutParts => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "a construction with `each` isn't possible here",
+        )]),
         DiagnosticKind::BindingOldCalled => {
             MessageTemplate::new(&[MessageTemplatePart::Text("`old` isn't a function")])
         }
@@ -3995,6 +4001,8 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::ConstructArrayElementsIndividually
         | DiagnosticNoteKind::ArrayGeneratorMustYieldOncePerElement
         | DiagnosticNoteKind::ArrayGeneratorMustNotBreak
+        | DiagnosticNoteKind::YieldOncePerPart
+        | DiagnosticNoteKind::PartsConstructionMustNotBreak
         | DiagnosticNoteKind::ArrayGeneratorNeedsCountedSource
         | DiagnosticNoteKind::ArrayGeneratorSourceMustMatchLength => array_generator_note_template(kind),
         DiagnosticNoteKind::CopyPackedValueBeforeBorrow => MessageTemplate::new(NOTE_COPY_PACKED_VALUE_BEFORE_BORROW),
@@ -4134,10 +4142,13 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::NamePartsTraitOnce
         | DiagnosticNoteKind::UsePartsInMarkedImplementation
         | DiagnosticNoteKind::SeparatePartsLoops
+        | DiagnosticNoteKind::ConstructFromParts
         | DiagnosticNoteKind::ImplementForTypeParameter
         | DiagnosticNoteKind::KeepPartInLoop
         | DiagnosticNoteKind::ImplementTraitForPart
         | DiagnosticNoteKind::ChooseTraitSource
+        | DiagnosticNoteKind::LeaveOutPartTrait
+        | DiagnosticNoteKind::UseStructForTuple
         | DiagnosticNoteKind::UseTypeDirective
         | DiagnosticNoteKind::ImplementConversion
         | DiagnosticNoteKind::UseBuiltInImplementation => implementation_note_template(kind),
@@ -4543,11 +4554,14 @@ const fn implementation_note_template(kind: DiagnosticNoteKind) -> MessageTempla
             "Name only one of them. A refinement such as `TotalOrder` includes the trait that it refines.",
         )]),
         DiagnosticNoteKind::UsePartsInMarkedImplementation => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "Use it as the source of a `for` loop, directly in a function of an implementation that starts with `@parts`.",
+            "Use it as the source of a `for` loop or of an `each` that builds a value, directly in a function of an implementation that starts with `@parts`.",
         )]),
         DiagnosticNoteKind::SeparatePartsLoops => {
             MessageTemplate::new(&[MessageTemplatePart::Text("Use one loop after the other.")])
         }
+        DiagnosticNoteKind::ConstructFromParts => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "In an implementation that starts with `@parts`, write `T { each part in parts self { ... } }`, where `T` is the type that the implementation is for.",
+        )]),
         DiagnosticNoteKind::ImplementForTypeParameter => MessageTemplate::new(&[MessageTemplatePart::Text(
             "Write a name such as `T` that stands for every type, or remove `@parts`.",
         )]),
@@ -4560,6 +4574,14 @@ const fn implementation_note_template(kind: DiagnosticNoteKind) -> MessageTempla
         DiagnosticNoteKind::ChooseTraitSource => MessageTemplate::new(&[MessageTemplatePart::Text(
             "The type already gets this trait from its parts. Remove this implementation, or remove the trait from `@parts(...)`.",
         )]),
+        DiagnosticNoteKind::UseStructForTuple => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Structs and unions can get this member from their parts, because its code constructs a value with the name of its type. A tuple has no such name. Use a struct instead.",
+        )]),
+        DiagnosticNoteKind::LeaveOutPartTrait => MessageTemplate::new(&[
+            MessageTemplatePart::Text("An implementation for other types already covers this one. Leave "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ExpectedType),
+            MessageTemplatePart::Text(" out of `@parts(...)`."),
+        ]),
         DiagnosticNoteKind::UseTypeDirective => MessageTemplate::new(&[MessageTemplatePart::Text(
             "A struct or union takes `@layout(...)` and `@parts(...)`. With `@parts(Copyable)` its values can be copied.",
         )]),
@@ -4609,6 +4631,12 @@ const fn array_generator_note_template(kind: DiagnosticNoteKind) -> MessageTempl
         }
         DiagnosticNoteKind::ArrayGeneratorMustNotBreak => MessageTemplate::new(&[MessageTemplatePart::Text(
             "Remove the `break` and yield a value for each remaining element. To stop early, use a generator that doesn't fill an array.",
+        )]),
+        DiagnosticNoteKind::YieldOncePerPart => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Yield one value on every path through the body of `each`. A path that leaves the function can also yield none.",
+        )]),
+        DiagnosticNoteKind::PartsConstructionMustNotBreak => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Remove the `break`. Every part needs a value.",
         )]),
         DiagnosticNoteKind::ArrayGeneratorNeedsCountedSource => MessageTemplate::new(&[MessageTemplatePart::Text(
             "Iterate over a range, an array or a slice with as many elements as the array. Another source works too when its cursor implements `FiniteIterator` with a `remaining` that returns `usize`.",

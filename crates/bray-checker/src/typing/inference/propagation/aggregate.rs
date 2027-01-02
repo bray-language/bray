@@ -341,6 +341,38 @@ pub(super) fn infer_general_generator<C>(
     inference.add_evidence(variable, ty, expression_id);
 }
 
+/// Each round of the construction of a value from its parts yields a value with the type of the part.
+pub(super) fn infer_parts_construction<C>(
+    request: CheckerUnitView<'_, C>,
+    expression_id: BoundExpressionId,
+    expression: &bray_bound_tree::BoundStructuredExpression,
+    variables: &NodeVariables<BoundExpressionId>,
+    regions: &ExpressionTypeRegions,
+    inference: &mut TypeInferenceContext,
+) where
+    C: CheckerRequestContext + ?Sized,
+{
+    let kind = ResultRegionKind::PartsConstruction;
+
+    let Some((_, yielded)) = generator_inference_variables(expression_id, expression, variables, regions, kind) else {
+        return;
+    };
+
+    let [iteration] = expression.operands() else {
+        panic!("a construction from parts has one iteration, not {:?}", expression.operands());
+    };
+
+    let iteration = request
+        .view()
+        .expression(*iteration)
+        .expect("a checked expression is committed");
+
+    // A source that isn't the parts of a value has an error of its own.
+    if let Some(part) = request.view().iterated_part(iteration) {
+        expect_of_join(request, yielded, ExpectedType::of_place(part), inference);
+    }
+}
+
 pub(super) fn infer_catch<C>(
     request: CheckerUnitView<'_, C>,
     expression_id: BoundExpressionId,

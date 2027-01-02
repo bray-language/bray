@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use super::core::UnitTranslator;
 use super::support::{llvm, next_helper};
-use bray_codegen::{CodegenFailure, CodegenTypeKind};
+use bray_codegen::{CodegenFailure, CodegenTypeKind, CodegenUnionVariantLayout};
 use bray_ir::{
     ConstructionInputId, ConstructionTarget, ConversionTarget, MirAggregate, MirAggregateKind, MirConstruction,
     MirHelperReference, MirOperation, SelectedConversion,
@@ -80,6 +80,27 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 self.fill_repeated_array(storage, element_type, length, element)?;
 
                 Ok(storage.into())
+            }
+            MirAggregateKind::UnionVariant(variant) => {
+                let (storage, layout) = self.start_union(operation, variant)?;
+
+                assert_eq!(
+                    aggregate.operands().len(),
+                    layout.fields().len(),
+                    "a union value has every field of its variant"
+                );
+
+                for (operand, field) in aggregate.operands().iter().zip(layout.fields()) {
+                    let operand = self.operand(operand)?;
+                    let destination = self.field_place(storage, field)?;
+
+                    self.write_place(destination, operand, field.ty())?;
+                }
+
+                self.place_value(storage, result, "aggregate.union")
+            }
+            MirAggregateKind::PartsBuilder | MirAggregateKind::FromParts => {
+                panic!("a body with known parts has no {:?}", aggregate.kind())
             }
             MirAggregateKind::NullablePresent => {
                 let [operand] = aggregate.operands() else {
@@ -291,27 +312,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
         let result = self.operation_result_type(operation);
 
-        let mapping = self
-            .type_mapping(result)
-            .expect("checked MIR construction translation requires an established mapping or value");
-
-        let variant = mapping
-            .kind()
-            .union_variant(variant)
-            .cloned()
-            .expect("checked MIR construction translation requires an established mapping or value");
-
-        let storage = if self.types.is_address_value(result)? {
-            self.result_place(operation, "construction.union")?
-        } else {
-            let mapped = self.types.map(result)?;
-
-            self.allocate_temporary(mapped, "construction.union")?
-        };
-
-        // Only the tag and active fields form the initialized union value. Clearing
-        // inactive payload storage makes small variants pay for the largest variant.
-        self.store_union_tag(storage, result, variant.tag())?;
+        let (storage, variant) = self.start_union(operation, variant)?;
 
         for construction_input in construction.inputs() {
             let input = construction_input.input();
@@ -337,6 +338,39 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         }
 
         self.place_value(storage, result, "construction.union.value")
+    }
+
+    /// Returns the storage of a new union value that has the tag of a variant, and the layout of that variant.
+    fn start_union(
+        &mut self,
+        operation: &MirOperation,
+        variant: bray_symbols::UnionVariantSymbolId,
+    ) -> Result<(PointerValue<'context>, CodegenUnionVariantLayout), CodegenFailure> {
+        let result = self.operation_result_type(operation);
+
+        let mapping = self
+            .type_mapping(result)
+            .expect("checked MIR construction translation requires an established mapping or value");
+
+        let variant = mapping
+            .kind()
+            .union_variant(variant)
+            .cloned()
+            .expect("checked MIR construction translation requires an established mapping or value");
+
+        let storage = if self.types.is_address_value(result)? {
+            self.result_place(operation, "construction.union")?
+        } else {
+            let mapped = self.types.map(result)?;
+
+            self.allocate_temporary(mapped, "construction.union")?
+        };
+
+        // Only the tag and active fields form the initialized union value. Clearing
+        // inactive payload storage makes small variants pay for the largest variant.
+        self.store_union_tag(storage, result, variant.tag())?;
+
+        Ok((storage, variant))
     }
 
     /// Converts a value. A result with parts that needs a storage of its own rests in `destination` if there is one.

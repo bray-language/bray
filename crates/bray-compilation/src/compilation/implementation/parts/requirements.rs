@@ -139,6 +139,8 @@ impl Compilation {
         let mut diagnostics = DiagnosticBag::new();
 
         for (definition, _) in &self.part_traits(subject, cancellation)?.value().named {
+            diagnostics.add_range(self.repeated_part_trait(subject, *definition, cancellation)?);
+
             // The type can ask for several traits, and every one has its own errors.
             diagnostics.add_range(
                 self.parts_requirements(subject, *definition, cancellation)?

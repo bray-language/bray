@@ -8,21 +8,10 @@ using std.path;
 using std.testing;
 
 /// Has no copy of its own, so a collection of it needs `clone()` for each element.
-@parts(Equatable, Comparable)
+@parts(Equatable, Comparable, std.clone.Cloneable)
 struct Ticket
 {
     number: u64;
-}
-
-impl TicketCloneable = Ticket(std.clone.Cloneable)
-{
-    func clone() -> Ticket
-    {
-        return
-        {
-            number = self.number
-        };
-    }
 }
 
 impl TicketFormat = Ticket(core.format.Format<Destination>)

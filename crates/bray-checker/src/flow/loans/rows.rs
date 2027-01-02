@@ -106,7 +106,10 @@ pub(super) fn built_parts(operation: &MirOperationKind) -> Option<Vec<(Part, &Mi
                 Some(aggregate.operands().iter().map(|value| (Part::NullableValue, value)).collect())
             }
             MirAggregateKind::Array => Some((0..).map(Part::Element).zip(aggregate.operands()).collect()),
-            MirAggregateKind::RepeatedArray => None,
+            MirAggregateKind::RepeatedArray
+            | MirAggregateKind::UnionVariant(_)
+            | MirAggregateKind::PartsBuilder
+            | MirAggregateKind::FromParts => None,
         },
         MirOperationKind::Construct(construction) => built_fields(construction),
         MirOperationKind::Convert { operand, conversion }

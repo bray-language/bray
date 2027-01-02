@@ -3,6 +3,7 @@
 use bray_compiler_known::{CompilerKnownDeclarationKey, ImplementationHook};
 use bray_ir::{MirPart, MirParts, MirPartsCase, MirProjectionKind, MirUnit};
 use bray_symbols::{CallableDefinitionId, SymbolOrdinal, TraitCallableFulfillmentSymbolId};
+use bray_target::TargetPropertyKind;
 
 use super::super::super::{CodegenPreparationError, Compilation};
 use super::super::specialization::ConcreteCodegenInstance;
@@ -42,13 +43,8 @@ impl Compilation {
         let key = CompilerKnownDeclarationKey::try_new("PartsCursorWhole").expect("the key of the field is valid");
 
         let cases = copies
-            .parts
-            .chunk_by(|left, right| left.place.variant == right.place.variant)
-            .map(|parts| MirPartsCase {
-                variant: parts[0].place.variant,
-                parts: parts.iter().map(mir_part).collect(),
-            })
-            .collect();
+            .cases()
+            .map(|(variant, parts)| MirPartsCase { variant, parts: parts.map(mir_part).collect() });
 
         let parts = MirParts {
             next,
@@ -56,7 +52,8 @@ impl Compilation {
                 .declaration_symbol(&key)
                 .expect("the cursor of a loop over parts has its catalog fields"),
             probe: copies.probe,
-            cases,
+            cases: cases.collect(),
+            boolean: self.target_property_type(TargetPropertyKind::ScalarBool)?,
         };
 
         bray_lowering::repeat_for_parts(self.semantic_value_store()?, &body, &parts).map_err(Into::into)

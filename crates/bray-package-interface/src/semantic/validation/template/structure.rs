@@ -474,6 +474,8 @@ fn validate_operation_references(
         | InterfaceCheckedTemplateOperation::Snapshot { .. }
         | InterfaceCheckedTemplateOperation::Sequence { .. }
         | InterfaceCheckedTemplateOperation::ArrayElement { .. }
+        | InterfaceCheckedTemplateOperation::PartsBuilder(_)
+        | InterfaceCheckedTemplateOperation::FromParts { .. }
         | InterfaceCheckedTemplateOperation::ArrayTransform { .. }
         | InterfaceCheckedTemplateOperation::Unary { .. }
         | InterfaceCheckedTemplateOperation::MachineUnary { .. }

@@ -9,6 +9,7 @@ use bray_symbols::{
     AnySymbolId, ExactSymbolId, ImplementationParticipationKind, ImplementationSymbolId, ImportedInterfaceId,
     InterfaceSymbolId, NamedTypeSymbolId, SymbolKey, TraitSymbolId,
 };
+use bray_syntax::{StructConstructionBodySyntax, SyntaxCast, SyntaxWalkControl, SyntaxWalkEvent, walk_syntax_node};
 
 use super::index::SubjectBucket;
 use crate::compilation::Compilation;
@@ -42,6 +43,8 @@ pub(in crate::compilation) struct ImplementedTraits {
     traits: BTreeMap<ImplementationSymbolId, TraitSymbolId>,
     /// The first implementation with `@parts` of each trait.
     for_parts: BTreeMap<TraitSymbolId, ImplementationSymbolId>,
+    /// The implementations with `@parts` that construct a value from its parts.
+    constructing: BTreeSet<ImplementationSymbolId>,
     /// Pairs that another package found to overlap apart from a constraint. The smaller identity comes first.
     conditional_overlaps: BTreeSet<[ImplementationSymbolId; 2]>,
 }
@@ -79,8 +82,14 @@ impl ImplementedTraits {
     }
 
     /// Returns the implementation with `@parts` of a trait. Several of them overlap, which is an error.
-    pub(super) fn for_parts(&self, definition: TraitSymbolId) -> Option<ImplementationSymbolId> {
+    pub(in crate::compilation) fn for_parts(&self, definition: TraitSymbolId) -> Option<ImplementationSymbolId> {
         self.for_parts.get(&definition).copied()
+    }
+
+    /// Whether an implementation with `@parts` constructs a value from its parts. Only structs and unions have such a
+    /// construction, because it names the type of the value.
+    pub(in crate::compilation) fn constructs_from_parts(&self, implementation: ImplementationSymbolId) -> bool {
+        self.constructing.contains(&implementation)
     }
 
     /// Returns the traits with two implementations that this package has to compare.
@@ -218,6 +227,7 @@ impl Compilation {
 
             result.traits.extend(outline.traits);
             subjects.extend(outline.subjects);
+            result.constructing.extend(outline.constructing);
             diagnostics.push(reports);
 
             if !is_alone {
@@ -244,6 +254,12 @@ impl Compilation {
             {
                 result.for_parts.entry(definition).or_insert(participant.implementation());
                 subject = Some(SubjectBucket::AnyParts);
+
+                if origin == ImplementationOrigin::Source
+                    && self.source_constructs_from_parts(participant.implementation())?
+                {
+                    result.constructing.insert(participant.implementation());
+                }
             }
 
             result.implementations.entry(definition).or_default().push(TraitImplementation {
@@ -256,6 +272,40 @@ impl Compilation {
         }
 
         Ok(DiagnosticResult::new(result, DiagnosticBag::merged_all(&diagnostics)))
+    }
+
+    /// Whether an implementation of this package has a construction such as `T { each part in parts self { ... } }`.
+    ///
+    /// The answer depends on the whole source. Only a query whose value rarely changes may ask for it.
+    fn source_constructs_from_parts(&self, implementation: ImplementationSymbolId) -> Result<bool, FactQueryError> {
+        let anchor = self
+            .symbol_graph()?
+            .declaration_syntax_anchor(implementation.into_any())
+            .unwrap_or_else(|| panic!("an implementation of a source has a declaration: {implementation:?}"));
+
+        // The surface hides what a body holds.
+        let source = self.source_tree(anchor.source_id());
+
+        let declaration = anchor
+            .find_node(|_| source)
+            .unwrap_or_else(|| panic!("a source has the node of its declaration: {anchor:?}"));
+
+        let mut constructs = false;
+
+        walk_syntax_node(&declaration, |event| {
+            if let SyntaxWalkEvent::EnterNode(node) = event
+                && let Some(construction) = StructConstructionBodySyntax::cast_from(node)
+                && construction.generator_iteration_expressions().next().is_some()
+            {
+                constructs = true;
+
+                return SyntaxWalkControl::Stop;
+            }
+
+            SyntaxWalkControl::Continue
+        });
+
+        Ok(constructs)
     }
 
     /// Returns the traits and subjects of the given implementations of a package, and which of all its implementations
@@ -309,6 +359,7 @@ impl Compilation {
 struct ImportedOutline {
     traits: Vec<(ImplementationSymbolId, TraitSymbolId)>,
     subjects: Vec<(ImplementationSymbolId, SubjectBucket)>,
+    constructing: Vec<ImplementationSymbolId>,
     conditional_overlaps: Vec<[ImplementationSymbolId; 2]>,
 }
 
@@ -342,6 +393,10 @@ fn resolve_outline(
         })?;
 
         result.subjects.push((*implementation, subject));
+
+        if outlined.constructs_from_parts() {
+            result.constructing.push(*implementation);
+        }
     }
 
     for overlap in outline.conditional_overlaps() {

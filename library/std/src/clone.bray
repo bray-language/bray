@@ -17,3 +17,28 @@ impl CopyableCloneable = T(Cloneable)
         return self;
     }
 }
+
+/// The copy has a box of its own.
+impl BoxCloneable = box T(Cloneable)
+    with(T: Cloneable)
+{
+    func clone() -> box T
+    {
+        return box((self.*)(Cloneable).clone());
+    }
+}
+
+@parts
+impl CloneableParts = T(Cloneable)
+{
+    func clone() -> T
+    {
+        return T
+        {
+            each part in parts self
+            {
+                yield part.clone();
+            }
+        };
+    }
+}

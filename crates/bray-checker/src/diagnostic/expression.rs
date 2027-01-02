@@ -42,9 +42,9 @@ pub(crate) const fn expression_category(expression: &BoundExpression) -> Diagnos
             BoundStructuredExpressionKind::NullablePropagation | BoundStructuredExpressionKind::ResultPropagation => {
                 DiagnosticExpressionCategory::Propagation
             }
-            BoundStructuredExpressionKind::ArrayGenerator | BoundStructuredExpressionKind::GeneralGenerator => {
-                DiagnosticExpressionCategory::Generator
-            }
+            BoundStructuredExpressionKind::ArrayGenerator
+            | BoundStructuredExpressionKind::GeneralGenerator
+            | BoundStructuredExpressionKind::PartsConstruction => DiagnosticExpressionCategory::Generator,
             BoundStructuredExpressionKind::Borrow => DiagnosticExpressionCategory::Borrow,
             BoundStructuredExpressionKind::PatternTest
             | BoundStructuredExpressionKind::Condition

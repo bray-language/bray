@@ -399,6 +399,8 @@ where
                 Ok(self.intern_value(ty, ConstantValueKind::Tuple(values.into())))
             }
             CheckedTemplateOperation::RepeatedArray { value } => self.evaluate_repeated_array(*value, ty),
+            CheckedTemplateOperation::PartsBuilder(operands) => self.evaluate_parts_builder(operands, ty),
+            CheckedTemplateOperation::FromParts { builder } => self.evaluate_from_parts(*builder, ty),
             CheckedTemplateOperation::Array(elements) => {
                 let values = self.evaluate_nodes(elements)?;
 

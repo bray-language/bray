@@ -30,7 +30,7 @@ pub use lookup::{
 };
 pub use query::{
     BindingQueryContext, BindingQueryError, BindingQueryResult, BindingSymbolQueryEvaluator, InherentTypeMemberLookup,
-    SymbolQueryErrorProvider, SymbolQueryProvider,
+    SymbolQueryErrorProvider, SymbolQueryProvider, WholeAndPart,
 };
 pub use surface::{BoundTrustedCapability, PredicateClauseBindingContext, bind_trusted_capability_clause};
 pub use unit::BoundUnitConstructionError;

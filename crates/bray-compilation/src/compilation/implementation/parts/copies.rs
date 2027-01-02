@@ -23,6 +23,26 @@ pub(in crate::compilation) struct PartCopies {
     pub(in crate::compilation) probe: GenericSubstitutionId,
     /// The parts in declaration order.
     pub(in crate::compilation) parts: Vec<PartCopy>,
+    /// The variants in declaration order when the type is a union.
+    pub(in crate::compilation) variants: Option<Arc<[UnionVariantSymbolId]>>,
+}
+
+impl PartCopies {
+    /// Returns the cases of the type, each with its parts. A struct or a tuple has one.
+    pub(in crate::compilation) fn cases(
+        &self,
+    ) -> impl Iterator<Item = (Option<UnionVariantSymbolId>, impl Iterator<Item = &PartCopy>)> {
+        let variants = match &self.variants {
+            Some(variants) => variants.iter().copied().map(Some).collect::<Vec<_>>(),
+            None => vec![None],
+        };
+
+        variants.into_iter().map(|variant| {
+            let parts = self.parts.iter().filter(move |part| part.place.variant == variant);
+
+            (variant, parts)
+        })
+    }
 }
 
 /// What a copy of the body of a loop over parts says about its part.
@@ -45,6 +65,9 @@ pub(in crate::compilation) struct PartPlace {
     /// How a constant value reaches the part, if that is visible.
     step: Option<ConstantPlaceStep>,
 }
+
+/// Where the parts of a type are, and the variants of a union.
+type PartPlaces = (Vec<PartPlace>, Option<Arc<[UnionVariantSymbolId]>>);
 
 impl Compilation {
     /// Returns what a loop needs whose cursor is `cursor` in code with the arguments `arguments`.
@@ -93,7 +116,7 @@ impl Compilation {
 
         let mut copies = Vec::with_capacity(requirements.len());
 
-        let places = self.part_places(whole, cancellation)?;
+        let (places, variants) = self.part_places(whole, cancellation)?;
 
         assert_eq!(places.len(), requirements.len(), "every part of {whole:?} has one requirement");
 
@@ -127,6 +150,7 @@ impl Compilation {
         let copies = PartCopies {
             probe: parts.with_part(values, parts.identity(), whole)?,
             parts: copies,
+            variants,
         };
 
         Ok(DiagnosticResult::new(copies, diagnostics))
@@ -151,19 +175,21 @@ impl Compilation {
         Ok(DiagnosticResult::new(parts.collect(), diagnostics))
     }
 
-    /// Returns where the parts of a type are.
-    fn part_places(&self, whole: TypeId, cancellation: &CancellationToken) -> Result<Vec<PartPlace>, FactQueryError> {
+    /// Returns where the parts of a type are, and the variants of a union.
+    fn part_places(&self, whole: TypeId, cancellation: &CancellationToken) -> Result<PartPlaces, FactQueryError> {
         let definition = match self.semantic_value_store()?.type_data(whole) {
             TypeData::Named { definition, .. } => *definition,
             TypeData::Tuple(elements) => {
-                return Ok((0..)
+                let places = (0..)
                     .take(elements.len())
                     .map(|position| PartPlace {
                         variant: None,
                         position,
                         step: Some(ConstantPlaceStep::TupleElement(SymbolOrdinal::new(position))),
                     })
-                    .collect());
+                    .collect();
+
+                return Ok((places, None));
             }
             ty => panic!("only a struct, a union or a tuple has parts, not {ty:?}"),
         };
@@ -171,25 +197,28 @@ impl Compilation {
         let representation = self.declared_type_representation_with_cancellation(definition, cancellation)?;
 
         Ok(match representation.value().storage() {
-            DeclaredStorageShape::Structure(members) => members
-                .iter()
-                .zip(0..)
-                .map(|(member, position)| PartPlace {
+            DeclaredStorageShape::Structure(members) => {
+                let places = members.iter().zip(0..).map(|(member, position)| PartPlace {
                     variant: None,
                     position,
                     step: member.field().map(ConstantPlaceStep::StructField),
-                })
-                .collect(),
-            DeclaredStorageShape::Union(variants) => variants
-                .iter()
-                .flat_map(|variant| {
+                });
+
+                (places.collect(), None)
+            }
+            DeclaredStorageShape::Union(variants) => {
+                let places = variants.iter().flat_map(|variant| {
                     variant.members().iter().zip(0..).map(|(member, position)| PartPlace {
                         variant: Some(variant.variant()),
                         position,
                         step: member.field().map(ConstantPlaceStep::UnionPayloadField),
                     })
-                })
-                .collect(),
+                });
+
+                let variants = variants.iter().map(|variant| variant.variant());
+
+                (places.collect(), Some(variants.collect()))
+            }
         })
     }
 

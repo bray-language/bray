@@ -230,6 +230,10 @@ impl Compilation {
             return Ok(Overlap::Never);
         };
 
+        if self.meet_only_at_declarations(&left, &right, cancellation)? {
+            return Ok(Overlap::Never);
+        }
+
         for (header, substitution) in headers.into_iter().zip(substitutions) {
             // A type that is still open can get the trait from its parts.
             if let Some(subject) = header_type_with_parts(values, header, substitution)?
@@ -277,6 +281,12 @@ impl Compilation {
         let [first, second, ..] = candidates else {
             panic!("an ambiguity has at least two implementations: {candidates:?}");
         };
+
+        for candidate in [first, second] {
+            if let Some(diagnostic) = self.repeated_part_trait_of(candidate, cancellation)? {
+                return Ok([diagnostic].into_iter().collect());
+            }
+        }
 
         let [first, second] = [side(first)?, side(second)?];
 

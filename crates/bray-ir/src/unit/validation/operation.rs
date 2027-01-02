@@ -151,8 +151,11 @@ pub(super) fn validate_operation(
         },
         MirOperationKind::Aggregate(aggregate) => {
             let valid_arity = match aggregate.kind() {
-                MirAggregateKind::Tuple | MirAggregateKind::Array => true,
-                MirAggregateKind::RepeatedArray | MirAggregateKind::NullablePresent => aggregate.operands().len() == 1,
+                MirAggregateKind::Tuple | MirAggregateKind::Array | MirAggregateKind::UnionVariant(_) => true,
+                MirAggregateKind::RepeatedArray | MirAggregateKind::NullablePresent | MirAggregateKind::FromParts => {
+                    aggregate.operands().len() == 1
+                }
+                MirAggregateKind::PartsBuilder => matches!(aggregate.operands().len(), 0 | 2),
             };
 
             if !valid_arity {

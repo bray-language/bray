@@ -109,6 +109,8 @@ no cleanup, the synchronous body of a unit whose cleanup continues in its caller
 A loop over the parts of a value is also written out here. Its body is checked once, with a type parameter for the type
 of a part. When the type of the value is known, lowering copies the blocks that depend on that parameter once for each
 part, and each copy names the implementation that was chosen for its part. Blocks that don't depend on it stay shared.
+A construction over the parts has a builder, which stands for the values so far. The copies keep each of these values in
+a storage of its own, so that an early exit ends exactly those that exist.
 
 Compilation decides which rewrites a product needs and gathers their inputs. A service receives MIR and plain inputs, or
 a context through which it demands specialization facts such as concrete types, constant terms, integer folding, callee

@@ -1,4 +1,4 @@
-use bray_diagnostics::DiagnosticKind;
+use bray_diagnostics::{DiagnosticKind, DiagnosticNote, DiagnosticNoteKind};
 use bray_symbols::ConstantValueKind;
 use bray_testing::assert_goal_state_diagnostic_kind;
 
@@ -826,4 +826,431 @@ fn a_constant_knows_the_names_of_a_value() {
             "{constant} is none, not {value:?}"
         );
     }
+}
+
+/// A trait that makes another value, and how a type gets it from its parts.
+const TWIN: &str = r#"
+    module app;
+
+    using core;
+
+    trait Twin
+    {
+        func twin() -> Self;
+    }
+
+    impl NumberTwin = u32(Twin) { func twin() -> u32 { return self; } }
+    impl BoxTwin = box T(Twin) with(T: Twin) { func twin() -> box T { return box((self.*)(Twin).twin()); } }
+
+    @parts
+    impl TwinParts = T(Twin)
+    {
+        func twin() -> T { return T { each part in parts self { yield part.twin(); } }; }
+    }
+"#;
+
+#[test]
+fn a_value_is_constructed_from_its_parts() {
+    assert_eq!(
+        source_errors(&format!(
+            r#"{TWIN}
+            @parts(Twin) struct Empty {{}}
+            @parts(Twin) struct Pair {{ left: u32; internal right: box u32; }}
+            @parts(Twin) struct Holder<T> {{ value: T; }}
+            @parts(Twin) union Tree {{ Nothing; Leaf(pos value: u32); Node(pos left: box Tree, pos right: box Tree); }}
+
+            func twins(pos pair: &Pair, pos tree: &Tree, pos held: &Holder<Tree>) -> (Pair, Tree, Holder<Tree>)
+            {{
+                return (pair.twin(), tree.twin(), held.twin());
+            }}
+            "#
+        )),
+        []
+    );
+}
+
+/// Returns the errors of a member that makes another value of the type `T` from its parts.
+fn twin_errors(body: &str) -> Vec<(DiagnosticKind, String)> {
+    source_errors(&twin_source(body))
+}
+
+/// Returns a program with a member that makes another value of the type `T` from its parts.
+fn twin_source(body: &str) -> String {
+    format!(
+        r#"
+        module app;
+
+        using core;
+
+        struct Problem {{}}
+        struct Other {{}}
+
+        trait Twin {{ func twin() -> Self; func other() -> Result<Self, Problem>; }}
+
+        @parts
+        impl TwinParts = T(Twin)
+        {{
+            func twin() -> T {{ return T {{ each part in parts self {{ yield part.twin(); }} }}; }}
+            func other() -> Result<T, Problem> {{ {body} }}
+        }}
+        "#
+    )
+}
+
+#[test]
+fn every_part_gets_one_value() {
+    let source = |rounds: &str| {
+        twin_source(&format!(
+            "let made = T {{ each part in parts self {{ {rounds} }} }}; return .Ok(made);"
+        ))
+    };
+
+    for valid in [
+        "yield part.twin();",
+        "yield try part.other();",
+        "yield if true { yield part.twin(); } else { return .Error(Problem {}); };",
+        "yield part.twin(); continue;",
+        "if true { return .Error(Problem {}); } yield part.twin();",
+    ] {
+        assert_eq!(source_errors(&source(valid)), [], "{valid}");
+    }
+
+    for invalid in [
+        "if true {}",
+        "yield part.twin(); yield part.twin();",
+        "yield part.twin(); yield part.twin(); return .Error(Problem {});",
+        "if true { continue; } yield part.twin();",
+        "continue; ",
+        "yield part.twin(); break;",
+    ] {
+        assert_goal_state_diagnostic_kind(
+            compilation(&source(invalid)).check_diagnostics(),
+            DiagnosticKind::CheckingPartValueNotProvable,
+        );
+    }
+}
+
+#[test]
+fn a_construction_can_end_early_where_its_parts_can_end() {
+    let source = |condition: &str| {
+        format!(
+            "
+            module app;
+
+            trait Twin {{ func twin() -> Self?; }}
+
+            @parts
+            impl TwinParts = T(Twin) {condition}
+            {{
+                func twin() -> T? {{ return T {{ each part in parts self {{ yield part.twin()?; }} }}; }}
+            }}
+            "
+        )
+    };
+
+    let compilation = compilation(&source(""));
+    let errors = compilation.check_diagnostics();
+
+    assert_goal_state_diagnostic_kind(errors, DiagnosticKind::CheckingUnresolvedFinalization);
+
+    for error in errors.by_kind(DiagnosticKind::CheckingUnresolvedFinalization) {
+        let ty = format!("{:?}", error.args());
+
+        // The values so far have no type of their own.
+        assert!(!ty.contains("Tuple"), "{ty}");
+    }
+
+    // A value ends its parts, so they can end where it can.
+    assert_eq!(source_errors(&source("with(disposable<T>())")), []);
+    assert_eq!(source_errors(&source("with(T: Copyable)")), []);
+    assert_eq!(source_errors(&source("with(disposable<Self>())")), []);
+}
+
+#[test]
+fn a_part_can_end_where_its_whole_value_can() {
+    let source = |condition: &str| {
+        format!(
+            "
+            module app;
+
+            func end<X>(pos value: X) with(disposable<X>()) {{ _ = value; }}
+
+            trait Twin {{ func twin() -> Self; func drop_twin(); }}
+
+            @parts
+            impl TwinParts = T(Twin) {condition}
+            {{
+                func twin() -> T {{ return T {{ each part in parts self {{ yield part.twin(); }} }}; }}
+                func drop_twin() {{ for part in parts self {{ end(part.twin()); }} }}
+            }}
+            "
+        )
+    };
+
+    assert_eq!(source_errors(&source("with(disposable<T>())")), []);
+    assert_eq!(source_errors(&source("with(disposable<Self>())")), []);
+
+    let errors = source_errors(&source(""));
+
+    assert!(!errors.is_empty(), "nothing says that a part can end");
+}
+
+#[test]
+fn a_trait_has_one_marked_implementation_that_constructs_a_value() {
+    let construction = "{ return T { each part in parts self { yield part.twin(); } }; }";
+    let other = "{ return T { each part in parts self { let twin = part.twin(); yield twin; } }; }";
+    let plain = "{ for part in parts self { _ = part.twin(); } return self.twin(); }";
+
+    for [first, second] in [
+        [construction, other],
+        [construction, plain],
+        [plain, construction],
+    ] {
+        let source = format!(
+            "
+            module app;
+
+            trait Twin {{ func twin() -> Self; }}
+
+            @parts impl First = T(Twin) {{ func twin() -> T {first} }}
+            @parts impl Second = T(Twin) {{ func twin() -> T {second} }}
+            "
+        );
+
+        assert!(
+            source_errors(&source)
+                .iter()
+                .any(|(kind, _)| *kind == DiagnosticKind::CheckingOverlappingImplementation),
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn a_type_cannot_ask_for_a_trait_that_it_has_for_some_arguments() {
+    let source = |arguments: &str| {
+        format!(
+            "
+            module app;
+
+            trait Turned<X> {{ func turned() -> Self; }}
+
+            impl CopyTurned = T(Turned<{arguments}>) with(T: Copyable) {{ func turned() -> T {{ return self; }} }}
+
+            @parts
+            impl TurnedParts = T(Turned<X>)
+            {{
+                func turned() -> T {{ return T {{ each part in parts self {{ yield part.turned(); }} }}; }}
+            }}
+
+            @parts(Copyable, Turned) struct Empty {{}}
+            "
+        )
+    };
+
+    // The marked implementation is never for an argument that can't be copied.
+    let limited = source("box u32").replace("T(Turned<X>)\n", "T(Turned<X>) with(X: Copyable)\n");
+
+    assert_eq!(source_errors(&limited), []);
+
+    for arguments in ["u32", "Y"] {
+        assert_eq!(
+            source_errors(&source(arguments)),
+            [(DiagnosticKind::CheckingOverlappingImplementation, "Turned".to_owned())],
+            "{arguments}"
+        );
+    }
+}
+
+#[test]
+fn a_value_gets_the_type_of_its_part() {
+    let errors = twin_errors("return .Ok(T { each part in parts self { yield true; } });");
+
+    assert_eq!(
+        errors,
+        [(DiagnosticKind::CheckingIncompatibleExpressionType, "true".to_owned())]
+    );
+}
+
+#[test]
+fn a_construction_from_parts_needs_a_marked_implementation() {
+    let round = "{ each part in parts self { yield part.twin(); } }";
+
+    for misplaced in [
+        format!("_ = Other {round}; return .Error(Problem {{}});"),
+        "return .Ok(T { each part in [1, 2] { yield part; } });".to_owned(),
+    ] {
+        let kinds = twin_errors(&misplaced).into_iter().map(|(kind, _)| kind).collect::<Vec<_>>();
+
+        assert_eq!(kinds, [DiagnosticKind::BindingConstructionWithoutParts], "{misplaced}");
+    }
+
+    let kinds = twin_errors(&format!("let other: T = {round}; return .Ok(other);"))
+        .into_iter()
+        .map(|(kind, _)| kind)
+        .collect::<Vec<_>>();
+
+    // Without a type it is a generator, whose source is misplaced.
+    assert_eq!(kinds, [DiagnosticKind::BindingMisplacedParts]);
+
+    assert_eq!(
+        twin_errors(&format!(
+            "for outer in parts self {{ return .Ok(T {round}); }} return .Error(Problem {{}});"
+        ))
+        .into_iter()
+        .map(|(kind, _)| kind)
+        .collect::<Vec<_>>(),
+        [DiagnosticKind::BindingNestedParts]
+    );
+
+    let source =
+        "module app; struct Pair { left: u32; } func f() -> Pair { return Pair { each i in 0..1 { yield i; } }; }";
+
+    assert_goal_state_diagnostic_kind(
+        compilation(source).check_diagnostics(),
+        DiagnosticKind::BindingConstructionWithoutParts,
+    );
+}
+
+#[test]
+fn a_constant_is_constructed_from_its_parts() {
+    let compilation = compilation(
+        r#"
+        module app;
+
+        trait Next { const func next() -> Self; }
+
+        impl NumberNext = u32(Next) { const func next() -> u32 { return self + 1; } }
+
+        @parts
+        impl NextParts = T(Next)
+        {
+            const func next() -> T { return T { each part in parts self { yield part.next(); } }; }
+        }
+
+        @parts(Next) struct Ends { first: u32; last: u32; }
+        @parts(Next) struct Pair { left: u32; right: Ends; }
+        @parts(Next) union Choice { Empty; Filled(pos pair: Pair, rest: u32); }
+
+        const PAIR: Pair = (Pair { left = 1, right = Ends { first = 2, last = 3 } }).next();
+        const LEFT: u32 = PAIR.left;
+        const LAST: u32 = PAIR.right.last;
+
+        const func amount(pos choice: Choice) -> u32
+        {
+            return match choice
+            {
+                case Empty { yield 0; }
+                case Filled(pair, rest) { yield rest + pair.left; }
+            };
+        }
+
+        const EMPTY: u32 = amount(Choice.Empty.next());
+        const FILLED: u32 = amount(Choice.Filled(PAIR, rest = 5).next());
+        "#,
+    );
+
+    assert_eq!(diagnostic_kinds(compilation.check_diagnostics()), []);
+
+    let values =
+        ["LEFT", "LAST", "EMPTY", "FILLED"].map(|name| match source_constant_value(&compilation, name).kind() {
+            ConstantValueKind::Integer(value) => value.to_u64(),
+            value => panic!("{name} is an integer, not {value:?}"),
+        });
+
+    assert_eq!(values, [Some(2), Some(4), Some(0), Some(9)]);
+}
+
+#[test]
+fn a_construction_from_parts_is_for_structs_and_unions() {
+    let source = r#"
+        module app;
+
+        using core;
+
+        trait Twin { func twin() -> Self; }
+
+        impl CopyTwin = T(Twin) with(T: Copyable) { func twin() -> T { return self; } }
+        impl BoxTwin = box T(Twin) with(T: Twin) { func twin() -> box T { return box((self.*)(Twin).twin()); } }
+
+        @parts
+        impl TwinParts = T(Twin) { func twin() -> T { return T { each part in parts self { yield part.twin(); } }; } }
+
+        @parts(Copyable) struct Point { x: u32; }
+        @parts(Twin) struct Owner { point: Point; owned: box u32; }
+        @parts(Twin) union Shape { Nothing; Full(pos owner: Owner, pair: (u32, u32)); }
+        @parts(Twin) struct Holder<T> { value: T; }
+
+        func twins(pos pair: &(u32, u32), pos shape: &Shape, pos held: &Holder<Point>) -> ((u32, u32), Shape, Holder<Point>)
+        {
+            return (pair.twin(), shape.twin(), held.twin());
+        }
+    "#;
+
+    assert_eq!(source_errors(source), []);
+
+    let errors = |more: &str| source_errors(&format!("{source}\n{more}"));
+    let overlap = [(DiagnosticKind::CheckingOverlappingImplementation, "Twin".to_owned())];
+
+    assert_eq!(errors("@parts(Copyable, Twin) struct Both { x: u32; }"), overlap);
+    assert_eq!(errors("@parts(Copyable, Twin) struct Both<T> { value: T; }"), overlap);
+
+    assert_eq!(
+        errors(
+            "@parts(Copyable, Twin) struct Both { x: u32; } func f(pos both: &Both) -> Both { return both.twin(); }"
+        ),
+        overlap
+    );
+
+    // A tuple that can't be copied has no other implementation. The one for copyable types doesn't change the help.
+    let source = format!("{source}\nfunc f(pos pair: &(u32, box u32)) -> (u32, box u32) {{ return pair.twin(); }}");
+
+    assert_eq!(
+        notes(&source, DiagnosticKind::CheckingMissingViewImplementation),
+        [DiagnosticNoteKind::UseStructForTuple]
+    );
+}
+
+#[test]
+fn an_implementation_for_a_tuple_stands_beside_a_construction_from_parts() {
+    let source = "
+        module app;
+
+        trait Twin { func twin() -> Self; }
+
+        impl NumberTwin = u32(Twin) { func twin() -> u32 { return self; } }
+        impl PairTwin = (u32, bool)(Twin) { func twin() -> (u32, bool) { return self; } }
+
+        @parts
+        impl TwinParts = T(Twin) { func twin() -> T { return T { each part in parts self { yield part.twin(); } }; } }
+
+        @parts(Twin) struct Holder { number: u32; pair: (u32, bool); }
+    ";
+
+    assert_eq!(source_errors(source), []);
+
+    assert_eq!(
+        notes(
+            &format!("{source}\nfunc f(pos pair: &(u32, u32)) -> (u32, u32) {{ return pair.twin(); }}"),
+            DiagnosticKind::BindingUnresolvedName
+        ),
+        [
+            DiagnosticNoteKind::TypeWithoutMember,
+            DiagnosticNoteKind::UseStructForTuple
+        ]
+    );
+
+    assert_eq!(
+        source_errors(&format!("{source}\n@parts(Twin) struct Other {{ pair: (u32, u32); }}")),
+        [(DiagnosticKind::CheckingPartLacksTrait, "Twin".to_owned())]
+    );
+}
+
+/// Returns the notes of each error of `kind` in a source.
+fn notes(source: &str, kind: DiagnosticKind) -> Vec<DiagnosticNoteKind> {
+    compilation(source)
+        .check_diagnostics()
+        .by_kind(kind)
+        .flat_map(|error| error.notes().iter().map(DiagnosticNote::kind))
+        .collect()
 }

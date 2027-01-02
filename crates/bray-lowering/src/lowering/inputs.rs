@@ -23,6 +23,8 @@ pub(super) struct InputTemporary {
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 enum InputCleanup {
     Value(Option<AsyncCleanupPhases>),
+    /// The values that the construction of a value from its parts has so far.
+    Parts(Option<AsyncCleanupPhases>),
     Array {
         phases: Option<AsyncCleanupPhases>,
         element: TypeId,
@@ -36,7 +38,12 @@ enum InputCleanup {
 impl InputTemporary {
     /// Whether the temporary holds one whole value, whose cleanup the flow checker decides.
     pub(super) const fn is_value(&self) -> bool {
-        matches!(self.action, InputCleanup::Value(_))
+        matches!(self.action, InputCleanup::Value(_) | InputCleanup::Parts(_))
+    }
+
+    /// Whether the cleanup stands for several values, one for each part.
+    pub(super) const fn has_parts(&self) -> bool {
+        matches!(self.action, InputCleanup::Parts(_))
     }
 
     pub(super) const fn requires_cleanup(&self, phase: MirCleanupPhase) -> bool {
@@ -454,6 +461,12 @@ impl Lowerer<'_> {
         self.track_input(source, place, action);
     }
 
+    pub(super) fn track_parts_builder(&mut self, source: &MirSourceAnchor, builder: MirPlace) {
+        let phases = self.input_cleanup_phases(builder.ty());
+
+        self.track_input(source, builder, InputCleanup::Parts(phases));
+    }
+
     fn track_input(&mut self, source: &MirSourceAnchor, place: MirPlace, action: InputCleanup) {
         self.input_temporaries.push(InputTemporary {
             place,
@@ -520,7 +533,9 @@ impl Lowerer<'_> {
                 }
 
                 match temporary.action {
-                    InputCleanup::Value(_) | InputCleanup::Array { .. } => temporary.action.phases().is_some(),
+                    InputCleanup::Value(_) | InputCleanup::Parts(_) | InputCleanup::Array { .. } => {
+                        temporary.action.phases().is_some()
+                    }
                     InputCleanup::ScopeAdmission(_) => true,
                     InputCleanup::ScopedUse(expression) => {
                         let bray_bound_tree::BoundExpression::Structured(bound) = self
@@ -559,7 +574,9 @@ impl Lowerer<'_> {
             InputCleanup::Array { element, ref first, ref end, .. } => {
                 self.push_array_input_cleanup(block, phase, temporary, element, [first, end])
             }
-            InputCleanup::Value(_) => panic!("the flow checker decides the cleanup of {:?}", temporary.place),
+            InputCleanup::Value(_) | InputCleanup::Parts(_) => {
+                panic!("the flow checker decides the cleanup of {:?}", temporary.place)
+            }
         }
     }
 
@@ -602,7 +619,7 @@ impl Lowerer<'_> {
 impl InputCleanup {
     const fn phases(&self) -> Option<AsyncCleanupPhases> {
         match self {
-            Self::Value(phases) | Self::Array { phases, .. } => *phases,
+            Self::Value(phases) | Self::Parts(phases) | Self::Array { phases, .. } => *phases,
             Self::ScopeAdmission(_) | Self::ScopedUse(_) => Some(AsyncCleanupPhases::Lifecycle),
         }
     }

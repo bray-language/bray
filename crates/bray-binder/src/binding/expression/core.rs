@@ -572,7 +572,7 @@ where
         scope: LocalScopeId,
         syntax: &bray_syntax::GeneratorIterationExpressionSyntax,
     ) -> BindingResult<BoundExpressionId, C::UpstreamError> {
-        self.bind_generator_iteration(binder, scope, syntax)
+        self.bind_generator_iteration(binder, scope, syntax, false)
     }
 
     fn bind_type_expression(

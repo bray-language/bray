@@ -82,7 +82,7 @@ impl Compilation {
     }
 
     /// Whether one of the implementations for types that get a trait from their parts is for a type. A tuple gets each
-    /// trait, and another type gets those that its declaration names.
+    /// trait unless the implementation constructs a value, and another type gets those that its declaration names.
     pub(in crate::compilation::implementation) fn gets_implementation_from_parts(
         &self,
         parts: PartsImplementation,
@@ -92,6 +92,10 @@ impl Compilation {
         let named = parts.named(self.semantic_value_store()?);
 
         if matches!(self.semantic_value_store()?.type_data(ty), TypeData::Tuple(_)) {
+            if !parts.is_for_tuples {
+                return Ok(false);
+            }
+
             // A tuple meets a refinement through what the implementation of the refined trait promises.
             let traits = self.implemented_traits(cancellation)?;
 

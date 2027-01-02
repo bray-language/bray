@@ -131,7 +131,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
             }
             MirOperationKind::Aggregate(aggregate) => {
                 self.wire.write_number(5);
-                self.aggregate_kind(aggregate.kind());
+                self.aggregate_kind(aggregate.kind())?;
                 self.operands(aggregate.operands())?;
             }
             MirOperationKind::Construct(construction) => {
@@ -381,13 +381,24 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         });
     }
 
-    fn aggregate_kind(&mut self, kind: MirAggregateKind) {
-        self.wire.write_number(match kind {
+    fn aggregate_kind(&mut self, kind: MirAggregateKind) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
+        let tag = match kind {
             MirAggregateKind::Tuple => 0,
             MirAggregateKind::Array => 1,
             MirAggregateKind::RepeatedArray => 2,
             MirAggregateKind::NullablePresent => 3,
-        });
+            MirAggregateKind::PartsBuilder => 4,
+            MirAggregateKind::FromParts => 5,
+            MirAggregateKind::UnionVariant(variant) => {
+                self.wire.write_number(6);
+
+                return self.symbol(variant.into());
+            }
+        };
+
+        self.wire.write_number(tag);
+
+        Ok(())
     }
 
     fn element_operation(&mut self, operation: MirElementOperation) {

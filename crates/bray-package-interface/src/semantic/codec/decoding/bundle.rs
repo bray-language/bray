@@ -100,13 +100,16 @@ pub(crate) fn decode_implementation_outline(
 
     let records = records
         .iter()
-        .map(|record| (&record.implementation, (record.trait_application, record.subject)))
+        .map(|record| (&record.implementation, record))
         .collect::<BTreeMap<_, _>>();
 
     let mut implementations = Vec::with_capacity(owners.len());
 
     for owner in owners {
-        let Some((Some(application), subject)) = records.get(&InterfaceSymbolReference::Local(*owner)) else {
+        let Some((record, application)) = records
+            .get(&InterfaceSymbolReference::Local(*owner))
+            .and_then(|record| Some((record, record.trait_application?)))
+        else {
             return Err(broken_declaration_rule(
                 Rule::DirectoryRecordMissing,
                 Some(DiagnosticInterfaceSemanticSubject::Declaration(owner.raw())),
@@ -116,7 +119,7 @@ pub(crate) fn decode_implementation_outline(
         let application: InterfaceTraitApplication =
             types.trait_applications.decode(application.raw(), &mut context, decode_value)?;
 
-        let subject: InterfaceType = types.types.decode(subject.raw(), &mut context, decode_value)?;
+        let subject: InterfaceType = types.types.decode(record.subject.raw(), &mut context, decode_value)?;
 
         let borrowed = match &subject {
             InterfaceType::Borrow { target, .. } => {
@@ -129,6 +132,7 @@ pub(crate) fn decode_implementation_outline(
             definition: application.definition().clone(),
             subject,
             borrowed,
+            constructs_from_parts: record.constructs_from_parts,
         });
     }
 

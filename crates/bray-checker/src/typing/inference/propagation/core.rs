@@ -19,8 +19,8 @@ use super::super::literal::numeric_literal_accepts_type;
 use super::super::region::ExpressionTypeRegions;
 use super::super::variables::NodeVariables;
 use super::aggregate::{
-    expected_result_success, infer_array, infer_array_generator, infer_catch, infer_general_generator, infer_range,
-    infer_repeated_array, infer_tuple,
+    expected_result_success, infer_array, infer_array_generator, infer_catch, infer_general_generator,
+    infer_parts_construction, infer_range, infer_repeated_array, infer_tuple,
 };
 
 pub(crate) fn propagate_dynamic_constraints<C>(
@@ -119,6 +119,9 @@ pub(crate) fn propagate_dynamic_constraints<C>(
             }
             BoundStructuredExpressionKind::GeneralGenerator => {
                 infer_general_generator(request, expression_id, expression, variables, regions, inference)
+            }
+            BoundStructuredExpressionKind::PartsConstruction => {
+                infer_parts_construction(request, expression_id, expression, variables, regions, inference)
             }
             BoundStructuredExpressionKind::Catch => {
                 infer_catch(request, expression_id, expression, variables, block_variables, types, inference)

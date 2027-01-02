@@ -1,7 +1,9 @@
-use bray_ir::{MirOperand, MirOperationKind, MirPanicCause, MirTerminatorKind};
+use bray_ir::{MirAggregateKind, MirOperand, MirOperationKind, MirPanicCause, MirTerminatorKind};
 
 use super::support::lowered_mir;
-use crate::test_support::{compilation, source_callable_body_key, source_function_body_key};
+use crate::test_support::{
+    compilation, source_callable_body_key, source_function_body_key, source_trait_callable_fulfillment_body_key,
+};
 
 #[test]
 fn borrowed_nullable_patterns_test_the_payload_discriminant() {
@@ -695,6 +697,75 @@ fn checked_general_generators_lower_to_accumulation_operations() {
             .iter()
             .any(|block| matches!(block.terminator().kind(), MirTerminatorKind::CheckCallOutcome { .. }))
     );
+}
+
+#[test]
+fn a_construction_from_parts_lowers_to_a_builder() {
+    let compilation = compilation(
+        r#"
+        module app;
+
+        trait Twin
+        {
+            func twin() -> Self;
+        }
+
+        @parts
+        impl TwinParts = T(Twin)
+        {
+            func twin() -> T
+            {
+                return T
+                {
+                    each part in parts self
+                    {
+                        yield part.twin();
+                    }
+                };
+            }
+        }
+        "#,
+    );
+
+    let lowered = compilation
+        .lowered_unit(source_trait_callable_fulfillment_body_key(&compilation, "twin"))
+        .expect("a construction from parts must lower");
+
+    let mir = lowered_mir(&lowered);
+
+    let steps = mir
+        .operations()
+        .iter()
+        .filter_map(|operation| match operation.kind() {
+            MirOperationKind::Aggregate(aggregate) => Some((aggregate.kind(), aggregate.operands().len())),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+
+    // The builder is empty at first and gets one value in each round.
+    assert_eq!(
+        steps,
+        [
+            (MirAggregateKind::PartsBuilder, 0),
+            (MirAggregateKind::FromParts, 1),
+            (MirAggregateKind::PartsBuilder, 2),
+        ]
+    );
+
+    let builder = mir
+        .operations()
+        .iter()
+        .find_map(|operation| match operation.kind() {
+            MirOperationKind::Aggregate(aggregate) if aggregate.operands().is_empty() => operation.result(),
+            _ => None,
+        })
+        .and_then(|builder| mir.value(builder))
+        .expect("a construction starts with an empty builder");
+
+    // A round that ends early leaves the values for the parts before it.
+    assert!(mir.operations().iter().any(|operation| matches!(operation.kind(),
+        MirOperationKind::Cleanup { phase: bray_ir::MirCleanupPhase::LifecycleResolution, place, .. }
+            if place.ty() == builder.ty())));
 }
 
 #[test]

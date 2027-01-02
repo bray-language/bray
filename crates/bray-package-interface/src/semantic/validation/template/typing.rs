@@ -181,6 +181,14 @@ pub(super) fn validate_operation_type(
                 Some(InterfaceType::Array { element, .. }) if *element == ty),
             Rule::ProjectedValueType,
         ),
+        // A builder has the type of a part, and so does each value in it.
+        InterfaceCheckedTemplateOperation::PartsBuilder(operands) => ensure(
+            matches!(operands.len(), 0 | 2) && operands.iter().all(|operand| node_type(template, *operand) == Some(ty)),
+            Rule::ElementType,
+        ),
+        InterfaceCheckedTemplateOperation::FromParts { builder } => {
+            ensure(node_type(template, *builder).is_some(), Rule::ElementType)
+        }
         InterfaceCheckedTemplateOperation::ArrayTransform { subject, element, value } => {
             validate_array_transform(semantics, template, ty, *subject, *element, *value)
         }

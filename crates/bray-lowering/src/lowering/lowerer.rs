@@ -36,6 +36,19 @@ pub(super) enum YieldTarget {
         element_type: TypeId,
         array_counts: Option<ArrayCounts>,
     },
+    /// The construction of a value from one value for each of its parts.
+    Parts {
+        /// The iteration over the parts.
+        region: BoundExpressionId,
+        syntax: SyntaxAnchor,
+        /// The type of the whole value.
+        whole: TypeId,
+        part: TypeId,
+        /// Holds what the rounds yielded so far.
+        builder: MirPlace,
+        /// How many values the current round yielded.
+        yields: MirPlace,
+    },
 }
 
 /// Counts what an array generator yields.
@@ -53,6 +66,7 @@ impl YieldTarget {
         match self {
             Self::Result { syntax, .. }
             | Self::Generator { syntax, .. }
+            | Self::Parts { syntax, .. }
             | Self::GeneratorObservation { syntax, .. } => *syntax,
         }
     }
@@ -62,7 +76,21 @@ impl YieldTarget {
     pub(super) fn filled_by(&self, iteration: BoundExpressionId) -> Option<TypeId> {
         match self {
             Self::Generator { region, destination, .. } if *region == iteration => Some(destination.ty()),
-            Self::Generator { .. } | Self::GeneratorObservation { .. } | Self::Result { .. } => None,
+            Self::Generator { .. } | Self::GeneratorObservation { .. } | Self::Parts { .. } | Self::Result { .. } => {
+                None
+            }
+        }
+    }
+
+    /// Returns where a target counts what each round of an iteration yields, and the type that the rounds form, when
+    /// each of them has to yield one value.
+    pub(super) fn counted_yields(&self, iteration: BoundExpressionId) -> Option<(&MirPlace, TypeId)> {
+        match self {
+            Self::Generator {
+                region, destination, array_counts: Some(counts), ..
+            } if *region == iteration => Some((&counts.yields, destination.ty())),
+            Self::Parts { region, whole, yields, .. } if *region == iteration => Some((yields, *whole)),
+            _ => None,
         }
     }
 }
@@ -76,10 +104,10 @@ pub(super) struct LoopTarget {
     pub(super) filled_array: Option<FilledArray>,
 }
 
-/// The array that the iterations of an array generator fill. Each of them adds one element.
+/// The array or the value with parts that the rounds of an iteration fill. Each of them adds one element or part.
 #[derive(Clone, Copy)]
 pub(super) struct FilledArray {
-    /// The storage that counts the elements of one iteration.
+    /// The storage that counts what one round yields.
     pub(super) yields: MirStorageId,
     pub(super) ty: TypeId,
 }
@@ -87,7 +115,7 @@ pub(super) struct FilledArray {
 impl FilledArray {
     /// Returns what must hold where an iteration ends.
     pub(super) const fn one_yield(self) -> MirRequiredProof {
-        MirRequiredProof::OneYield { yields: self.yields, array: self.ty }
+        MirRequiredProof::OneYield { yields: self.yields, whole: self.ty }
     }
 }
 

@@ -257,7 +257,10 @@ where
 
             use bray_bound_tree::BoundStructuredExpressionKind as Kind;
 
-            if matches!(expression.kind(), Kind::ArrayGenerator | Kind::GeneralGenerator) {
+            if matches!(
+                expression.kind(),
+                Kind::ArrayGenerator | Kind::GeneralGenerator | Kind::PartsConstruction
+            ) {
                 let ty = types.expression(id).expect("checked generator retains its result type").ty();
 
                 self.requirement(ty)?;
@@ -268,6 +271,14 @@ where
                     self.request.semantic_values().type_data(ty)
                 {
                     self.requirement(*element)?;
+                }
+
+                // Each new part waits until the value has all of them.
+                if let [iteration] = expression.operands()
+                    && let Some(iteration) = self.request.view().expression(*iteration)
+                    && let Some(part) = self.request.view().iterated_part(iteration)
+                {
+                    self.requirement(part)?;
                 }
             }
 

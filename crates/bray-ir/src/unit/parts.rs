@@ -1,5 +1,6 @@
 //! Loops over the parts of a type.
 
+mod builder;
 mod copies;
 mod identities;
 mod model;
