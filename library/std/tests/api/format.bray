@@ -1,6 +1,5 @@
 trusted module bray.standard_library_tests.format;
 
-using core.bytes;
 using core.format;
 using core.memory;
 using core.string;
@@ -51,7 +50,7 @@ trusted func assert_default_integer_format<Value>(pos value: &Value, pos expecte
 
     try sink.write_value(value);
 
-    assert(core.bytes.equals(sink.as_slice(), expected.as_bytes()));
+    assert(sink.as_slice() == expected.as_bytes());
 }
 
 @test
@@ -83,19 +82,19 @@ trusted func scalar_formatting_is_deterministic()
 
     let expected_integer: bytes = b"-42";
 
-    assert(core.bytes.equals(sink.as_slice(), &expected_integer[..]));
+    assert(sink.as_slice() == &expected_integer[..]);
 
     try sink.write_value(&true);
 
     let expected_boolean: bytes = b"-42true";
 
-    assert(core.bytes.equals(sink.as_slice(), &expected_boolean[..]));
+    assert(sink.as_slice() == &expected_boolean[..]);
 
     try sink.write_value(&character);
 
     let expected: bytes = b"-42trueA";
 
-    assert(core.bytes.equals(sink.as_slice(), &expected[..]));
+    assert(sink.as_slice() == &expected[..]);
 }
 
 @test
@@ -119,7 +118,7 @@ trusted func formatting_options_control_output()
 
     let expected: bytes = b" +002A";
 
-    assert(core.bytes.equals(sink.as_slice(), &expected[..]));
+    assert(sink.as_slice() == &expected[..]);
 }
 
 @test
@@ -132,7 +131,7 @@ trusted func wide_integer_formatting_is_total()
 
     let expected_decimal: string = "-170141183460469231731687303715884105728";
 
-    assert(core.bytes.equals(decimal_sink.as_slice(), expected_decimal.as_bytes()));
+    assert(decimal_sink.as_slice() == expected_decimal.as_bytes());
 
     let hexadecimal_options: core.format.Options = core.format.Options(
         radix = core.format.Radix.HexadecimalLowercase,
@@ -151,7 +150,7 @@ trusted func wide_integer_formatting_is_total()
 
     let expected_hexadecimal: string = "-80000000000000000000000000000000";
 
-    assert(core.bytes.equals(hexadecimal_sink.as_slice(), expected_hexadecimal.as_bytes()));
+    assert(hexadecimal_sink.as_slice() == expected_hexadecimal.as_bytes());
 
     let maximum: u128 = 340282366920938463463374607431768211455;
     let mut maximum_sink: std.collection.List<u8> = std.collection.List<u8>.with_capacity(32);
@@ -171,7 +170,7 @@ trusted func wide_integer_formatting_is_total()
 
     let expected_maximum: string = "ffffffffffffffffffffffffffffffff";
 
-    assert(core.bytes.equals(maximum_sink.as_slice(), expected_maximum.as_bytes()));
+    assert(maximum_sink.as_slice() == expected_maximum.as_bytes());
 }
 
 @test
@@ -195,7 +194,7 @@ trusted func escaped_string_formatting()
 
     let expected: bytes = b"\"A\\n\"";
 
-    assert(core.bytes.equals(sink.as_slice(), &expected[..]));
+    assert(sink.as_slice() == &expected[..]);
 }
 
 internal func assert_quoted(pos text: string, pos expected: string, width: usize = 0)
@@ -297,7 +296,7 @@ trusted func fixed_formatting_uses_borrowed_storage()
     let length: usize = sink.length();
 
     std.testing.assert_equal(&length, &8);
-    assert(core.bytes.equals(&storage[..], &expected[..]));
+    assert(storage[..] == expected[..]);
 }
 
 @test
@@ -459,7 +458,7 @@ trusted func wide_integers_keep_the_zeroes_between_their_digits()
     let formatted: &[u8] = sink.as_slice();
 
     std.testing.assert_equal(&formatted.length(), &129);
-    assert(core.bytes.equals(&formatted[..2], "-1".as_bytes()));
+    assert(formatted[..2] == "-1".as_bytes().*);
 
     for digit in formatted[2..]
     {
@@ -488,7 +487,7 @@ trusted func integer_sign_precision_and_width_apply_in_order()
 
     try sink.write_value(&wide, options = centered_five_digits());
 
-    assert(core.bytes.equals(sink.as_slice(), " -00042   +00042  ".as_bytes()));
+    assert(sink.as_slice() == " -00042   +00042  ".as_bytes());
 }
 
 @test
@@ -512,7 +511,7 @@ trusted func native_integer_zero_preserves_space_sign_precision_and_padding()
 
     let expected: bytes = b" 00 ";
 
-    assert(core.bytes.equals(sink.as_slice(), &expected[..]));
+    assert(sink.as_slice() == &expected[..]);
 }
 
 @test

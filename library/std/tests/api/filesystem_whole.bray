@@ -1,6 +1,5 @@
 module bray.standard_library_tests.filesystem_whole;
 
-using core.bytes;
 using core.format;
 using core.string;
 using std.collection;
@@ -44,7 +43,7 @@ func assert_transfer(pos path: &std.path.Path, count: usize)
         std.fs.read(path)
     );
 
-    assert(core.bytes.equals(read.as_slice(), content.as_slice()));
+    assert(read.as_slice() == content.as_slice());
 }
 
 @test(serial)
@@ -63,7 +62,7 @@ async func asynchronous_calls_transfer_whole_files_and_directories()
         await std.fs.read_async(&path)
     );
 
-    assert(core.bytes.equals(read.as_slice(), &b"content"[..]));
+    assert(read.as_slice() == &b"content"[..]);
 
     let entries: std.collection.List<std.fs.DirectoryEntry> = std.testing.assert_ok<
         std.collection.List<std.fs.DirectoryEntry>,
@@ -360,7 +359,7 @@ module bray.standard_library_tests.filesystem_whole
             std.fs.read(&path)
         );
 
-        assert(core.bytes.equals(content.as_slice(), &b"new"[..]));
+        assert(content.as_slice() == &b"new"[..]);
         std.testing.assert_ok<unit, std.io.IoError>(std.fs.remove_file(&path));
     }
 }

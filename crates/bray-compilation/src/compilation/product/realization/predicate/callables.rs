@@ -3,12 +3,13 @@ use bray_diagnostics::DiagnosticBag;
 use bray_ir::{MirCall, MirCallTarget, MirCallableReference, MirDefaultOwner, MirOperand};
 use bray_lowering::PredicateLoweringContext;
 use bray_symbols::{
-    CallImplementation, CallableDefinitionId, CallableInstanceData, CallableSignature, GenericSubstitutionId, TypeData,
-    TypeId,
+    CallImplementation, CallableDefinitionId, CallableInstanceData, CallableSignature, GenericSubstitutionId,
+    ImplementationRequirementKey, SymbolKind, TypeData, TypeId,
 };
 
 use super::super::synthetic::CompilationSyntheticLoweringContext;
 use crate::compilation::checker::CompilationCheckerContext;
+use crate::compilation::implementation::implementation_instance_requirement;
 use crate::compilation::{CodegenPreparationError, binder::binding_query_error};
 use crate::fact::FactQueryError;
 
@@ -60,6 +61,26 @@ impl CompilationSyntheticLoweringContext<'_> {
             .collect::<Result<_, _>>()?;
 
         Ok((signature, parameters))
+    }
+
+    /// Returns what a call in a condition needs of a type, when the code for the call is only known from that. A body that
+    /// a trait has for its own function gets its `Self` from it, also when the implementation is known.
+    pub(super) fn dispatched_requirement(
+        &self,
+        callable: CallableInstanceData,
+        implementation: Option<CallImplementation>,
+    ) -> Result<Option<ImplementationRequirementKey>, CodegenPreparationError> {
+        Ok(match implementation {
+            Some(CallImplementation::Required(requirement)) => Some(requirement),
+            Some(CallImplementation::Selected(implementation))
+                if callable.definition().symbol().kind() == SymbolKind::TraitCallableMember =>
+            {
+                let binding = self.compilation.binding_context(self.cancellation)?;
+
+                Some(implementation_instance_requirement(&binding, implementation)?)
+            }
+            _ => None,
+        })
     }
 
     /// Returns the callable that declares the parameter which a default value is for, and the position of the parameter.
@@ -134,7 +155,7 @@ impl CompilationSyntheticLoweringContext<'_> {
             MirCallTarget::DefaultValue {
                 owner: MirDefaultOwner::Callable(bray_ir::MirCallableSelection::new(
                     MirCallableReference::new(callable, ty.abi()),
-                    implementation.and_then(CallImplementation::required),
+                    self.dispatched_requirement(callable, implementation)?,
                     None,
                     implementation.and_then(CallImplementation::selected),
                 )),

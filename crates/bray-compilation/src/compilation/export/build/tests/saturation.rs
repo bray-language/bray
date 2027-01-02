@@ -64,7 +64,7 @@ fn numeric_saturation_requires_a_value_other_than_nan() {
         ("value != 1.0", false),
         ("value == value", true),
         ("value < 300.0", true),
-        ("core.numeric.in_saturation_domain<u8>(value)", true),
+        ("value.in_saturation_domain<u8>()", true),
     ] {
         let source = format!(
             r#"
@@ -112,14 +112,14 @@ fn a_test_of_the_input_domain_allows_the_conversion() {
             using core.numeric;
 
             func required(pos value: r64) -> u8
-                requires(core.numeric.{domain}<u8>(value))
+                requires(value.{domain}<u8>())
             {{
                 return value.{policy}<u8>();
             }}
 
             func tested(pos value: r64) -> u8
             {{
-                if core.numeric.{domain}<u8>(value)
+                if value.{domain}<u8>()
                 {{
                     return required(value);
                 }}

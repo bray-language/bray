@@ -53,17 +53,6 @@ scope StandardNumeric at core.numeric {
         }
     }
 
-    declaration StandardRoundingDomain {
-        identity name in_rounding_domain;
-        implementation NumericRoundingDomain;
-
-        surface {
-            extern const func in_rounding_domain<Target, Source>(pos source: Source) -> bool
-                with(Source: Copyable, supports_rounding<Target, Source>())
-                executes(pure, total);
-        }
-    }
-
     declaration StandardRoundNearestEven {
         identity name round_nearest_even;
         implementation NumericRoundNearestEven;
@@ -71,7 +60,7 @@ scope StandardNumeric at core.numeric {
         surface {
             extern internal const func round_nearest_even<Target, Source>(pos source: Source) -> Target
                 with(Source: Copyable, supports_rounding<Target, Source>())
-                requires(in_rounding_domain<Target, Source>(source))
+                requires(source.in_rounding_domain<Target>())
                 executes(pure, total);
         }
     }
@@ -83,7 +72,7 @@ scope StandardNumeric at core.numeric {
         surface {
             extern internal const func round_toward_zero<Target, Source>(pos source: Source) -> Target
                 with(Source: Copyable, supports_rounding<Target, Source>())
-                requires(in_rounding_domain<Target, Source>(source))
+                requires(source.in_rounding_domain<Target>())
                 executes(pure, total);
         }
     }
@@ -95,7 +84,7 @@ scope StandardNumeric at core.numeric {
         surface {
             extern internal const func round_toward_negative_infinity<Target, Source>(pos source: Source) -> Target
                 with(Source: Copyable, supports_rounding<Target, Source>())
-                requires(in_rounding_domain<Target, Source>(source))
+                requires(source.in_rounding_domain<Target>())
                 executes(pure, total);
         }
     }
@@ -107,7 +96,7 @@ scope StandardNumeric at core.numeric {
         surface {
             extern internal const func round_toward_positive_infinity<Target, Source>(pos source: Source) -> Target
                 with(Source: Copyable, supports_rounding<Target, Source>())
-                requires(in_rounding_domain<Target, Source>(source))
+                requires(source.in_rounding_domain<Target>())
                 executes(pure, total);
         }
     }
@@ -119,7 +108,7 @@ scope StandardNumeric at core.numeric {
         surface {
             extern internal const func round_away_from_zero<Target, Source>(pos source: Source) -> Target
                 with(Source: Copyable, supports_rounding<Target, Source>())
-                requires(in_rounding_domain<Target, Source>(source))
+                requires(source.in_rounding_domain<Target>())
                 executes(pure, total);
         }
     }
@@ -144,34 +133,12 @@ scope StandardNumeric at core.numeric {
         }
     }
 
-    declaration StandardTruncationDomain {
-        identity name in_truncation_domain;
-        implementation NumericTruncationDomain;
-
-        surface {
-            extern const func in_truncation_domain<Target, Source>(pos source: Source) -> bool
-                with(Source: Copyable, supports_truncation<Target, Source>())
-                executes(pure, total);
-        }
-    }
-
     declaration StandardSaturationSupported {
         identity name supports_saturation;
         implementation NumericSaturationSupported;
 
         surface {
             extern const func supports_saturation<Target, Source>() -> bool
-                executes(pure, total);
-        }
-    }
-
-    declaration StandardSaturationDomain {
-        identity name in_saturation_domain;
-        implementation NumericSaturationDomain;
-
-        surface {
-            extern const func in_saturation_domain<Target, Source>(pos source: Source) -> bool
-                with(Source: Copyable, supports_saturation<Target, Source>())
                 executes(pure, total);
         }
     }
@@ -188,6 +155,18 @@ scope StandardNumeric at core.numeric {
         surface { impl NumberConversions = T(NumberConversion) with(T: Copyable) {} }
     }
 
+    declaration StandardNumberConversionInRoundingDomain {
+        owner StandardNumberConversion;
+        identity name in_rounding_domain;
+        implementation NumericRoundingDomain;
+
+        surface {
+            extern const func in_rounding_domain<Target>() -> bool
+                with(supports_rounding<Target, Self>())
+                executes(pure, total);
+        }
+    }
+
     declaration StandardNumberConversionRoundTo {
         owner StandardNumberConversion;
         identity name round_to;
@@ -197,7 +176,19 @@ scope StandardNumeric at core.numeric {
                 rule: RoundingRule = RoundingRule.NearestEven,
             ) -> Target
                 with(supports_rounding<Target, Self>())
-                requires(in_rounding_domain<Target, Self>(self))
+                requires(self.in_rounding_domain<Target>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardNumberConversionInTruncationDomain {
+        owner StandardNumberConversion;
+        identity name in_truncation_domain;
+        implementation NumericTruncationDomain;
+
+        surface {
+            extern const func in_truncation_domain<Target>() -> bool
+                with(supports_truncation<Target, Self>())
                 executes(pure, total);
         }
     }
@@ -210,7 +201,19 @@ scope StandardNumeric at core.numeric {
         surface {
             extern const func truncate_to<Target>() -> Target
                 with(supports_truncation<Target, Self>())
-                requires(in_truncation_domain<Target, Self>(self))
+                requires(self.in_truncation_domain<Target>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardNumberConversionInSaturationDomain {
+        owner StandardNumberConversion;
+        identity name in_saturation_domain;
+        implementation NumericSaturationDomain;
+
+        surface {
+            extern const func in_saturation_domain<Target>() -> bool
+                with(supports_saturation<Target, Self>())
                 executes(pure, total);
         }
     }
@@ -223,7 +226,7 @@ scope StandardNumeric at core.numeric {
         surface {
             extern const func saturate_to<Target>() -> Target
                 with(supports_saturation<Target, Self>())
-                requires(in_saturation_domain<Target, Self>(self))
+                requires(self.in_saturation_domain<Target>())
                 executes(pure, total);
         }
     }

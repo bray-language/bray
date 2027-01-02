@@ -180,6 +180,7 @@ impl DiagnosticNoteKind {
             Self::CompareWhatViewOrCallableGives => "compare_what_view_or_callable_gives",
             Self::MeetTraitRefinement => "meet_trait_refinement",
             Self::GiveRequiredType => "give_required_type",
+            Self::MeetGenericCondition => "meet_generic_condition",
             Self::RequirePresentTraitResult => "require_present_trait_result",
             Self::GuardIntegerOperation => "guard_integer_operation",
             Self::UseBuiltInImplementation => "use_built_in_implementation",

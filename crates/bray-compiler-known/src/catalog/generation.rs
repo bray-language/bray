@@ -727,6 +727,9 @@ mod tests {
             "StandardIntegerWrappingSubtract",
             "StandardIntegers",
             "StandardNumberConversion",
+            "StandardNumberConversionInRoundingDomain",
+            "StandardNumberConversionInSaturationDomain",
+            "StandardNumberConversionInTruncationDomain",
             "StandardNumberConversionRoundTo",
             "StandardNumberConversionSaturateTo",
             "StandardNumberConversionTruncateTo",
@@ -873,7 +876,6 @@ mod tests {
             "StandardRoundTowardNegativeInfinity",
             "StandardRoundTowardPositiveInfinity",
             "StandardRoundTowardZero",
-            "StandardRoundingDomain",
             "StandardRoundingRule",
             "StandardRoundingRuleVariant0NearestEven",
             "StandardRoundingRuleVariant1TowardZero",
@@ -906,7 +908,6 @@ mod tests {
             "StandardSlotBuffer",
             "StandardSlotBufferOccupancy",
             "StandardSlotBufferSlots",
-            "StandardSaturationDomain",
             "StandardSaturationSupported",
             "StandardCharacters",
             "StandardCharactersIterator",
@@ -936,7 +937,6 @@ mod tests {
             "StandardTestingFail",
             "StandardThreadTransferredSharedValue",
             "StandardThreadTransferredValue",
-            "StandardTruncationDomain",
             "StandardTruncationSupported",
         ]
         .into_iter()

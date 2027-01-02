@@ -261,7 +261,7 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
             )
         });
 
-        let requirement = implementation.and_then(bray_symbols::CallImplementation::required);
+        let requirement = self.dispatched_requirement(callable, implementation)?;
 
         // The emitted call retains the declaration's checked immutable phase behavior.
         let mut call = MirCall::selected(
@@ -311,11 +311,11 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
 
         let viewed = viewed_trait(&binding, *application)?;
 
-        let slot = viewed
-            .methods
-            .iter()
-            .position(|method| method.member == member)
-            .expect("a view has a slot for each method of its trait");
+        // A view also implements other traits, for example through an implementation for every type. The table of the
+        // view has only the methods of its own trait.
+        let Some(slot) = viewed.methods.iter().position(|method| method.member == member) else {
+            return Ok(None);
+        };
 
         if let Some(provider) = provider {
             let (_, parameter) = self.default_parameter(provider)?;

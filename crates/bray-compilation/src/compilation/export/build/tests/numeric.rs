@@ -144,13 +144,13 @@ fn numeric_truncation_preserves_callable_value_and_predicate_contracts() {
             requires(source > -129.0 && source < 128.0);
 
         callable QueriedNarrow = const func(pos source: r64) -> i8
-            requires(core.numeric.in_truncation_domain<i8>(source));
+            requires(source.in_truncation_domain<i8>());
 
         callable IntegerNarrow = const func(pos source: u16) -> u8
-            requires(core.numeric.in_truncation_domain<u8>(source));
+            requires(source.in_truncation_domain<u8>());
 
         const func narrow(pos source: r64) -> i8
-            requires(core.numeric.in_truncation_domain<i8>(source))
+            requires(source.in_truncation_domain<i8>())
         {
             return source.truncate_to<i8>();
         }
@@ -286,24 +286,24 @@ fn numeric_truncation_composes_with_open_generic_contracts() {
 
         const func convert<Target, Source>(pos source: Source) -> Target
             with(Source: Copyable, core.numeric.supports_truncation<Target, Source>())
-            requires(core.numeric.in_truncation_domain<Target, Source>(source))
+            requires(source.in_truncation_domain<Target>())
         {
             return source.truncate_to<Target>();
         }
 
         func checked_convert<Target, Source>(pos source: Source) -> Target
             with(Target: Copyable, Source: Copyable, core.numeric.supports_truncation<Target, Source>())
-            requires(core.numeric.in_truncation_domain<Target, Source>(source))
+            requires(source.in_truncation_domain<Target>())
         {
             return source.truncate_to<Target>();
         }
 
         func indirect<Target, Source>(pos source: Source) -> Target
             with(Source: Copyable, core.numeric.supports_truncation<Target, Source>())
-            requires(core.numeric.in_truncation_domain<Target, Source>(source))
+            requires(source.in_truncation_domain<Target>())
         {
             let selected: const func(pos source: Source) -> Target
-                requires(core.numeric.in_truncation_domain<Target, Source>(source)) =
+                requires(source.in_truncation_domain<Target>()) =
                 convert<Target, Source>;
 
             return selected(source);
@@ -444,7 +444,7 @@ fn numeric_truncation_callable_values_cannot_erase_the_input_domain() {
         callable Erased = const func(pos source: r64) -> i8;
 
         const func narrow(pos source: r64) -> i8
-            requires(core.numeric.in_truncation_domain<i8>(source))
+            requires(source.in_truncation_domain<i8>())
         {
             return source.truncate_to<i8>();
         }
@@ -468,7 +468,7 @@ fn numeric_truncation_callable_values_cannot_erase_the_input_domain() {
 }
 
 #[test]
-fn numeric_truncation_query_values_keep_their_static_domains() {
+fn numeric_truncation_queries_keep_their_static_domains() {
     let provider = core_library_with("module app;");
 
     for (source_type, valid) in [("r64", true), ("bool", false)] {
@@ -480,10 +480,7 @@ fn numeric_truncation_query_values_keep_their_static_domains() {
 
             func query(pos value: {source_type}) -> bool
             {{
-                let selected: const func(pos source: {source_type}) -> bool =
-                    core.numeric.in_truncation_domain<i8, {source_type}>;
-
-                return selected(value);
+                return value.in_truncation_domain<i8>();
             }}
 
             func supported() -> bool
@@ -506,22 +503,25 @@ fn numeric_truncation_query_values_keep_their_static_domains() {
                     "{:#?}",
                     compilation.check_diagnostics()
                 );
-
-                assert!(
-                    compilation
-                        .codegen_instance_count_for_test(|key| matches!(
-                            key,
-                            bray_ir::MirUnitKey::CompilerProvidedCallable(_)
-                        ))
-                        .expect("fixture `codegen_instance_count_for_test` call must succeed")
-                        >= 2
-                );
             } else {
                 bray_testing::assert_goal_state_diagnostic_kind(
                     compilation.check_diagnostics(),
-                    DiagnosticKind::CheckingStaticConstraintUnsatisfied,
+                    DiagnosticKind::CheckingNoApplicableCandidate,
                 );
             }
+        }
+
+        if valid {
+            // The query of a value is one comparison. Only the function value has code of its own.
+            assert_eq!(
+                imported
+                    .codegen_instance_count_for_test(|key| matches!(
+                        key,
+                        bray_ir::MirUnitKey::CompilerProvidedCallable(_)
+                    ))
+                    .expect("fixture `codegen_instance_count_for_test` call must succeed"),
+                1
+            );
         }
     }
 }
@@ -582,7 +582,7 @@ fn numeric_truncation_inherits_predicates_through_type_equalities() {
         {
             consume func convert() -> usize
                 with (T == U)
-                requires(core.numeric.in_truncation_domain<usize, U>(self.value))
+                requires(self.value.in_truncation_domain<usize>())
             {
                 return self.value.truncate_to<usize>();
             }

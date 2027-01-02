@@ -805,3 +805,47 @@ fn a_generic_function_calls_itself_without_type_arguments() {
 
     assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
 }
+
+#[test]
+fn a_call_that_misses_a_constant_condition_names_it() {
+    for (caller, condition) in [
+        (
+            "func caller(pos value: &i32) { _ = check<bool>(value); }",
+            "app.are_equal<i32, bool>()",
+        ),
+        ("func caller<T>(pos value: &T) { _ = check<bool>(value); }", "app.holds<T>()"),
+        ("func caller() { _ = sized<2, 0>(); }", "(N > 3)"),
+        ("func caller() { _ = sized<4, 1>(); }", "(M == 0)"),
+    ] {
+        let compilation = compilation(&format!(
+            "module app; \
+             const func holds<T>() -> bool {{ return true; }} \
+             const func are_equal<Left, Right>() -> bool {{ return false; }} \
+             func check<Target, Source>(pos value: &Source) -> bool \
+                 with(holds<Source>(), are_equal<Source, Target>()) {{ return true; }} \
+             func sized<const N: usize, const M: usize>() -> usize with(N > 3, M == 0) {{ return N; }} \
+             {caller}"
+        ));
+
+        let diagnostics = compilation.check_diagnostics();
+
+        assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingNoApplicableCandidate);
+
+        let errors = diagnostics.errors().collect::<Vec<_>>();
+
+        let [error] = errors[..] else {
+            panic!("only the call is wrong: {errors:#?}");
+        };
+
+        let rendered = DiagnosticRenderer::english().render(error);
+
+        let [note] = rendered.notes() else {
+            panic!("the call has one note: {rendered:#?}");
+        };
+
+        assert_eq!(
+            note.message(),
+            format!("This call has to meet `{condition}`, a condition in the `with(...)` clause of the function.")
+        );
+    }
+}
