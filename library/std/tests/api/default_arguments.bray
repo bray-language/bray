@@ -1,5 +1,6 @@
 module bray.standard_library_tests.default_arguments;
 
+using core.memory;
 using std.testing;
 
 trait Counter
@@ -110,4 +111,37 @@ func a_default_reads_the_value_behind_a_borrowed_view()
     counter.add();
 
     std.testing.assert_equal(&counter.total(), &9);
+}
+
+trait Sized
+    with(Self: Copyable)
+{
+    const func is_larger(pos than: usize, limit: usize = core.memory.size_of<Self>() * 2) -> bool
+        executes(pure, total)
+    {
+        return core.memory.size_of<Self>() > than && limit > than;
+    }
+}
+
+impl EverySized = T(Sized)
+    with(T: Copyable) {}
+
+func larger_size<T>(pos value: T, pos than: usize) -> usize
+    with(T: Copyable)
+    requires(assert(value.is_larger(than), "the value is too small"))
+{
+    return core.memory.size_of<T>();
+}
+
+@test
+func a_condition_of_a_generic_function_calls_the_default_body_of_a_trait()
+{
+    std.testing.assert_equal(&larger_size(1 as u64, 7), &8);
+
+    let small: Result<usize, PanicReport> = catch
+    {
+        yield larger_size(1 as u16, 2);
+    };
+
+    assert(small matches .Error(_));
 }

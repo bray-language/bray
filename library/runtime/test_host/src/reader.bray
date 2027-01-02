@@ -1,6 +1,5 @@
 internal module bray.runtime.test_host.reader;
 
-
 /// The first thing that is wrong with a message from the runner.
 internal union Fault
 {
