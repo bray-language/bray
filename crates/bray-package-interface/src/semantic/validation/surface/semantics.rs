@@ -105,7 +105,45 @@ impl InterfaceSemantics {
             ));
         }
 
+        if kind == SymbolKind::TraitCallableMember && self.may_restate(&application.definition(), member, surface)? {
+            return Ok(());
+        }
+
         super::reference::validate_owned_parameter(&application.definition(), member, kind, surface)
+    }
+
+    /// Returns whether a member can belong to a refinement of a trait instead of the trait itself. A call of a
+    /// restated member names the member of the refinement together with the refined application.
+    fn may_restate(
+        &self,
+        refined: &InterfaceSymbolReference,
+        member: &InterfaceSymbolReference,
+        surface: &PackageInterfaceSurface,
+    ) -> Result<bool, InterfaceValidationError> {
+        if validate_symbol_kind(member, surface)? != SymbolKind::TraitCallableMember {
+            return Ok(false);
+        }
+
+        match member {
+            InterfaceSymbolReference::CompilerKnown(_) => Ok(false),
+            // Only the interface of its own package says which trait the owner refines. A dependency can't refine a trait
+            // of this package.
+            InterfaceSymbolReference::Dependency { .. } => Ok(!matches!(refined, InterfaceSymbolReference::Local(_))),
+            InterfaceSymbolReference::Local(_) => {
+                for refinement in &self.trait_refinements {
+                    let refines = self
+                        .trait_applications
+                        .get(refinement.application().raw())
+                        .is_some_and(|application| application.definition() == *refined);
+
+                    if refines && super::reference::reference_is_owned_by(member, refinement.owner(), surface)? {
+                        return Ok(true);
+                    }
+                }
+
+                Ok(false)
+            }
+        }
     }
 
     /// Checks that each record belongs to a symbol of this package. Only such a record has a place in the directory.
@@ -557,7 +595,8 @@ mod tests {
     use crate::{
         InterfaceCallableInstance, InterfaceCallableInstanceId, InterfaceConstantTerm, InterfaceGenericSubstitution,
         InterfaceGenericSubstitutionId, InterfaceProductIdentity, InterfaceSemantics, InterfaceSymbolReference,
-        InterfaceTraitApplication, InterfaceTraitApplicationId, InterfaceType, InterfaceTypeId,
+        InterfaceTraitApplication, InterfaceTraitApplicationId, InterfaceTraitRefinement, InterfaceType,
+        InterfaceTypeId,
     };
     use bray_symbols::{CallImplementation, PackageIdentity, PredicateInstanceData, SymbolKind};
 
@@ -673,5 +712,73 @@ mod tests {
                 ))),
             );
         }
+    }
+
+    #[test]
+    fn a_call_can_name_the_member_of_a_refinement() {
+        let package = PackageIdentity::try_new("example.refinements").expect("fixture package is valid");
+
+        let module = crate::test_support::module_key(package.clone(), "api");
+        let refined = crate::test_support::named_key(module.clone(), SymbolKind::Trait, "Refined");
+        let refinement = crate::test_support::named_key(module, SymbolKind::Trait, "Refinement");
+
+        let member = crate::test_support::named_key(refinement.clone(), SymbolKind::TraitCallableMember, "member");
+
+        let surface = crate::test_support::identity_surface(
+            package,
+            InterfaceProductIdentity::try_new("library").expect("fixture product is valid"),
+            [refined.clone(), refinement.clone(), member.clone()],
+            [],
+        );
+
+        let symbol = |key| {
+            surface
+                .symbols()
+                .symbol_by_external_key(key)
+                .expect("fixture symbol is exported")
+        };
+
+        let reference = |key| InterfaceSymbolReference::Local(symbol(key));
+
+        let semantics = InterfaceSemantics::new()
+            .with_applications(
+                [InterfaceGenericSubstitution::new(reference(&refined), [])],
+                [InterfaceTraitApplication::new(
+                    reference(&refined),
+                    InterfaceGenericSubstitutionId::new(0),
+                )],
+                [InterfaceCallableInstance::new(
+                    reference(&member),
+                    InterfaceGenericSubstitutionId::new(0),
+                )],
+                [],
+            )
+            .with_values(
+                [InterfaceType::Tuple([].into())],
+                [],
+                [InterfaceConstantTerm::Call {
+                    callable: InterfaceCallableInstanceId::new(0),
+                    implementation: Some(CallImplementation::Required((
+                        InterfaceTypeId::new(0),
+                        InterfaceTraitApplicationId::new(0),
+                    ))),
+                    arguments: [].into(),
+                }],
+            );
+
+        assert_eq!(
+            semantics.validate_trait_member_projections(&surface),
+            Err(broken_declaration_rule(
+                Rule::TraitMemberOwner,
+                Some(Subject::Declaration(symbol(&member).raw()))
+            ))
+        );
+
+        let semantics = semantics.with_trait_refinements([InterfaceTraitRefinement::new(
+            reference(&refinement),
+            InterfaceTraitApplicationId::new(0),
+        )]);
+
+        assert_eq!(semantics.validate_trait_member_projections(&surface), Ok(()));
     }
 }

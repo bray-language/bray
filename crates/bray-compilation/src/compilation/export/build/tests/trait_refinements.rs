@@ -1,7 +1,9 @@
 use bray_diagnostics::DiagnosticKind;
 use bray_testing::{assert_goal_state_diagnostic_kind, assert_goal_state_diagnostic_outcome};
 
-use super::fixtures::{compilation, execution_consumer, export, implementation_dependency};
+use super::fixtures::{
+    compilation, execution_consumer, execution_dependency, export, implementation_dependency, named_library,
+};
 
 const API: &str = r#"
     module api;
@@ -142,6 +144,195 @@ fn a_call_follows_what_the_refinement_of_another_package_restates() {
         "func count<S>(pos shape: &S) -> usize with(S: API.SmallShape) { return shape.sides(); }",
         None,
     );
+}
+
+#[test]
+fn a_const_function_calls_the_member_that_a_refinement_restates() {
+    let provider = compilation(
+        r#"
+            module api;
+
+            trait Shape
+            {
+                func sides() -> usize?;
+            }
+
+            trait FixedShape = Shape
+            {
+                const func sides() -> usize;
+            }
+
+            const func changed<S>(pos shape: S) -> usize
+                with(S: FixedShape, S: Copyable)
+            {
+                return shape.sides() ^ 1;
+            }
+        "#,
+    );
+
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
+
+    // This library names the member of a refinement in another package.
+    let extension = named_library(
+        "example.extension",
+        r#"
+            module more;
+
+            using example.package.api;
+
+            const func combined<S>(pos shape: S) -> usize
+                with(S: example.package.api.FixedShape, S: Copyable)
+            {
+                return shape.sides() ^ 8 ^ example.package.api.changed(shape);
+            }
+        "#,
+        [execution_dependency(&provider)],
+    );
+
+    for (expected, is_met) in [(9, true), (10, false)] {
+        let source = format!(
+            r#"
+                module app;
+
+                using example.package.api;
+                using example.extension.more;
+
+                @parts(Copyable)
+                struct Square
+                {{
+                }}
+
+                impl Square(example.package.api.Shape)
+                {{
+                    const func sides() -> usize
+                    {{
+                        return 4;
+                    }}
+                }}
+
+                const VALUE: usize = example.extension.more.combined(Square {{}});
+
+                func measure() -> usize
+                    ensures(result == {expected})
+                {{
+                    return VALUE;
+                }}
+            "#
+        );
+
+        let consumer = crate::test_support::compilation_with_dependencies(
+            &source,
+            [
+                implementation_dependency(export(&provider)),
+                implementation_dependency(export(&extension)),
+            ],
+        );
+
+        let diagnostics = consumer.check_diagnostics();
+
+        if is_met {
+            assert!(!diagnostics.has_errors(), "{diagnostics:?}");
+        } else {
+            assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingPostconditionNotProven);
+        }
+    }
+}
+
+#[test]
+fn a_consumer_knows_what_a_call_of_a_restated_member_gives() {
+    let provider = compilation(
+        r#"
+            module api;
+
+            trait Shape
+            {
+                const LIMIT: usize;
+
+                func sides() -> usize?;
+            }
+
+            trait FixedShape = Shape
+            {
+                const func sides() -> usize
+                    ensures(result <= Self.LIMIT);
+            }
+
+            const func counted<S>(pos shape: S) -> usize
+                with(S: FixedShape, S: Copyable)
+            {
+                return shape.sides();
+            }
+
+            func measured<S>(pos shape: S) -> usize
+                with(S: FixedShape, S: Copyable)
+                ensures(result == shape.sides())
+            {
+                return shape.sides();
+            }
+        "#,
+    );
+
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
+
+    for (function, is_proven) in [
+        (
+            "func run() -> usize ensures(result == 4) { return API.counted(Square {}); }",
+            true,
+        ),
+        (
+            "func run() -> usize ensures(result == 5) { return API.counted(Square {}); }",
+            false,
+        ),
+        (
+            "func run() -> usize ensures(result == 4) { return API.measured(Square {}); }",
+            true,
+        ),
+        (
+            "func run() -> usize ensures(result == 5) { return API.measured(Square {}); }",
+            false,
+        ),
+        (
+            "func run<S>(pos shape: &S) -> usize with(S: API.FixedShape) ensures(result <= S.LIMIT) { return shape.sides(); }",
+            true,
+        ),
+        (
+            "func run<S>(pos shape: &S) -> usize with(S: API.FixedShape) ensures(result < S.LIMIT) { return shape.sides(); }",
+            false,
+        ),
+    ] {
+        let source = format!(
+            r#"
+                module app;
+
+                using example.package.api;
+
+                @parts(Copyable)
+                struct Square {{}}
+
+                impl Square(API.Shape)
+                {{
+                    const LIMIT: usize = 4;
+
+                    const func sides() -> usize
+                        ensures(result <= 4)
+                    {{
+                        return 4;
+                    }}
+                }}
+
+                {function}
+            "#
+        )
+        .replace("API", "example.package.api");
+
+        let consumer = execution_consumer(&provider, &source);
+
+        assert_goal_state_diagnostic_outcome(
+            consumer.check_diagnostics(),
+            (!is_proven).then_some(DiagnosticKind::CheckingPostconditionNotProven),
+            function,
+        );
+    }
 }
 
 #[test]

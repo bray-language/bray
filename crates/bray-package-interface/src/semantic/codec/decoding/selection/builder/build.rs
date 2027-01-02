@@ -1,7 +1,7 @@
 use bray_diagnostics::{DiagnosticInterfaceDeclarationRule as Rule, DiagnosticInterfaceSemanticSubject as Subject};
 use std::collections::BTreeSet;
 
-use bray_symbols::{SemanticReference, SemanticValue};
+use bray_symbols::{SemanticReference, SemanticValue, SymbolKind};
 
 use bray_symbols::InterfaceSymbolId;
 
@@ -34,7 +34,7 @@ pub(crate) fn decode_selected_semantic_graph(
     }
 
     let tables = SelectedTables::read(sections, kind)?;
-    let mut builder = SelectionBuilder::new(tables, context, owner, directory);
+    let mut builder = SelectionBuilder::new(tables, context, owner, directory, surface);
 
     for record in requested {
         builder.enqueue(record);
@@ -59,7 +59,7 @@ pub(crate) fn decode_selected_template_values(
 ) -> Result<InterfaceSemantics, InterfaceValidationError> {
     use crate::implementation::TemplateTable;
 
-    let semantics = select_values(sections, owner, |builder| {
+    let semantics = select_values(sections, surface, owner, |builder| {
         for (table, record) in [
             (TemplateTable::Type, PendingRecord::Type as fn(u32) -> PendingRecord),
             (TemplateTable::ConstantValue, PendingRecord::ConstantValue),
@@ -88,7 +88,7 @@ pub(crate) fn decode_selected_checked_template(
     owner: InterfaceSymbolId,
     template: &InterfaceCheckedTemplate,
 ) -> Result<InterfaceSemantics, InterfaceValidationError> {
-    let semantics = select_values(sections, owner, |builder| {
+    let semantics = select_values(sections, surface, owner, |builder| {
         builder.include_value(template);
 
         builder.include_pending_records()
@@ -104,12 +104,13 @@ const VALUE_SELECTION: InterfaceSemanticRecordKind = InterfaceSemanticRecordKind
 
 fn select_values(
     sections: &[ValidatedInterfaceSection<'_>],
+    surface: &PackageInterfaceSurface,
     owner: InterfaceSymbolId,
     include: impl FnOnce(&mut SelectionBuilder<'_>) -> Result<(), InterfaceValidationError>,
 ) -> Result<InterfaceSemantics, InterfaceValidationError> {
     let directory = read_directory(sections)?;
     let tables = SelectedTables::read(sections, VALUE_SELECTION)?;
-    let mut builder = SelectionBuilder::new(tables, SemanticDecodeContext::new(), owner, directory);
+    let mut builder = SelectionBuilder::new(tables, SemanticDecodeContext::new(), owner, directory, surface);
 
     include(&mut builder)?;
 
@@ -168,7 +169,7 @@ fn requested_records(
             records.extend(optional(kind)?.map(PendingRecord::TypeRequirements));
         }
         Kind::TraitRefinement => {
-            records.extend(optional(kind)?.map(PendingRecord::TraitRefinement));
+            records.extend(optional(kind)?.map(|index| PendingRecord::TraitRefinement(index, owner)));
         }
         Kind::GenericNeeds => {
             records.extend(optional(kind)?.map(PendingRecord::GenericNeeds));
@@ -244,7 +245,7 @@ pub(super) enum PendingRecord {
     CallableContract(u32, InterfaceSymbolId),
     CallFacts(u32),
     TypeRequirements(u32),
-    TraitRefinement(u32),
+    TraitRefinement(u32, InterfaceSymbolId),
     GenericNeeds(u32),
     GenericDeclaration(u32),
     CallableParameterDefault(u32),
@@ -273,6 +274,7 @@ pub(super) struct SelectionBuilder<'bytes> {
     scheduled: BTreeSet<PendingRecord>,
     pub(super) records: SelectedRecords,
     directory: SemanticDirectory<'bytes>,
+    surface: &'bytes PackageInterfaceSurface,
 }
 
 impl<'bytes> SelectionBuilder<'bytes> {
@@ -281,6 +283,7 @@ impl<'bytes> SelectionBuilder<'bytes> {
         context: SemanticDecodeContext,
         owner: InterfaceSymbolId,
         directory: SemanticDirectory<'bytes>,
+        surface: &'bytes PackageInterfaceSurface,
     ) -> Self {
         Self {
             tables,
@@ -290,6 +293,7 @@ impl<'bytes> SelectionBuilder<'bytes> {
             scheduled: BTreeSet::new(),
             records: SelectedRecords::new(),
             directory,
+            surface,
         }
     }
 
@@ -347,7 +351,9 @@ impl<'bytes> SelectionBuilder<'bytes> {
                 }
                 PendingRecord::CallFacts(index) => self.include_call_facts(index)?,
                 PendingRecord::TypeRequirements(index) => self.include_type_requirements(index)?,
-                PendingRecord::TraitRefinement(index) => self.include_trait_refinement(index)?,
+                PendingRecord::TraitRefinement(index, owner) => {
+                    self.include_trait_refinement(index, owner)?;
+                }
                 PendingRecord::GenericNeeds(index) => self.include_generic_needs(index)?,
                 PendingRecord::GenericDeclaration(index) => {
                     self.include_generic_declaration(index)?;
@@ -394,6 +400,32 @@ impl<'bytes> SelectionBuilder<'bytes> {
         let index = one_record(&owned, owner, kind)?;
 
         self.enqueue(record(index, owner));
+
+        Ok(())
+    }
+
+    /// Schedules what the trait of a callable member refines. Validation needs it to accept a call of a restated member.
+    pub(super) fn enqueue_refinement_of_member(
+        &mut self,
+        callable: &InterfaceSymbolReference,
+    ) -> Result<(), InterfaceValidationError> {
+        let InterfaceSymbolReference::Local(callable) = callable else {
+            return Ok(());
+        };
+
+        let Some(member) = self.surface.symbols().symbol(*callable) else {
+            return Ok(());
+        };
+
+        let (SymbolKind::TraitCallableMember, Some(owner)) = (member.kind(), member.container()) else {
+            return Ok(());
+        };
+
+        let owned = self.directory.records_of(owner, &mut self.context)?;
+
+        if let Some(index) = optional_record(&owned, owner, InterfaceSemanticRecordKind::TraitRefinement)? {
+            self.enqueue(PendingRecord::TraitRefinement(index, owner));
+        }
 
         Ok(())
     }
