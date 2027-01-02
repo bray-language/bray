@@ -8,7 +8,9 @@ using std.clone;
 using std.collection;
 
 /// A C string of wide characters that something else owns. It ends with a NUL and has none before.
-@parts(Copyable)
+///
+/// It can hold units that are no text. Convert it with `to_string()` to print it or to use it as a key.
+@parts(Copyable, Equatable, TotalOrder)
 struct BorrowedWideString
 {
     internal units_value: &[core.ffi.c.WideChar];
@@ -68,7 +70,7 @@ struct BorrowedWideString
 }
 
 /// A C string of wide characters in memory of its own.
-@parts(std.clone.Cloneable)
+@parts(std.clone.Cloneable, Equatable, TotalOrder)
 struct OwnedWideString
 {
     internal storage: std.collection.List<core.ffi.c.WideChar>;

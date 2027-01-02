@@ -1,12 +1,13 @@
 module std.net;
 
 using core.format;
+using std.hash;
 using std.io;
-using internal std.net.system;
 using std.time;
+using internal std.net.system;
 
 /// What `receive` tells about a datagram. Its bytes are at the start of the buffer.
-@parts(Copyable, Equatable, core.format.Format)
+@parts(Copyable, Equatable, std.hash.Hashable, core.format.Format)
 struct Datagram
 {
     /// Who sent it.

@@ -1,7 +1,7 @@
 @target(target.c.BOOL == "bool")
 module core.ffi.c;
 
-@parts(Copyable)
+@parts(Copyable, Equatable)
 @layout(transparent)
 /// A value of C `bool`.
 struct Boolean

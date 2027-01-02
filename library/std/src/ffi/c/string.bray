@@ -38,7 +38,9 @@ impl StringErrorFormat = StringError(core.format.Format<Destination>)
 }
 
 /// A C string of narrow characters that something else owns. It ends with a NUL and has none before.
-@parts(Copyable)
+///
+/// It can hold units that are no text. Convert it with `to_string()` to print it or to use it as a key.
+@parts(Copyable, Equatable, TotalOrder)
 struct BorrowedNarrowString
 {
     internal units: &[u8];
@@ -99,7 +101,7 @@ struct BorrowedNarrowString
 }
 
 /// A C string of narrow characters in memory of its own.
-@parts(std.clone.Cloneable)
+@parts(std.clone.Cloneable, Equatable, TotalOrder)
 struct OwnedNarrowString
 {
     internal storage: std.collection.List<u8>;

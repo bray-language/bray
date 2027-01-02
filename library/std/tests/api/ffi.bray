@@ -48,6 +48,9 @@ func c_scalar_wrappers_preserve_values_and_layouts()
     std.testing.assert_equal(&core.memory.align_of<core.ffi.c.Int>(), &core.memory.align_of<i32>());
     assert(core.ffi.c.Boolean(true).value());
     assert(!core.ffi.c.Boolean(false).value());
+    assert(value == checked && value != wrapped && wrapped < value);
+    assert(core.ffi.c.Double(0.5) < core.ffi.c.Double(1.0));
+    assert(core.ffi.c.Boolean(true) == core.ffi.c.Boolean(true));
 }
 
 @test
@@ -106,6 +109,8 @@ trusted func c_strings_validate_termination_and_ownership() -> Result<unit, std.
     let decoded: string = try from_terminated.to_string();
 
     std.testing.assert_equal(&decoded, &"A");
+    assert(from_terminated < borrowed && borrowed == owned_text.as_borrowed());
+    assert(owned == owned_text);
 
     let wide_units: [core.ffi.c.WideChar; 2] = [
         core.ffi.c.WideChar.wrap_integer(65),
@@ -122,6 +127,8 @@ trusted func c_strings_validate_termination_and_ownership() -> Result<unit, std.
     std.testing.assert_equal(&borrowed_units[0].value(), &65);
     std.testing.assert_equal(&terminated_units[2].value(), &0);
     assert(!core.memory.is_null<core.ffi.c.WideChar>(wide_borrowed.pointer()));
+    assert(wide_owned == wide_owned.clone());
+    assert(try std.ffi.c.BorrowedWideString.from_units_with_nul(&[core.ffi.c.WideChar(0)]) < wide_borrowed);
 
     return Ok(unit);
 }

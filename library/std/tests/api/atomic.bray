@@ -1,6 +1,7 @@
 module bray.standard_library_tests.atomic;
 
 using std.atomic;
+using std.collection;
 using std.testing;
 using std.thread;
 
@@ -30,6 +31,17 @@ internal func publish_atomic_change(pos state: (&std.atomic.Atomic<u32>, &std.at
 
     value.store(1, order = std.atomic.StoreOrder.Release);
     value.notify_one();
+}
+
+@test
+func the_order_of_an_operation_works_as_a_key()
+{
+    let orders = std.collection.HashMap<std.atomic.LoadOrder, string>.from(
+        [(std.atomic.LoadOrder.Acquire, "acquire"), (std.atomic.LoadOrder.Relaxed, "relaxed")]
+    );
+
+    assert(orders.get(&std.atomic.LoadOrder.Acquire) matches ?text && text.* == "acquire");
+    assert(orders.get(&std.atomic.LoadOrder.SequentiallyConsistent) matches none);
 }
 
 @test

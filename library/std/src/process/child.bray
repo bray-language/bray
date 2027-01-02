@@ -15,6 +15,7 @@ using internal std.task;
 internal static NEXT_CHILD: core.atomic.Atomic<u64> = core.atomic.initialize<u64>(1);
 
 /// What a child process uses as one of its standard streams.
+@parts(Copyable, Equatable, std.hash.Hashable, core.format.Format)
 union ChildStreamPolicy
 {
     /// The stream of this program.
@@ -26,6 +27,7 @@ union ChildStreamPolicy
 }
 
 /// The environment variables with which a child process starts.
+@parts(Copyable, Equatable, std.hash.Hashable, core.format.Format)
 union EnvironmentPolicy
 {
     /// No variables.
@@ -72,6 +74,8 @@ impl ChildErrorKindFormat = ChildErrorKind(core.format.Format<Destination>)
 struct ChildError
 {
     kind: ChildErrorKind;
+
+    /// What the system reported.
     io: std.io.IoError;
 }
 

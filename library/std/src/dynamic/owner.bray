@@ -3,13 +3,14 @@ trusted module std.dynamic;
 
 using core.format;
 using std.ffi;
+using std.hash;
 using std.path;
 using internal std.platform;
 
 /// When the loader resolves the symbols of a library, and who can see them. A local library keeps its symbols to
 /// itself, and a global one offers them to libraries that are loaded later. A lazy library resolves a function at its
 /// first call.
-@parts(Copyable, core.format.Format)
+@parts(Copyable, Equatable, std.hash.Hashable, core.format.Format)
 union LoadPolicy
 {
     PlatformDefault;
@@ -20,7 +21,7 @@ union LoadPolicy
 }
 
 /// A library that every supported system has, whatever its file is called.
-@parts(Copyable, core.format.Format)
+@parts(Copyable, Equatable, std.hash.Hashable, core.format.Format)
 union SystemLibrary
 {
     CRuntime;
