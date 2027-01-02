@@ -1,6 +1,5 @@
 module bray.standard_library_tests.string_operations;
 
-using core.bytes;
 using core.format;
 using core.string;
 using std.collection;
@@ -71,7 +70,7 @@ func utf8_conversion_and_scalar_iteration()
 
     let expected: bytes = b"Aé";
 
-    assert(core.bytes.equals(bytes, &expected[..]));
+    assert(bytes == &expected[..]);
 
     let text: string = std.testing.assert_ok<string, core.string.Utf8Error>(decoded);
     let empty_text: string = std.testing.assert_ok<string, core.string.Utf8Error>(empty);

@@ -1,6 +1,5 @@
 module bray.standard_library_tests.character;
 
-using core.bytes;
 using core.character;
 using core.string;
 using std.testing;
@@ -48,10 +47,10 @@ func character_boundaries()
     let supplementary_expected: bytes = b"😀";
 
     std.testing.assert_equal(&ascii_bytes.length(), &1);
-    assert(core.bytes.equals(ascii_bytes, &ascii_expected[..]));
-    assert(core.bytes.equals(ideograph_bytes, &ideograph_expected[..]));
+    assert(ascii_bytes == &ascii_expected[..]);
+    assert(ideograph_bytes == &ideograph_expected[..]);
     std.testing.assert_equal(&supplementary_bytes.length(), &4);
-    assert(core.bytes.equals(supplementary_bytes, &supplementary_expected[..]));
+    assert(supplementary_bytes == &supplementary_expected[..]);
     assert('7'.is_numeric());
     assert('٧'.is_numeric());
     assert(ideograph.is_alphabetic());

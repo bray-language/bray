@@ -1,5 +1,6 @@
 module bray.standard_library_tests.default_arguments;
 
+using core.memory;
 using std.testing;
 
 trait Counter
@@ -110,4 +111,88 @@ func a_default_reads_the_value_behind_a_borrowed_view()
     counter.add();
 
     std.testing.assert_equal(&counter.total(), &9);
+}
+
+trait Sized
+    with(Self: Copyable)
+{
+    const func is_larger(pos than: usize, limit: usize = core.memory.size_of<Self>() * 2) -> bool
+        executes(pure, total)
+    {
+        return core.memory.size_of<Self>() > than && limit > than;
+    }
+}
+
+impl EverySized = T(Sized)
+    with(T: Copyable) {}
+
+func larger_size<T>(pos value: T, pos than: usize) -> usize
+    with(T: Copyable)
+    requires(assert(value.is_larger(than), "the value is too small"))
+{
+    return core.memory.size_of<T>();
+}
+
+@test
+func a_condition_of_a_generic_function_calls_the_default_body_of_a_trait()
+{
+    std.testing.assert_equal(&larger_size(1 as u64, 7), &8);
+
+    let small: Result<usize, PanicReport> = catch
+    {
+        yield larger_size(1 as u16, 2);
+    };
+
+    assert(small matches .Error(_));
+}
+
+trait Shape
+{
+    const func size() -> usize
+        executes(pure, total);
+}
+
+impl NumberShape = i32(Shape)
+{
+    const func size() -> usize
+        executes(pure, total)
+    {
+        return 4;
+    }
+}
+
+trait Limited
+{
+    const func is_within(pos limit: usize, offset: usize = 1) -> bool
+        executes(pure, total)
+    {
+        return limit > offset;
+    }
+}
+
+impl EveryLimited = T(Limited) {}
+
+func is_accepted<T>(pos value: &T, pos limit: usize) -> bool
+    requires(assert(value.is_within(limit), "the limit is too low"))
+{
+    return true;
+}
+
+@test
+func a_condition_calls_a_function_of_another_trait_on_a_view()
+{
+    let number: i32 = 4;
+    let shape: &view Shape = &number;
+
+    std.testing.assert_equal(&shape.size(), &4);
+
+    assert(is_accepted<view Shape>(shape, 2));
+
+    assert(
+        (catch
+        {
+            yield is_accepted<view Shape>(shape, 1);
+        }
+        ) matches .Error(_)
+    );
 }

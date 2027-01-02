@@ -4,8 +4,8 @@ use bray_bound_tree::{
     BoundExpression, BoundExpressionId, SelectedArgument, SemanticSelection, SemanticSelectionEntry,
 };
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
-    DiagnosticNote, DiagnosticNoteKind, DiagnosticType, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticCondition, DiagnosticKind, DiagnosticLabel,
+    DiagnosticLabelKind, DiagnosticName, DiagnosticNote, DiagnosticNoteKind, DiagnosticType, SeverityKind,
 };
 use bray_symbols::{CallableSignatureQuery, GenericConstraintsQuery, GenericTypeConstraintsQuery, TypeData, TypeId};
 
@@ -554,6 +554,22 @@ where
                     expected,
                 )?)),
         ),
+        CandidateRejection::UnmetCondition { condition, declared } => {
+            let described = crate::portable_condition::condition_over(request.context(), condition, &[])?;
+
+            // The generic arguments can already decide the condition, and then only its declaration names it.
+            let described = match described {
+                DiagnosticCondition::Boolean(_) => {
+                    crate::portable_condition::condition_over(request.context(), declared, &[])?
+                }
+                described => described,
+            };
+
+            diagnostic.with_note(
+                DiagnosticNote::new(DiagnosticNoteKind::MeetGenericCondition)
+                    .with_arg(DiagnosticArg::asserted_condition(described)),
+            )
+        }
         CandidateRejection::GenericArguments(InferenceFailure::UntypedArgument) => diagnostic,
         CandidateRejection::GenericArguments(InferenceFailure::Undecided(parameter)) => {
             let span = diagnostic.primary_span().expect("a call without candidates has a span");

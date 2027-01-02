@@ -23,23 +23,30 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         };
 
         // A predicate calls the compiler-provided body of an operation that branches or that can take two inputs.
-        if hook.branches()
-            || hook.is_integer_bit_operation()
-            || hook.is_element_operation()
-            || hook.is_numeric_policy()
-                && !crate::numeric::can_lower_directly(self.context.semantic_values(), callable.instance(), hook)
-        {
+        if hook.branches() || hook.is_integer_bit_operation() || hook.is_element_operation() {
             return Ok(None);
         }
 
         if hook.is_numeric_policy() {
+            let context = self.context;
+
             let input = match call.arguments() {
                 [] => None,
-                [argument] => Some((argument.value().clone(), self.builder.operand_type(argument.value()))),
+                [argument] => Some(argument.value()),
                 _ => panic!("checked numeric policy has zero or one input"),
             };
 
-            let context = self.context;
+            // A method takes a borrow of its number.
+            let ty = input.map(|input| context.semantic_values().unborrowed_type(self.builder.operand_type(input)));
+
+            if !crate::numeric::can_lower_directly(context.semantic_values(), callable.instance(), ty, hook) {
+                return Ok(None);
+            }
+
+            let input = match input.zip(ty) {
+                Some((input, ty)) => Some((self.observe(block, input.clone())?, ty)),
+                None => None,
+            };
 
             return crate::numeric::lower_numeric_value(
                 context.semantic_values(),

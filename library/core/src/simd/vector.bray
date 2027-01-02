@@ -310,7 +310,7 @@ impl Simd<T, N>
     {
         for index in 0..N
         {
-            if !core.numeric.in_truncation_domain<Target, T>(self.elements[index])
+            if !self.elements[index].in_truncation_domain<Target>()
             {
                 return false;
             }

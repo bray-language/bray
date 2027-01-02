@@ -1,7 +1,6 @@
 @target(target.scalar.R128 && target.scalar.C256)
 module bray.standard_library_tests.format_real128;
 
-using core.bytes;
 using core.format;
 using std.testing;
 
@@ -28,7 +27,7 @@ func optional_real_and_complex_formatting_use_the_canonical_sink()
 
     let length: usize = sink.length();
 
-    assert(core.bytes.equals(&storage[0..length], "1.501.5-2.25i1.5+2.25i".as_bytes()));
+    assert(storage[0..length] == "1.501.5-2.25i1.5+2.25i".as_bytes().*);
 }
 
 @test
@@ -48,8 +47,8 @@ func real_precision_reaches_the_last_digit_of_the_extreme_values()
         std.testing.assert_equal(&sink.length(), &4935);
     }
 
-    assert(core.bytes.equals(&storage[..20], "11897314953572317650".as_bytes()));
-    assert(core.bytes.equals(&storage[4913..4935], "72381760403137363968.0".as_bytes()));
+    assert(storage[..20] == "11897314953572317650".as_bytes().*);
+    assert(storage[4913..4935] == "72381760403137363968.0".as_bytes().*);
 
     {
         let mut sink: core.format.FixedSink = core.format.FixedSink(&mut storage[..]);
@@ -61,7 +60,7 @@ func real_precision_reaches_the_last_digit_of_the_extreme_values()
         std.testing.assert_equal(&sink.length(), &16496);
     }
 
-    assert(core.bytes.equals(&storage[..3], "0.0".as_bytes()));
-    assert(core.bytes.equals(&storage[4966..4987], "064751751194380251109".as_bytes()));
-    assert(core.bytes.equals(&storage[16476..], "41301822662353515625".as_bytes()));
+    assert(storage[..3] == "0.0".as_bytes().*);
+    assert(storage[4966..4987] == "064751751194380251109".as_bytes().*);
+    assert(storage[16476..] == "41301822662353515625".as_bytes().*);
 }

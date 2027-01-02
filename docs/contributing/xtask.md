@@ -14,6 +14,7 @@ user-facing commands.
 | Check Bray formatting without changing files       | `cargo xtask format check`                    |
 | Run structural readiness audits                    | `cargo xtask readiness`                       |
 | Exercise native products                           | `cargo xtask composition`                     |
+| Check the programs in the guides                   | `cargo xtask guides`                          |
 | Install Bray from the checkout                     | `cargo xtask install`                         |
 | Set up VS Code with the language server            | `cargo xtask editor vscode install`           |
 | Build the VS Code extension                        | `cargo xtask editor vscode build`             |

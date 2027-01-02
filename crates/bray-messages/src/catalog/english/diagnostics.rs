@@ -4085,6 +4085,11 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
             MessageTemplatePart::Arg(DiagnosticArgName::ExpectedType),
             MessageTemplatePart::Text("`."),
         ]),
+        DiagnosticNoteKind::MeetGenericCondition => MessageTemplate::new(&[
+            MessageTemplatePart::Text("This call has to meet "),
+            MessageTemplatePart::Arg(DiagnosticArgName::AssertedCondition),
+            MessageTemplatePart::Text(", a condition in the `with(...)` clause of the function."),
+        ]),
         DiagnosticNoteKind::GuardIntegerOperation => MessageTemplate::new(NOTE_GUARD_INTEGER_OPERATION),
         DiagnosticNoteKind::ShrinkRecursiveArgument
         | DiagnosticNoteKind::BoundLoopCounter

@@ -995,10 +995,10 @@ callable Narrow = const func(pos source: r64) -> i8
     requires(assert(source > -129.0 && source < 128.0));
 
 callable QueriedNarrow = const func(pos source: r64) -> i8
-    requires(assert(core.numeric.in_truncation_domain<i8>(source)));
+    requires(assert(source.in_truncation_domain<i8>()));
 
 const func truncated_i8(pos source: r64) -> i8
-    requires(assert(core.numeric.in_truncation_domain<i8>(source)))
+    requires(assert(source.in_truncation_domain<i8>()))
 {
     return source.truncate_to<i8>();
 }
@@ -1009,8 +1009,8 @@ trusted func reject_numeric_domain(pos bits: u64)
     let value: r64 = trusted native_real_from_bits(bits);
     let selected: Narrow = truncated_i8;
 
-    assert(!core.numeric.in_truncation_domain<i8>(value));
-    assert(!core.numeric.in_truncation_domain<u8>(value));
+    assert(!value.in_truncation_domain<i8>());
+    assert(!value.in_truncation_domain<u8>());
 
     let indirect: Result<i8, PanicReport> = catch
     {
@@ -1048,7 +1048,7 @@ func runtime_single(pos value: r32) -> r32
 
 const func truncate<Target, Source>(pos source: Source) -> Target
     with(Source: Copyable, core.numeric.supports_truncation<Target, Source>())
-    requires(assert(core.numeric.in_truncation_domain<Target, Source>(source)))
+    requires(assert(source.in_truncation_domain<Target>()))
 {
     return source.truncate_to<Target>();
 }
@@ -1057,7 +1057,7 @@ func truncate_indirect<Target, Source>(pos source: Source) -> Target
     with(Source: Copyable, core.numeric.supports_truncation<Target, Source>())
 {
     let selected: const func(pos source: Source) -> Target
-        requires(assert(core.numeric.in_truncation_domain<Target, Source>(source))) = truncate<Target, Source>;
+        requires(assert(source.in_truncation_domain<Target>())) = truncate<Target, Source>;
 
     return selected(source);
 }
@@ -1070,7 +1070,6 @@ trusted func audit_numeric_truncation()
     let maximum: r64 = trusted native_real_from_bits(MAXIMUM_FRACTION_BITS);
     let wide: r64 = trusted native_real_from_bits(WIDE_REAL_BITS);
     let supported: const func() -> bool = core.numeric.supports_truncation<i8, r64>;
-    let domain: const func(pos source: r64) -> bool = core.numeric.in_truncation_domain<i8, r64>;
 
     assert(supported());
     assert(!core.numeric.supports_truncation<i8, bool>());
@@ -1078,7 +1077,7 @@ trusted func audit_numeric_truncation()
     let unsupported: const func() -> bool = core.numeric.supports_truncation<i8, bool>;
 
     assert(!unsupported());
-    assert(domain(minimum));
+    assert(minimum.in_truncation_domain<i8>());
     assert(minimum > -129.0 && minimum < 128.0);
     assert(negative > -1.0 && negative < 256.0);
     assert(wide >= -170141183460469231731687303715884105728.0 && wide < 170141183460469231731687303715884105728.0);
@@ -1112,7 +1111,7 @@ trusted func audit_numeric_truncation()
 
     let upper: r64 = trusted native_real_from_bits(SIGNED_UPPER_BOUND_BITS);
 
-    assert(!domain(upper));
+    assert(!upper.in_truncation_domain<i8>());
 
     let rejected: Result<i8, PanicReport> = catch
     {

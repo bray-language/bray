@@ -191,20 +191,27 @@ impl Whitespace {
 
     /// Describes `text`, unless it has tabs, spaces before a line break, both kinds of line breaks or too much of them.
     fn from_text(text: &str) -> Option<Self> {
-        let line_breaks = text.trim_end_matches(' ');
-        let is_carriage_return = line_breaks.starts_with('\r');
-        let count = line_breaks.len() / (1 + usize::from(is_carriage_return));
+        let spaces = text.bytes().rev().take_while(|byte| *byte == b' ').count();
+        let line_breaks = &text.as_bytes()[..text.len() - spaces];
+        let is_carriage_return = line_breaks.starts_with(b"\r");
 
-        if text.is_empty() || count > MAX_LINE_BREAKS {
+        let (count, is_plain) = if is_carriage_return {
+            (
+                line_breaks.len() / 2,
+                line_breaks.chunks(2).all(|line_break| line_break == b"\r\n"),
+            )
+        } else {
+            (line_breaks.len(), line_breaks.iter().all(|byte| *byte == b'\n'))
+        };
+
+        if text.is_empty() || !is_plain {
             return None;
         }
 
-        let whitespace = Self {
+        Some(Self {
             line_breaks: u8::try_from(2 * count + usize::from(is_carriage_return)).ok()?,
-            spaces: u8::try_from(text.len() - line_breaks.len()).ok()?,
-        };
-
-        (whitespace.text() == text).then_some(whitespace)
+            spaces: u8::try_from(spaces).ok()?,
+        })
     }
 
     /// Returns the longest line breaks and spaces of this kind, and how many bytes the line breaks of this value take.
@@ -226,7 +233,7 @@ impl Whitespace {
         &longest[first_space - line_breaks..first_space + usize::from(self.spaces)]
     }
 
-    fn width(self) -> TextSize {
+    pub(crate) fn width(self) -> TextSize {
         let (_, line_breaks) = self.line_break_text();
 
         TextSize::try_from(line_breaks + usize::from(self.spaces)).expect("short whitespace fits in a source")

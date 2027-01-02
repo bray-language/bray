@@ -601,6 +601,7 @@ fn numeric_value<C: CheckerRequestContext + ?Sized>(
                 values,
                 context.available_compiler_known_symbols(),
                 callable,
+                None,
                 hook,
                 budget.pointer_width_bits(context).get(),
             )
@@ -654,16 +655,18 @@ fn numeric_value<C: CheckerRequestContext + ?Sized>(
             values.intern_constant_value(ConstantValueData::new(result_type, value))?
         }
         (hook, [argument]) if hook.is_numeric_domain_query() => {
+            let argument = values.constant_value_data(values.observed_constant_value(*argument));
+
             let domain = bray_symbols::NumericDomain::for_instance(
                 values,
                 context.available_compiler_known_symbols(),
                 callable,
+                Some(argument.ty()),
                 hook,
                 budget.pointer_width_bits(context).get(),
             )
             .expect("checked domain query satisfies its scalar type constraint");
 
-            let argument = values.constant_value_data(values.observed_constant_value(*argument));
             let valid = super::floating::in_domain(argument.kind(), domain);
 
             values.intern_constant_value(ConstantValueData::new(result_type, ConstantValueKind::Boolean(valid)))?
