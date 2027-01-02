@@ -154,15 +154,22 @@ pub(crate) fn format_separate_condition(condition: &DiagnosticCondition) -> Stri
     }
 }
 
-/// Whether `operand` needs no parentheses in an operation that joins conditions, as in `a < b && c < d`.
+/// Whether `operand` needs no parentheses in an operation that binds less, as in `a + b < c && d < e`.
 const fn needs_no_parentheses(operand: &DiagnosticCondition, joined: DiagnosticConstantOperation) -> bool {
-    use DiagnosticConstantOperation::{Equal, Greater, GreaterEqual, Less, LessEqual, LogicalAnd, LogicalOr, NotEqual};
+    use DiagnosticConstantOperation::{
+        Add, Divide, Equal, Exponentiate, Greater, GreaterEqual, Less, LessEqual, LogicalAnd, LogicalOr, Multiply,
+        NotEqual, Remainder, Subtract,
+    };
 
     let DiagnosticCondition::Operation { operation, .. } = operand else {
         return false;
     };
 
     match operation {
+        Add | Subtract | Multiply | Divide | Remainder | Exponentiate => matches!(
+            joined,
+            Equal | NotEqual | Less | LessEqual | Greater | GreaterEqual
+        ),
         Equal | NotEqual | Less | LessEqual | Greater | GreaterEqual => matches!(joined, LogicalAnd | LogicalOr),
         // A chain of one operator reads the same in any order.
         LogicalAnd => matches!(joined, LogicalAnd),

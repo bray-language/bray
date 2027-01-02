@@ -1,7 +1,9 @@
+use bray_compilation::{Compilation, CompilationRequest, SelectedTarget};
 use bray_diagnostics::DiagnosticNoteKind;
 use bray_messages::DiagnosticRenderer;
 
-use crate::test_support::compilation;
+use crate::core_library::core_library_dependency;
+use crate::test_support::{compilation, package_identity, source_input};
 
 /// Returns the kind and the text of the help for the only error of a program with this declaration.
 fn help(declaration: &str) -> (DiagnosticNoteKind, String) {
@@ -48,6 +50,12 @@ fn an_operation_that_may_not_fit_names_the_requirement_that_it_needs() {
             "value / by",
             "by != 0 && (by != -1 || value != i32.MIN)",
         ),
+        ("const func opposite(pos value: i32) -> i32", "value / -1", "value != i32.MIN"),
+        (
+            "const func area(pos width: u32, height: u32) -> u32",
+            "width\n    * height",
+            "width * height <= u32.MAX",
+        ),
         ("const func shifted(pos value: u32, by: u32) -> u32", "value << by", "by < 32"),
         (
             "func sum(pos left: u8, right: u8) -> u8 executes(total)",
@@ -67,17 +75,6 @@ fn an_operation_that_may_not_fit_names_the_requirement_that_it_needs() {
 }
 
 #[test]
-fn a_method_names_its_receiver_in_the_requirement() {
-    let (kind, text) = help(
-        "trait Twice { const func twice() -> Self; }
-         impl NumberTwice = u32(Twice) { const func twice() -> u32 { return self * 2; } }",
-    );
-
-    assert_eq!(kind, DiagnosticNoteKind::RequireIntegerOperation);
-    assert!(text.starts_with("Add `requires(assert(self * 2 <= u32.MAX))`"), "{text}");
-}
-
-#[test]
 fn an_operation_on_other_values_names_no_requirement() {
     for declaration in [
         "const func raised(pos value: u8) -> u8 { let mut held: u8 = value; held += 1; return held; }",
@@ -88,6 +85,16 @@ fn an_operation_on_other_values_names_no_requirement() {
              return total;
          }",
         "struct Pair { left: u32; const func twice() -> u32 { return self.left * 2; } }",
+        // The requirement would speak of the value at the call.
+        "const func scaled(pos mut value: u8) -> u8 requires(value <= 100) { value = value * 2; return value * 2; }",
+        // The requirements of a callable say nothing about its default values.
+        "const func reach(pos from: u32, by: u32 = from + 1) -> u32 { return by; }",
+        // The trait member decides what its implementations can require.
+        "trait Twice { const func twice() -> Self; }
+         impl NumberTwice = u32(Twice) { const func twice() -> u32 { return self * 2; } }",
+        // No value of an input helps here.
+        "const func broken(pos value: u32) -> u32 { return value / 0; }",
+        "const func broken(pos value: u32) -> u32 { return value << 32; }",
     ] {
         let (kind, text) = help(declaration);
 
@@ -98,28 +105,28 @@ fn an_operation_on_other_values_names_no_requirement() {
 
 #[test]
 fn a_declaration_with_the_named_requirement_is_valid() {
-    for (signature, operation, requirement) in [
-        (
-            "area(pos width: u32, height: u32) -> u32",
-            "width * height",
-            "width * height <= 4294967295",
-        ),
-        ("previous(pos value: u8) -> u8", "value - 1", "value - 1 >= 0"),
-        ("opposite(pos value: i16) -> i16", "-value", "value != -32768"),
-        (
-            "power(pos value: i32, exponent: i32) -> i32",
-            "value ** exponent",
-            "exponent >= 0 && value ** exponent >= -2147483648 && value ** exponent <= 2147483647",
-        ),
-        (
-            "half(pos value: i32, by: i32) -> i32",
-            "value / by",
-            "by != 0 && (value != -2147483648 || by != -1)",
-        ),
+    for (signature, operation) in [
+        ("area(pos width: u32, height: u32) -> u32", "width * height"),
+        ("previous(pos value: u8) -> u8", "value - 1"),
+        ("opposite(pos value: i16) -> i16", "-value"),
+        ("power(pos value: i32, exponent: i32) -> i32", "value ** exponent"),
+        ("half(pos value: i32, by: i32) -> i32", "value / by"),
     ] {
-        let source =
-            format!("module app; const func {signature} requires(assert({requirement})) {{ return {operation}; }}");
+        let (_, text) = help(&format!("const func {signature} {{ return {operation}; }}"));
 
-        bray_testing::assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), None, &source);
+        let clause = text
+            .strip_prefix("Add `")
+            .and_then(|text| text.split_once('`'))
+            .unwrap_or_else(|| panic!("the help names a clause: {text}"))
+            .0;
+
+        let source = format!("module app;\nconst func {signature} {clause} {{ return {operation}; }}");
+
+        let request = CompilationRequest::new(package_identity(), vec![source_input(&source, 0)])
+            .with_dependency_interfaces([core_library_dependency(&SelectedTarget::baseline())]);
+
+        let compilation = Compilation::load(request);
+
+        bray_testing::assert_goal_state_diagnostic_outcome(compilation.check_diagnostics(), None, &source);
     }
 }

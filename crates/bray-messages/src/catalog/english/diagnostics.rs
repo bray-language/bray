@@ -2449,7 +2449,7 @@ const NOTE_ESTABLISH_POSTCONDITION: &[MessageTemplatePart] = &[MessageTemplatePa
 )];
 
 const NOTE_PROMISE_WHAT_TRAIT_PROMISES: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "An implementation promises at least what its trait member promises. Add the missing `executes(...)` property or `ensures(...)` condition to this declaration.",
+    "An implementation promises at least what its trait member promises. Add the missing `executes(...)` property or `ensures(...)` condition to this declaration. Remove a requirement that the trait member doesn't have.",
 )];
 
 const NOTE_REMOVE_ASSERTION_UNDER_TOTAL: &[MessageTemplatePart] = &[MessageTemplatePart::Text(

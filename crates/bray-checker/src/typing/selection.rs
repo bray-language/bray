@@ -34,5 +34,7 @@ pub use operation::{
     composite_conversion_children, construction_input_expectations, integer_input_limits,
     integer_operator_requirements, is_built_in_conversion,
 };
-pub(crate) use operation::{callable_shapes_match, integer_operand_limits, representation_supports_operator};
+pub(crate) use operation::{
+    OperandLimits, callable_shapes_match, integer_operand_limits, representation_supports_operator,
+};
 pub(crate) use propagation::{select_propagations, tries_operation};
