@@ -150,10 +150,10 @@ std.io.print_line(f"Visits: {visits}");
 Run `bray run`. The program prints the lines that we already had, and then it stops with this message:
 
 ```text
-src/main.bray:33:5: panic: `visits + 10` is out of range for `u8`
+panic at src/main.bray:29:5: integer overflow: the result of the addition does not fit in u8
 ```
 
-A `u8` has room for 255, and 260 is too much for it. This is called an **overflow**. When a Bray program notices something like this, it stops and says where. That's called a **panic**, which is a big word for somebody calmly pointing at line 33.
+A `u8` has room for 255, and 260 is too much for it. This is called an **overflow**. When a Bray program notices something like this, it stops and says where. That's called a **panic**, which is a big word for somebody calmly pointing at line 29.
 
 Other languages handle it differently. In C or Go, the number starts again from zero, and the program goes on with 4 visits as if nothing had happened. Python quietly gives the number more room. Bray stops, because a wrong number that nobody notices does more damage than a program that quits. If you do want one of the other behaviors, you can ask for it. `visits.saturating_add(10)` stays at 255, and `visits.wrapping_add(10)` gives you the 4.
 

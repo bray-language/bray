@@ -396,4 +396,4 @@ func order_from_cleo() -> i32
 
 You can split a program into functions, name what you hand over, and write down what a function needs and promises. And you've seen Bray reject a cart that nobody had loaded yet.
 
-Part 4 will make decisions and repeat things. It isn't written yet. The donkey is not in a hurry.
+[Part 4: Make decisions and repeat things](04-decisions-and-loops.md) teaches the program to react to numbers that nobody has promised anything about. It also sends the donkey back and forth until the barn is empty, which wasn't the donkey's idea.
